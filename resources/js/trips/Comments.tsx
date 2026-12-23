@@ -26,7 +26,8 @@ export function Comments({ base, isOwner, initial }: CommentsProps) {
       const saved = await send<Comment>('POST', `${base}/comments`, { body: text });
       setComments((now) => [...now, saved]);
     } catch (problem) {
-      setBody(text);
+      // They may have started the next one: keep both.
+      setBody((draft) => (draft.trim() === '' ? text : `${text}\n\n${draft}`));
       setError(problem instanceof Error ? problem.message : 'Your comment was not posted. Try again.');
     }
     setSending(null);

@@ -67,8 +67,9 @@ test('a comment shows at once, and its text comes back if it was not saved', asy
 
   expect(screen.getByRole('listitem')).toHaveTextContent('See you there');
   expect(box).toHaveValue('');
+  fireEvent.change(box, { target: { value: 'And bring a coat' } });
   await act(async () => { finish(answer(500, {})); });
-  expect(box).toHaveValue('See you there');
+  expect(box).toHaveValue('See you there\n\nAnd bring a coat');
   expect(screen.queryByRole('listitem')).toBeNull();
   expect(screen.getByRole('alert')).toBeInTheDocument();
 });
