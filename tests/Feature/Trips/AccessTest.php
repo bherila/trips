@@ -3,8 +3,10 @@
 namespace Tests\Feature\Trips;
 
 use App\Domain\Access\Role;
+use App\Domain\Mail\EmailStatus;
 use App\Domain\Plans\PlanKind;
 use App\Models\Comment;
+use App\Models\ForwardedEmail;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
@@ -26,7 +28,8 @@ final class AccessTest extends TestCase
         $c = $this->christmas();
         $comment = Comment::query()->create(['commentable_type' => 'trip', 'commentable_id' => $c['trips']['benjamin']->id, 'author_id' => $c['benjamin']->id, 'body' => 'Hi']);
         $membership = Membership::query()->where('user_id', $c['mary']->id)->where('shareable_type', 'merged')->firstOrFail();
-        $ids = ['trip' => $c['trips']['benjamin']->id, 'merged' => $c['merged']->id, 'plan' => $c['flight']->id, 'membership' => $membership->id, 'comment' => $comment->id];
+        $email = ForwardedEmail::query()->create(['trip_id' => $c['trips']['benjamin']->id, 'source_key' => str_repeat('a', 64), 'from_address' => 'x@example.test', 'subject' => 'Hi', 'status' => EmailStatus::Held]);
+        $ids = ['trip' => $c['trips']['benjamin']->id, 'merged' => $c['merged']->id, 'plan' => $c['flight']->id, 'membership' => $membership->id, 'comment' => $comment->id, 'email' => $email->id];
         // Valid input for every action, so none is saved by its validation.
         $input = $this->planInput([
             'traveler' => 'X', 'starts_on' => '2026-12-20', 'ends_on' => '2026-12-21', 'email' => 'x@example.test', 'role' => 'viewer', 'body' => 'Hello',
@@ -45,7 +48,7 @@ final class AccessTest extends TestCase
             $this->json($method, '/'.$url)->assertNotFound();
             $checked++;
         }
-        self::assertGreaterThanOrEqual(22, $checked);
+        self::assertGreaterThanOrEqual(26, $checked);
         self::assertSame(7, Plan::query()->count());
     }
 

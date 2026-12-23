@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 const trip = { title: 'Christmas', traveler: 'Benjamin', destination: null, starts_on: '2026-12-23', ends_on: '2026-12-27', show_confirmations: false, show_prices: false };
-const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, isOwner: true, companions: [{ id: 't2', name: 'Mary' }] };
+const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, mail: null, isOwner: true, companions: [{ id: 't2', name: 'Mary' }] };
 
 function openAddPlan() {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');
@@ -72,4 +72,20 @@ test('a comment shows at once, and its text comes back if it was not saved', asy
   expect(box).toHaveValue('See you there\n\nAnd bring a coat');
   expect(screen.queryByRole('listitem')).toBeNull();
   expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('the owner adds an AI key, which is never kept on the page', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="mail">Forward emails</button></div>');
+  render(<PageActions initial={{ ...props, mail: { address: 'trip-abc@trips.example.test', source: null, provider: null } }} />);
+  fireEvent.click(screen.getByText('Forward emails'));
+  expect(await screen.findByLabelText('This trip’s address')).toHaveValue('trip-abc@trips.example.test');
+
+  fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'my-own-key-0123456789' } });
+  fetchMock.mockResolvedValueOnce(answer(200, { ok: true }));
+  fetchMock.mockResolvedValueOnce(answer(200, '<title>Christmas</title><div id="live">Saved</div>'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+
+  await screen.findByText('Saved');
+  expect(fetchMock.mock.calls[0][0]).toBe('/ai-key');
+  await waitFor(() => expect(screen.getByLabelText('API key')).toHaveValue(''));
 });

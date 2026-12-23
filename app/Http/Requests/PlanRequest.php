@@ -12,6 +12,19 @@ final class PlanRequest extends SubjectRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
+        return self::fields() + [
+            'travelers' => ['sometimes', 'array', 'max:'.MergedTrip::MAX_TRIPS],
+            'travelers.*' => ['string', 'ulid'],
+        ];
+    }
+
+    /**
+     * The plan itself. Bookings read from an email are held to the same rules.
+     *
+     * @return array<string, mixed>
+     */
+    public static function fields(): array
+    {
         $date = ['date_format:Y-m-d', 'after:1990-01-01', 'before:2100-01-01'];
 
         return [
@@ -30,8 +43,6 @@ final class PlanRequest extends SubjectRequest
             'price_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             'currency' => ['nullable', 'required_with:price_cents', 'string', 'regex:/^[A-Z]{3}$/'],
             'notes' => ['nullable', 'string', 'max:4000'],
-            'travelers' => ['sometimes', 'array', 'max:'.MergedTrip::MAX_TRIPS],
-            'travelers.*' => ['string', 'ulid'],
         ];
     }
 }

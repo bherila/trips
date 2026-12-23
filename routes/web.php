@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\AiKeyController;
 use App\Http\Controllers\Auth\OAuthLoginController;
 use App\Http\Controllers\CommentController;
+use App\Http\Controllers\ForwardedEmailController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MergedTripController;
 use App\Http\Controllers\PlanController;
@@ -59,6 +61,12 @@ Route::middleware('auth')->group(function (): void {
     Route::put('/plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
     Route::delete('/plans/{plan}', [PlanController::class, 'destroy'])->name('plans.destroy');
     Route::post('/plans/{plan}/no-ride-needed', [PlanController::class, 'noRideNeeded'])->name('plans.no-ride-needed');
+    Route::post('/trips/{trip}/mail-address', [ForwardedEmailController::class, 'newAddress'])->name('trips.mail-address');
+    Route::post('/emails/{email}/read', [ForwardedEmailController::class, 'read'])->middleware('throttle:email-reads')->name('emails.read');
+    Route::post('/emails/{email}/undo', [ForwardedEmailController::class, 'undo'])->name('emails.undo');
+    Route::delete('/emails/{email}', [ForwardedEmailController::class, 'dismiss'])->name('emails.dismiss');
+    Route::put('/ai-key', [AiKeyController::class, 'update'])->name('ai-key.update');
+    Route::delete('/ai-key', [AiKeyController::class, 'destroy'])->name('ai-key.destroy');
     Route::put('/members/{membership}', [MemberController::class, 'update'])->name('members.update');
     Route::post('/members/{membership}/send-again', [MemberController::class, 'sendAgain'])->middleware('throttle:invitations')->name('members.send-again');
     Route::delete('/members/{membership}', [MemberController::class, 'destroy'])->name('members.destroy');

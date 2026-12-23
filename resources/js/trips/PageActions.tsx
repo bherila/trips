@@ -3,17 +3,18 @@ import * as React from 'react';
 import { send } from './api';
 import { FormDialog, SelectField } from './form';
 import { refreshLive } from './live';
+import { MailDialog } from './MailDialog';
 import { PeopleDialog } from './PeopleDialog';
 import { PlanDialog } from './PlanDialog';
 import { MergedDialog, TripDialog } from './TripDialog';
 import type { OwnTrip, PageProps, Plan } from './types';
 
 type Open =
-  | { is: 'new-trip' | 'new-merged' | 'edit-trip' | 'edit-merged' | 'people' | 'add-my-trip' }
+  | { is: 'new-trip' | 'new-merged' | 'edit-trip' | 'edit-merged' | 'people' | 'add-my-trip' | 'mail' }
   | { is: 'plan'; plan: Plan | null; date: string }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
-const SIMPLE = ['new-trip', 'new-merged', 'edit-trip', 'edit-merged', 'people', 'add-my-trip'] as const;
+const SIMPLE = ['new-trip', 'new-merged', 'edit-trip', 'edit-merged', 'people', 'add-my-trip', 'mail'] as const;
 
 interface AddMyTripProps { base: string; trips: OwnTrip[]; onClose: () => void; onSaved: () => Promise<void> }
 
@@ -61,7 +62,7 @@ export function PageActions({ initial }: PageActionsProps) {
 
   React.useEffect(() => {
     const act = async (button: HTMLButtonElement) => {
-      const { action = '', plan, planId = '', edge, date = '', tripId = '', name = '' } = button.dataset;
+      const { action = '', plan, planId = '', edge, date = '', tripId = '', name = '', method, url = '' } = button.dataset;
       const simple = SIMPLE.find((known) => known === action);
       setNotice(null);
       if (simple) setOpen({ is: simple });
@@ -69,10 +70,11 @@ export function PageActions({ initial }: PageActionsProps) {
       else if (action === 'edit-plan' && plan) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, date });
       else if (action === 'remove-trip') {
         setOpen({ is: 'confirm', title: `Remove ${name}'s trip?`, description: 'It leaves this group trip. The trip itself is not deleted.', submit: 'Remove', url: `${base}/trips/${tripId}`, leave: false });
-      } else if (action === 'offer-ride' || action === 'no-ride-needed') {
+      } else if (action === 'offer-ride' || action === 'no-ride-needed' || action === 'email') {
         button.disabled = true;
         try {
           if (action === 'offer-ride') await send('POST', `${base}/rides`, { plan_id: planId, edge });
+          else if (action === 'email') await send(method === 'DELETE' ? 'DELETE' : 'POST', url);
           else await send('POST', `/plans/${planId}/no-ride-needed`);
           await refresh();
         } catch (problem) {
@@ -89,6 +91,15 @@ export function PageActions({ initial }: PageActionsProps) {
 
     return () => document.removeEventListener('click', click);
   }, [base, refresh]);
+
+  // An email being read finishes on its own, so look again while one is.
+  React.useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && document.querySelector('#live [data-email="reading"]')) void refresh();
+    }, 10_000);
+
+    return () => clearInterval(timer);
+  }, [refresh]);
 
   const title = props.page === 'index' ? '' : props.title;
   const isOwner = props.page === 'index' || props.isOwner;
@@ -121,6 +132,7 @@ export function PageActions({ initial }: PageActionsProps) {
         />
       )}
       {open?.is === 'people' && <PeopleDialog base={base} isOwner={isOwner} merged={props.page === 'merged'} onClose={close} onChanged={() => { void refresh(); }} />}
+      {open?.is === 'mail' && props.page === 'trip' && props.mail && <MailDialog base={props.base} mail={props.mail} isOwner={isOwner} onClose={close} onChanged={refresh} />}
       {open?.is === 'add-my-trip' && <AddMyTrip base={base} trips={myTrips} onClose={close} onSaved={saved} />}
       {open?.is === 'plan' && (
         <PlanDialog

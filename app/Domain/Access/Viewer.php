@@ -2,6 +2,7 @@
 
 namespace App\Domain\Access;
 
+use App\Models\ForwardedEmail;
 use App\Models\Membership;
 use App\Models\MergedTrip;
 use App\Models\Plan;
@@ -71,6 +72,11 @@ final readonly class Viewer
         $subject = $plan->trip ?? $plan->mergedTrip;
 
         return $subject === null ? throw new ModelNotFoundException : self::of($user, $subject);
+    }
+
+    public static function ofEmail(User $user, ForwardedEmail $email): self
+    {
+        return self::of($user, $email->trip ?? throw new ModelNotFoundException);
     }
 
     public function canEdit(): bool
