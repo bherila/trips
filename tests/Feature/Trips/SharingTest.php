@@ -2,13 +2,24 @@
 
 namespace Tests\Feature\Trips;
 
+use App\Domain\Access\InvitationStatus;
+use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
+use App\Jobs\AdmitInvitedPerson;
 use App\Mail\SharedWithYouMail;
 use App\Models\Membership;
 use App\Models\Trip;
 use App\Models\User;
+use BWH\Auth\OAuth\Invitations\ApplicationInvitationError;
+use BWH\Auth\OAuth\Invitations\ApplicationInvitations;
+use BWH\Auth\OAuth\Invitations\InvitationStatus as ProviderStatus;
+use BWH\Auth\OAuth\Invitations\InviteAuthority;
+use BWH\Auth\OAuth\Invitations\IssuedInvitation;
+use BWH\Auth\OAuth\Invitations\RevokedInvitation;
+use BWH\Auth\Testing\FakeApplicationInvitations;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use SensitiveParameter;
 use Tests\TestCase;
 
 final class SharingTest extends TestCase
@@ -38,14 +49,95 @@ final class SharingTest extends TestCase
 
     public function test_someone_new_joins_when_they_sign_in_with_that_address(): void
     {
+        $provider = FakeApplicationInvitations::swap();
         $owner = $this->person('Benjamin');
         $trip = $this->trip($owner);
         $this->actingAs($owner)->postJson("/trips/{$trip->id}/members", ['email' => 'katherine@example.test', 'role' => 'editor'])->assertCreated()->assertJson(['pending' => true]);
+        $this->getJson("/trips/{$trip->id}/members")->assertJsonPath('members.1.invitation', 'sent');
+        $provider->assertCreated('katherine@example.test', actor: (string) $owner->oauth_subject);
+        Mail::assertNothingQueued();
 
         $katherine = $this->person('Katherine');
         $this->actingAs($katherine)->get("/trips/{$trip->id}")->assertNotFound();
         self::assertSame(1, app(Sharing::class)->applyPending($katherine, 'Katherine@Example.test'));
         $this->get("/trips/{$trip->id}")->assertOk()->assertSee('data-action="add-plan"', false);
+    }
+
+    public function test_two_trips_share_one_invitation_which_ends_with_the_last(): void
+    {
+        $provider = FakeApplicationInvitations::swap();
+        $owner = $this->person('Benjamin');
+        [$first, $second] = [$this->trip($owner), $this->trip($owner)];
+        $this->actingAs($owner);
+        foreach ([$first, $second] as $trip) {
+            $this->postJson("/trips/{$trip->id}/members", ['email' => 'new@example.test', 'role' => 'viewer'])->assertCreated();
+        }
+        self::assertCount(1, $provider->calls('create'));
+        self::assertCount(1, $provider->calls('resend'));
+
+        $this->deleteJson('/members/'.$first->memberships()->where('email', 'new@example.test')->value('id'))->assertNoContent();
+        self::assertCount(0, $provider->calls('revoke'), 'The second trip still waits for them.');
+        $this->deleteJson("/trips/{$second->id}")->assertNoContent();
+        self::assertCount(1, $provider->calls('revoke'));
+    }
+
+    public function test_an_invitation_the_provider_refuses_is_shown_and_can_be_sent_again(): void
+    {
+        $provider = FakeApplicationInvitations::swap();
+        $owner = $this->person('Benjamin');
+        $trip = $this->trip($owner);
+        $provider->refuseNext('create', ApplicationInvitationError::ActorNotEligible);
+        $this->actingAs($owner)->postJson("/trips/{$trip->id}/members", ['email' => 'new@example.test', 'role' => 'viewer'])->assertCreated();
+        $member = $trip->memberships()->where('email', 'new@example.test')->firstOrFail();
+        self::assertSame(InvitationStatus::Failed, $member->invitation_status);
+
+        $this->postJson("/members/{$member->id}/send-again")->assertOk();
+        self::assertSame(InvitationStatus::Sent, $member->refresh()->invitation_status);
+        $joined = $trip->memberships()->where('user_id', $owner->id)->value('id');
+        $this->postJson("/members/{$joined}/send-again")->assertConflict();
+    }
+
+    public function test_an_invitation_ends_if_its_person_was_removed_while_it_was_being_sent(): void
+    {
+        $provider = FakeApplicationInvitations::swap();
+        $owner = $this->person('Benjamin');
+        $trip = $this->trip($owner);
+        $member = app(Sharing::class)->invite($owner, $trip, 'new@example.test', Role::Viewer);
+        $slow = new class($provider, $member) implements ApplicationInvitations
+        {
+            public function __construct(private readonly FakeApplicationInvitations $inner, private readonly Membership $member) {}
+
+            public function create(string $actorSubject, #[SensitiveParameter] string $email): IssuedInvitation
+            {
+                $issued = $this->inner->create($actorSubject, $email);
+                $this->member->delete();
+
+                return $issued;
+            }
+
+            public function resend(string $actorSubject, int $invitationId): IssuedInvitation
+            {
+                return $this->inner->resend($actorSubject, $invitationId);
+            }
+
+            public function revoke(string $actorSubject, int $invitationId): RevokedInvitation
+            {
+                return $this->inner->revoke($actorSubject, $invitationId);
+            }
+
+            public function status(string $actorSubject, int $invitationId): ProviderStatus
+            {
+                return $this->inner->status($actorSubject, $invitationId);
+            }
+
+            public function authority(string $actorSubject): InviteAuthority
+            {
+                return $this->inner->authority($actorSubject);
+            }
+        };
+
+        (new AdmitInvitedPerson($member->id, $owner->id))->handle($slow);
+        self::assertCount(1, $provider->calls('revoke'));
     }
 
     public function test_the_owner_changes_and_removes_people_and_people_can_leave(): void

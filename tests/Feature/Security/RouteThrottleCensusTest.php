@@ -79,6 +79,7 @@ final class RouteThrottleCensusTest extends TestCase
         'logout' => 'sign-out',
         'trips.members.store' => 'invitations',
         'merged.members.store' => 'invitations',
+        'members.send-again' => 'invitations',
         'trips.comments.store' => 'comments',
         'merged.comments.store' => 'comments',
     ];

@@ -6,6 +6,14 @@ import { send } from './api';
 import { SelectField, TextField } from './form';
 import type { Member } from './types';
 
+/** What an invited person without an account is waiting for. */
+function waiting(member: Member): string {
+  if (member.invitation === 'failed') return 'The invitation could not be sent';
+  if (member.invitation === 'sending') return 'Sending the invitation';
+
+  return 'Has not signed in yet';
+}
+
 interface Props { base: string; isOwner: boolean; merged: boolean; onClose: () => void; onChanged: () => void }
 
 export function PeopleDialog({ base, isOwner, merged, onClose, onChanged }: Props) {
@@ -52,6 +60,11 @@ export function PeopleDialog({ base, isOwner, merged, onClose, onChanged }: Prop
     setMembers((now) => now?.map((other) => (other.id === saved.id ? saved : other)) ?? null);
   });
 
+  const sendAgain = (member: Member) => attempt(async () => {
+    const saved = await send<Member>('POST', `/members/${member.id}/send-again`);
+    setMembers((now) => now?.map((other) => (other.id === saved.id ? saved : other)) ?? null);
+  });
+
   const remove = (member: Member) => attempt(async () => {
     await send('DELETE', `/members/${member.id}`);
     if (member.me) {
@@ -80,14 +93,14 @@ export function PeopleDialog({ base, isOwner, merged, onClose, onChanged }: Prop
             <button type='submit' className='btn btn-primary' disabled={busy}>Send invitation</button>
           </form>
         )}
-        <div role='status' className='text-sm text-muted-foreground'>{sent !== null && `Invitation sent to ${sent}.`}</div>
+        <div role='status' className='text-sm text-muted-foreground'>{sent !== null && `${sent} was invited.`}</div>
         {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
         <ul className='divide-y divide-border'>
           {members?.map((member) => (
             <li key={member.id} className='flex flex-wrap items-center justify-between gap-2 py-2'>
               <div className='min-w-0'>
                 <div className='truncate font-medium text-foreground'>{member.name}{member.me && ' (you)'}</div>
-                <div className='truncate text-sm'>{[member.email, member.pending ? 'Has not signed in yet' : null].filter(Boolean).join(' · ')}</div>
+                <div className='truncate text-sm'>{[member.email, member.pending ? waiting(member) : null].filter(Boolean).join(' · ')}</div>
               </div>
               {member.role === 'owner' ? <span className='text-sm'>Owner</span> : (
                 <div className='flex items-center gap-2'>
@@ -97,6 +110,7 @@ export function PeopleDialog({ base, isOwner, merged, onClose, onChanged }: Prop
                       <option value='editor'>Can edit</option>
                     </select>
                   ) : <span className='text-sm'>{member.role === 'editor' ? 'Can edit' : 'Can view'}</span>}
+                  {isOwner && member.pending && <button type='button' className='btn' disabled={busy} onClick={() => { void sendAgain(member); }}>Send again</button>}
                   {(isOwner || member.me) && <button type='button' className='btn' disabled={busy} onClick={() => { void remove(member); }}>{member.me ? 'Leave' : 'Remove'}</button>}
                 </div>
               )}

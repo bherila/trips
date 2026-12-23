@@ -17,7 +17,7 @@ trait BuildsTrips
     protected function person(string $name): User
     {
         $user = User::factory()->create(['name' => $name, 'email' => strtolower($name).'@example.test']);
-        $user->forceFill(['oauth_provider' => 'test', 'oauth_subject' => 'subject-'.$user->id])->save();
+        $user->forceFill(['oauth_provider' => 'test', 'oauth_subject' => (string) (1000 + $user->id)])->save();
 
         return $user;
     }

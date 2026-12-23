@@ -7,8 +7,8 @@ use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * The deploy workflow's contract with the shared cPanel deploy action. A repository made
- * from this template edits the values; these are the properties it should keep.
+ * The deploy workflow's contract with the shared deploy action, targeting a dedicated account
+ * on a plain Linux host (nginx, the account's own PHP-FPM pool, host-owned cron).
  */
 final class DeployWorkflowTest extends TestCase
 {
@@ -65,12 +65,57 @@ final class DeployWorkflowTest extends TestCase
         self::assertSame('stable-directory', $with['atomic-layout']);
         self::assertSame('storage', $with['persistent-paths']);
         self::assertSame('true', $with['run-migrations']);
-        self::assertSame('${{ vars.WEBROOT_SYMLINK }}', $with['webroot-symlink']);
-        self::assertSame('storage/logs/scheduler.log', $with['scheduler-log']);
 
-        $quiesce = dirname(__DIR__, 3).'/'.$with['quiesce-script'];
-        self::assertFileExists($quiesce);
-        self::assertTrue(is_executable($quiesce), $with['quiesce-script'].' is not executable');
+        $this->assertExecutableHook($with['quiesce-script']);
+    }
+
+    public function test_it_targets_a_plain_linux_host_without_cpanel_assumptions(): void
+    {
+        $with = $this->deployStep()['with'];
+
+        self::assertSame('linux', $with['host-profile']);
+        // The action's default php-binary for linux is the system PHP; a cPanel path must not
+        // come back through any input, cron line or hook argument.
+        self::assertArrayNotHasKey('php-binary', $with);
+        self::assertStringNotContainsString('/opt/cpanel', (string) file_get_contents(dirname(__DIR__, 3).'/.github/workflows/deploy.yml'));
+        self::assertArrayNotHasKey('set-php-handler', $with);
+        // nginx serves <deploy-dir>/public directly; a cPanel-style webroot symlink would only
+        // leave a stray link in the account home.
+        self::assertArrayNotHasKey('webroot-symlink', $with);
+        // The vhost executes only index.php, so the temporary probe file could never run.
+        self::assertSame('false', $with['verify-web-php']);
+        // The health check reaches the host's own nginx over loopback, not through the CDN.
+        self::assertSame('https://127.0.0.1', $with['origin-url']);
+        self::assertSame('${{ secrets.SSH_PRIVATE_KEY }}', $with['ssh-private-key']);
+    }
+
+    public function test_host_owned_cron_is_paused_through_its_gate_marker(): void
+    {
+        $with = $this->deployStep()['with'];
+
+        // The host's crontab calls a wrapper that does nothing unless the marker exists. Without
+        // the gate, install-cron false would leave the scheduler and worker running through
+        // quiescence and migration; with install-cron true they would run twice.
+        self::assertSame('false', $with['install-cron']);
+        self::assertMatchesRegularExpression('#^\.config/[A-Za-z0-9._-]+/cron-enabled$#', $with['cron-gate-file']);
+        foreach (['cron-lines', 'extra-cron-lines', 'scheduler-log', 'cron-memory-limit'] as $input) {
+            self::assertArrayNotHasKey($input, $with, "$input has no effect with host-owned cron");
+        }
+    }
+
+    public function test_the_web_server_can_read_each_activated_release(): void
+    {
+        $with = $this->deployStep()['with'];
+
+        $this->assertExecutableHook($with['post-activate-script']);
+
+        $process = new Process(['bash', dirname(__DIR__, 2).'/scripts/grant-web-server-read-test.sh']);
+        $process->setTimeout(60);
+        $process->run();
+
+        self::assertTrue($process->isSuccessful(), $process->getOutput().$process->getErrorOutput());
+        self::assertStringContainsString('read access to public/ only', $process->getOutput());
+        self::assertStringContainsString('grant-web-server-read.sh checks passed', $process->getOutput());
     }
 
     public function test_the_environment_must_carry_the_sign_in_and_mail_settings(): void
@@ -82,18 +127,6 @@ final class DeployWorkflowTest extends TestCase
         }
     }
 
-    public function test_a_queue_worker_runs_beside_the_scheduler(): void
-    {
-        $with = $this->deployStep()['with'];
-        $line = trim($with['extra-cron-lines']);
-
-        self::assertStringStartsWith('* * * * * cd "$HOME/${{ vars.DEPLOY_DIR }}" && ', $line);
-        // The action refuses an Artisan cron line that does not use its PHP binary.
-        self::assertStringContainsString('/opt/cpanel/ea-php'.str_replace('.', '', $with['php-version']).'/root/usr/bin/php artisan queue:work', $line);
-        self::assertStringContainsString('--stop-when-empty --max-time=50', $line);
-        self::assertStringEndsWith('# JOB:${{ vars.DEPLOY_DIR }}-queue-worker', $line);
-    }
-
     public function test_the_quiesce_script_refuses_while_a_worker_is_alive(): void
     {
         $process = new Process(['bash', dirname(__DIR__, 2).'/scripts/quiesce-workers-test.sh']);
@@ -103,6 +136,13 @@ final class DeployWorkflowTest extends TestCase
         self::assertTrue($process->isSuccessful(), $process->getOutput().$process->getErrorOutput());
         self::assertStringContainsString('a live worker of this application stops the deploy', $process->getOutput());
         self::assertStringContainsString('quiesce-workers.sh checks passed', $process->getOutput());
+    }
+
+    private function assertExecutableHook(string $hook): void
+    {
+        $path = dirname(__DIR__, 3).'/'.$hook;
+        self::assertFileExists($path);
+        self::assertTrue(is_executable($path), $hook.' is not executable');
     }
 
     /**

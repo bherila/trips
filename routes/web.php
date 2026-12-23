@@ -60,6 +60,7 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/plans/{plan}', [PlanController::class, 'destroy'])->name('plans.destroy');
     Route::post('/plans/{plan}/no-ride-needed', [PlanController::class, 'noRideNeeded'])->name('plans.no-ride-needed');
     Route::put('/members/{membership}', [MemberController::class, 'update'])->name('members.update');
+    Route::post('/members/{membership}/send-again', [MemberController::class, 'sendAgain'])->middleware('throttle:invitations')->name('members.send-again');
     Route::delete('/members/{membership}', [MemberController::class, 'destroy'])->name('members.destroy');
     Route::delete('/comments/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
 });

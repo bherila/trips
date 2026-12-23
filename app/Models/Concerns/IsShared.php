@@ -15,7 +15,10 @@ trait IsShared
     public static function bootIsShared(): void
     {
         static::deleting(function (self $subject): void {
-            $subject->memberships()->delete();
+            foreach ($subject->memberships()->lockForUpdate()->get() as $membership) {
+                $membership->delete();
+                $membership->endInvitation();
+            }
             $subject->comments()->delete();
         });
     }

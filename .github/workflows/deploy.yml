@@ -98,32 +98,42 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
 
-      # The shared deploy for Laravel on a cPanel account (its README lists every input and
-      # what each guard refuses). Pinned to a commit because this job holds a key that can
-      # reach every application on the account.
+      # The shared Laravel deploy action (its README lists every input and what each guard
+      # refuses), pinned to a commit because this job holds the production deploy key.
+      #
+      # Production is a dedicated account on a plain Linux host (`host-profile: linux`):
+      # nginx in front of the account's own PHP-FPM pool, the system PHP CLI, and the
+      # host's own crontab running the scheduler and queue worker. Nothing touches
+      # public/.htaccess. Layout and setup: .github/workflows/README.md.
       #
       # Atomic, stable-directory releases: the application path stays a real directory, the
       # candidate is uploaded and migrated beside it, and `storage` (logs, uploads, sessions,
       # framework cache) is shared by every release, so runtime state survives activation.
-      # The action also writes cPanel's PHP handler into public/.htaccess.
       #
       # Migrations run before the new release is selected, and a rollback restores only
       # code, so each migration must be safe under the release it replaces: additive,
       # defaulted columns; no drop or rename in the same release as the code change.
-      #
-      # Cron: the action installs the scheduler line and the queue worker below, tagged
-      # `# JOB:<id>`, replacing only this application's own lines in the account crontab.
-      # Each worker run drains the queue and exits within the minute.
-      - name: Deploy to the cPanel account
+      - name: Deploy to the Linux host
         uses: bherila/shared-cpanel-deployment@2c24b93b3056dca98dd78953a487c70b5cbd8971 # v2.9.0
         with:
+          host-profile: linux
           ssh-host: ${{ secrets.SSH_HOST }}
           ssh-username: ${{ secrets.SSH_USERNAME }}
+          # A key for this application's account alone.
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
           ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
           deploy-dir: ${{ vars.DEPLOY_DIR }}
           site-url: ${{ vars.SITE_URL }}
+          # nginx answers on 443 with a self-signed origin certificate behind the CDN. The
+          # action's health check connects to it over the host's loopback, keeping the site's
+          # name as Host and TLS SNI, and skips certificate verification for that request only.
+          origin-url: https://127.0.0.1
+          # php-binary defaults to /usr/bin/php for host-profile linux.
           php-version: '8.5'
+          # The vhost passes only index.php to PHP-FPM, so the action's temporary PHP probe
+          # under public/ cannot run; the preflight, audits and /up check prove the runtime.
+          verify-web-php: 'false'
+          artisan-memory-limit: 2G
           deployment-mode: atomic
           atomic-layout: stable-directory
           persistent-paths: storage
@@ -139,9 +149,10 @@ jobs:
           initial-live-commit: ${{ vars.ATOMIC_INITIAL_LIVE_COMMIT }}
           # Only to finish an interrupted transaction, named in the failed run's output.
           recovery-release-id: ${{ vars.ATOMIC_RECOVERY_RELEASE_ID }}
-          # The account-home name of this site's document root (e.g. app.example.test),
-          # kept a symlink to <DEPLOY_DIR>/public. Empty leaves the webroot alone.
-          webroot-symlink: ${{ vars.WEBROOT_SYMLINK }}
+          # A server-owned file under the account home (e.g. .config/<app>/deployment.env) installed
+          # as each release's .env. Required for a fresh atomic install, which has no previous
+          # release to copy .env from. Empty keeps copying the selected release's .env.
+          env-source: ${{ vars.DEPLOY_ENV_SOURCE }}
           app-env: production
           app-debug: 'false'
           app-url: ${{ vars.SITE_URL }}
@@ -160,12 +171,23 @@ jobs:
             OAUTH_PROVIDER_URL
             OAUTH_CLIENT_ID
             OAUTH_CLIENT_SECRET
+          # The database is on the host itself: refuse to migrate against anything else.
           env-assert: |
             APP_ENV=production
             APP_DEBUG=false
+            DB_HOST=127.0.0.1
           # Waits for the old release's queue worker and scheduled commands to finish
           # before the database changes.
           quiesce-script: scripts/deploy/quiesce-workers.sh
-          scheduler-log: storage/logs/scheduler.log
-          extra-cron-lines: |
-            * * * * * cd "$HOME/${{ vars.DEPLOY_DIR }}" && /opt/cpanel/ea-php85/root/usr/bin/php artisan queue:work --stop-when-empty --max-time=50 --tries=3 >> storage/logs/queue.log 2>&1 # JOB:${{ vars.DEPLOY_DIR }}-queue-worker
+          # nginx runs as its own user and reads the account's files only through ACLs. A
+          # release renamed into the stable path carries none, so nginx could not stat
+          # public/index.php and every request would fail; this grants them while the
+          # release is still in maintenance.
+          post-activate-script: scripts/deploy/grant-web-server-read.sh
+          # Cron: the host's crontab owns the scheduler and queue worker lines, which call a
+          # wrapper that does nothing unless this marker file exists. The action never writes
+          # the crontab; it removes the marker before quiescing and puts the original back
+          # after a healthy `up`. It never creates an absent marker, so a deploy cannot
+          # enable cron that was turned off on purpose.
+          install-cron: 'false'
+          cron-gate-file: .config/trips/cron-enabled

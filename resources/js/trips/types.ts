@@ -51,5 +51,6 @@ export interface Member {
   email: string | null;
   role: 'owner' | 'editor' | 'viewer';
   pending: boolean;
+  invitation: 'sending' | 'sent' | 'failed' | null;
   me: boolean;
 }

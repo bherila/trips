@@ -63,6 +63,7 @@ final class Sharing
                 'role' => $role,
                 'invited_by_id' => $actor->id,
                 'joined_at' => $account === null ? null : now(),
+                'invitation_status' => $account === null ? InvitationStatus::Sending : null,
             ]);
         });
     }
@@ -98,7 +99,10 @@ final class Sharing
                     }
                 }
             }
-            $membership->delete();
+            // Read again under a lock: the provider's answer may have landed since it was loaded.
+            $current = Membership::query()->lockForUpdate()->find($membership->id);
+            $current?->delete();
+            $current?->endInvitation();
         });
     }
 
@@ -119,7 +123,7 @@ final class Sharing
 
                     continue;
                 }
-                $membership->update(['user_id' => $user->id, 'joined_at' => now()]);
+                $membership->update(['user_id' => $user->id, 'joined_at' => now(), 'invitation_status' => null]);
                 $applied++;
             }
 

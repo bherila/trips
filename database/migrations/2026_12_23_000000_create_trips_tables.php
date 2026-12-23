@@ -47,6 +47,9 @@ return new class extends Migration
             $table->string('role', 10);
             $table->foreignId('invited_by_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('joined_at')->nullable();
+            // Someone without an account: the identity provider's invitation, never its link.
+            $table->unsignedBigInteger('provider_invitation_id')->nullable();
+            $table->string('invitation_status', 10)->nullable();
             $table->timestamps();
             $table->unique(['shareable_type', 'shareable_id', 'email']);
             $table->index(['user_id', 'shareable_type']);

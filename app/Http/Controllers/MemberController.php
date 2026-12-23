@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Access\InvitationStatus;
 use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
 use App\Domain\Access\Viewer;
+use App\Jobs\AdmitInvitedPerson;
 use App\Mail\SharedWithYouMail;
 use App\Models\Membership;
 use App\Models\MergedTrip;
@@ -49,6 +51,17 @@ final class MemberController extends Controller
         return response()->json(self::present($membership->load('user'), $viewer));
     }
 
+    /** Email someone who has not signed in yet once more. */
+    public function sendAgain(Membership $membership, #[CurrentUser] User $user): JsonResponse
+    {
+        $viewer = Viewer::of($user, $membership->shareable())->mustOwn();
+        abort_if($membership->user_id !== null, 409, 'That person has already joined.');
+        $membership->update(['invitation_status' => InvitationStatus::Sending]);
+        AdmitInvitedPerson::dispatch($membership->id, $user->id);
+
+        return response()->json(self::present($membership->load('user'), $viewer));
+    }
+
     public function destroy(Membership $membership, #[CurrentUser] User $user): Response
     {
         $this->sharing->remove($user, $membership);
@@ -74,12 +87,17 @@ final class MemberController extends Controller
             'role' => ['required', 'in:editor,viewer'],
         ]);
         $membership = $this->sharing->invite($user, $subject, $data['email'], Role::from($data['role']));
-        Mail::to($membership->email)->queue(new SharedWithYouMail(
-            inviter: $user->name,
-            title: $subject->title,
-            url: $subject instanceof Trip ? route('trips.show', $subject) : route('merged.show', $subject),
-            email: $membership->email,
-        ));
+        if ($membership->user_id === null) {
+            // The identity provider emails the sign-up link; a second email from here would only confuse.
+            AdmitInvitedPerson::dispatch($membership->id, $user->id);
+        } else {
+            Mail::to($membership->email)->queue(new SharedWithYouMail(
+                inviter: $user->name,
+                title: $subject->title,
+                url: $subject instanceof Trip ? route('trips.show', $subject) : route('merged.show', $subject),
+                email: $membership->email,
+            ));
+        }
 
         return response()->json(self::present($membership->load('user'), $viewer), 201);
     }
@@ -87,7 +105,7 @@ final class MemberController extends Controller
     /**
      * Addresses are for the owner; everyone else sees names.
      *
-     * @return array{id: int, name: string, email: string|null, role: string, pending: bool, me: bool}
+     * @return array{id: int, name: string, email: string|null, role: string, pending: bool, invitation: string|null, me: bool}
      */
     private static function present(Membership $membership, Viewer $viewer): array
     {
@@ -97,6 +115,7 @@ final class MemberController extends Controller
             'email' => $viewer->isOwner() && $membership->user !== null ? $membership->email : null,
             'role' => $membership->role->value,
             'pending' => $membership->user_id === null,
+            'invitation' => $viewer->isOwner() ? $membership->invitation_status?->value : null,
             'me' => $membership->user_id === $viewer->user->id,
         ];
     }
