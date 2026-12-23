@@ -1,0 +1,26 @@
+# Platform tests
+
+A throwaway Worker that answers two questions before the app is built.
+
+1. **Does GraphQL fit in the free plan's 10 ms of CPU per request?** It loads a merged view from D1
+   and serves it as REST, as a stored GraphQL query, as a free-form query, and as a free-form query
+   through MCP. `scripts/bench.mjs` compares the CPU time Cloudflare reports for the first request in
+   a fresh isolate and for later ones, with and without warming GraphQL while the Worker starts.
+   Rule: first requests under about 5 ms, use GraphQL on the free plan; 5 to 10 ms, too close;
+   over 10 ms, it needs the paid plan.
+2. **Does the mail provider deliver inbound email to a Worker?** `POST /inbound` records only the
+   shape of each delivery, never addresses, subjects or bodies.
+
+Not covered: the real sign-in service, the agent OAuth library and its KV reads. They add CPU time
+to MCP requests, so read the MCP numbers as a lower bound.
+
+## Run it locally
+
+```bash
+pnpm install
+cp .dev.vars.example .dev.vars   # then fill in random values
+pnpm exec wrangler d1 migrations apply itineraries-spike --local
+node scripts/seed.mjs > /tmp/seed.sql && pnpm exec wrangler d1 execute itineraries-spike --local --file /tmp/seed.sql
+pnpm dev
+SPIKE_SECRET=… INBOUND_TOKEN=… pnpm smoke
+```

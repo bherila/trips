@@ -1,0 +1,12 @@
+{
+  // Throwaway Worker for the platform tests. The deploy script fills in the database id.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "itineraries-spike",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "vars": { "WARM": "1", "BUILD": "local" },
+  "d1_databases": [{ "binding": "DB", "database_name": "itineraries-spike", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }]
+}
