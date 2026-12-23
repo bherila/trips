@@ -11,13 +11,16 @@ use Illuminate\Support\Carbon;
  * @property string $trip_id
  * @property int|null $author_id
  * @property string $body
+ * @property string|null $source_key the email it came from
  * @property Carbon $created_at
  * @property-read Trip $trip
  * @property-read User|null $author
  */
 class Comment extends Model
 {
-    protected $fillable = ['trip_id', 'author_id', 'body'];
+    protected $fillable = ['trip_id', 'author_id', 'body', 'source_key'];
+
+    protected $hidden = ['source_key'];
 
     /** @return BelongsTo<User, $this> */
     public function author(): BelongsTo

@@ -64,26 +64,24 @@ To set it up: authenticate the domain with the provider, point its MX records at
 inbound hosts, create an inbound webhook for that domain with the bearer token, and set
 `TRIP_MAIL_DOMAIN`, `TRIP_MAIL_BREVO_TOKEN` and `BREVO_API_KEY` (which downloads the PDFs).
 
-## Receiving replies (pattern, not shipped)
+## Comment emails and replies
 
-Some applications let people answer a notification by replying to it: a comment on a list,
-a message to the person who invited them. The template ships no inbound code; when an
-application needs it, build it on this pattern:
+A new comment is emailed to everyone else who has joined the trip. Each person can turn that off for a
+trip, under its comments or with the link in any of these emails.
 
-1. **A reply address per conversation.** Send with `Reply-To: reply+<token>@inbound.example.test`,
-   where the token is random (at least 128 bits), stored hashed, and maps to exactly one
-   conversation and one intended sender. It expires, and can be revoked. Never put a record id
-   or an address in the token.
-2. **The provider posts inbound mail to a webhook.** Verify the provider's signature (or a
-   secret in the URL compared in constant time) before reading anything, bound the body size,
-   and answer quickly; process the message from the queue. The route gets its own limiter,
-   and the census allowlist only if its sender retries on 429.
-3. **Check the sender.** The `From` address must be the token's intended sender, compared
-   after normalising (trim, lower-case), and the provider's SPF/DKIM verdict must pass. A
-   forwarded reply from anyone else is dropped, not attributed.
-4. **Strip the quoted text.** Keep only the new part of the reply: cut at the first quote
-   header ("On ... wrote:"), at lines starting with `>`, and at a signature delimiter
-   (`-- `), and prefer the `text/plain` part. Store what is kept as plain text, never as HTML.
-5. **Treat it as untrusted input.** The same validation, bounds and authorization as the
-   equivalent web form; the token proves which conversation, not that the person may still
-   write to it.
+- `App\Domain\Trips\PostComment` is the only way to comment. It queues one `EmailAboutComment` per
+  person, up to 600 emails a day for one trip and 300 for one person's comments. Past that, or if the
+  queue fails, the comment is still posted. The job checks again that the comment, the membership and
+  the choice still stand.
+- `CommentMail` is plain text. `List-Unsubscribe` and `List-Unsubscribe-Post` give mail programs a
+  one-click button (RFC 8058). The link is signed for one person and trip, works without signing in,
+  and only stops these emails. Opening it asks first, because link scanners open links too.
+- Each person has a reply address for each trip, `reply-<token>@<TRIP_MAIL_DOMAIN>`, sent only to them
+  as `Reply-To`. It uses the same domain and webhook as forwarded confirmations, so there is nothing
+  more to set up. Without those settings the emails are still sent, and do not offer replies.
+- `IncomingReply` drops automatic answers and bounces, and `ReplyText` keeps only what the person typed.
+  `PostReply` posts it if the `From` address is that person's own, they can sign in, and they are still
+  on the trip. Up to 30 an hour for one person. Anything else is dropped, and nothing is sent back.
+- The email's id is kept on the comment, so a repeated delivery posts nothing.
+- An email sent to both a trip's address and a reply address is only read as a confirmation: its text
+  can hold numbers that not everyone on the trip may see.

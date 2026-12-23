@@ -92,7 +92,7 @@ test('a refused plan stays open with what was typed and says why', async () => {
 });
 
 test('a comment shows at once, and its text comes back if it was not saved', async () => {
-  render(<Comments base='/trips/t1' isOwner={false} initial={[]} />);
+  render(<Comments base='/trips/t1' isOwner={false} emails initial={[]} />);
   const box = screen.getByLabelText('Add a comment');
   let finish: (value: unknown) => void = () => undefined;
   fetchMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
@@ -105,6 +105,21 @@ test('a comment shows at once, and its text comes back if it was not saved', asy
   await act(async () => { finish(answer(500, {})); });
   expect(box).toHaveValue('See you there\n\nAnd bring a coat');
   expect(screen.queryByRole('listitem')).toBeNull();
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('comment emails are turned off at once, and back on if that was not saved', async () => {
+  render(<Comments base='/trips/t1' isOwner={false} emails initial={[]} />);
+  const box = screen.getByLabelText('Email me about new comments');
+  expect(box).toBeChecked();
+  fetchMock.mockResolvedValueOnce(answer(200, { ok: true }));
+  await act(async () => { fireEvent.click(box); });
+  expect([fetchMock.mock.calls[0][0], sentBody(0)]).toEqual(['/trips/t1/comment-emails', { on: false }]);
+  expect(box).not.toBeChecked();
+
+  fetchMock.mockResolvedValueOnce(answer(500, {}));
+  await act(async () => { fireEvent.click(box); });
+  expect(box).not.toBeChecked();
   expect(screen.getByRole('alert')).toBeInTheDocument();
 });
 

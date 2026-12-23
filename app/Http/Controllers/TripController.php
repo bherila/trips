@@ -83,6 +83,7 @@ final class TripController extends Controller
             'emails' => $viewer->canEdit() ? $trip->emails()->whereIn('status', EmailStatus::shown())->latest('id')->limit(20)->get()->map(fn (ForwardedEmail $e): array => $e->present())->all() : [],
             'hasMail' => $viewer->canEdit() && TripAddress::domain() !== null,
             'comments' => $trip->comments()->with('author')->latest('id')->limit(self::COMMENTS_SHOWN)->get()->reverse()->map(fn (Comment $c): array => $c->present($user))->values()->all(),
+            'commentEmails' => $viewer->membership->comment_emails ?? true,
             'props' => [
                 'page' => 'trip',
                 'mail' => $viewer->canEdit() ? self::mail($trip, $user) : null,

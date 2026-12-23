@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Domain\Access\InvitationStatus;
 use App\Domain\Access\Role;
+use App\Domain\Mail\ReplyAddress;
 use App\Jobs\RevokeAdmission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -20,16 +21,27 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $joined_at
  * @property int|null $provider_invitation_id
  * @property InvitationStatus|null $invitation_status
+ * @property bool $comment_emails whether they get emails about new comments
+ * @property string|null $reply_token part of the address their replies go to
  * @property-read Trip $trip
  * @property-read User|null $user
  */
 class Membership extends Model
 {
-    protected $fillable = ['trip_id', 'user_id', 'email', 'role', 'invited_by_id', 'joined_at', 'invitation_status'];
+    protected $fillable = ['trip_id', 'user_id', 'email', 'role', 'invited_by_id', 'joined_at', 'invitation_status', 'comment_emails'];
+
+    protected $hidden = ['reply_token'];
 
     protected function casts(): array
     {
-        return ['role' => Role::class, 'joined_at' => 'datetime', 'invitation_status' => InvitationStatus::class];
+        return ['role' => Role::class, 'joined_at' => 'datetime', 'invitation_status' => InvitationStatus::class, 'comment_emails' => 'boolean'];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Membership $membership): void {
+            $membership->reply_token ??= ReplyAddress::newToken();
+        });
     }
 
     /** @return BelongsTo<Trip, $this> */
