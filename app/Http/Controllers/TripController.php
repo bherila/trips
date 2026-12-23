@@ -5,10 +5,14 @@ namespace App\Http\Controllers;
 use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
 use App\Domain\Access\Viewer;
+use App\Domain\Mail\EmailStatus;
+use App\Domain\Mail\TripAddress;
 use App\Domain\Merged\MergedView;
 use App\Domain\Trips\TripTimeline;
 use App\Http\Requests\TripRequest;
+use App\Models\AiKey;
 use App\Models\Comment;
+use App\Models\ForwardedEmail;
 use App\Models\Membership;
 use App\Models\MergedTrip;
 use App\Models\Trip;
@@ -81,9 +85,12 @@ final class TripController extends Controller
             'isOwner' => $viewer->isOwner(),
             'direct' => $viewer->direct,
             'merged' => $merged->map(fn (MergedTrip $m): array => ['id' => $m->id, 'title' => $m->title])->all(),
+            'emails' => $viewer->canEdit() ? $trip->emails()->whereIn('status', EmailStatus::shown())->latest('id')->limit(20)->get()->map(fn (ForwardedEmail $e): array => $e->present())->all() : [],
+            'hasMail' => $viewer->canEdit() && TripAddress::domain() !== null,
             'comments' => $viewer->direct ? self::comments($trip, $user) : [],
             'props' => [
                 'page' => 'trip',
+                'mail' => $viewer->canEdit() ? self::mail($trip, $user) : null,
                 'id' => $trip->id,
                 'base' => '/trips/'.$trip->id,
                 'title' => $trip->title,
@@ -118,6 +125,17 @@ final class TripController extends Controller
         DB::transaction(fn () => $trip->delete());
 
         return response()->noContent();
+    }
+
+    /** @return array{address: string, has_key: bool}|null */
+    private static function mail(Trip $trip, User $user): ?array
+    {
+        $address = TripAddress::of($trip);
+
+        return $address === null ? null : [
+            'address' => $address,
+            'has_key' => AiKey::query()->whereKey($user->id)->exists(),
+        ];
     }
 
     private static function dates(Trip $trip): string

@@ -6,6 +6,8 @@ interface NavbarProps {
   authenticated: boolean;
   /** The sign-in page, or null when this application has no identity provider client yet. */
   signInUrl: string | null;
+  /** The settings page, or null while there is nothing to set. */
+  settingsUrl?: string | null;
   signOutUrl: string;
   csrfToken: string;
 }
@@ -19,7 +21,7 @@ function applyTheme(mode: ThemeMode) {
   root.classList.toggle('dark', isDark);
 }
 
-export default function Navbar({ authenticated, signInUrl, signOutUrl, csrfToken }: NavbarProps) {
+export default function Navbar({ authenticated, signInUrl, settingsUrl = null, signOutUrl, csrfToken }: NavbarProps) {
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsRef = useRef<HTMLLIElement | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => (localStorage.getItem('theme') as ThemeMode) || 'system');
@@ -102,6 +104,7 @@ export default function Navbar({ authenticated, signInUrl, signOutUrl, csrfToken
           </button>
         </div>
 
+        {authenticated && settingsUrl !== null && <a className='text-sm hover:underline underline-offset-4' href={settingsUrl}>Settings</a>}
         {authenticated ? (
           <form method='post' action={signOutUrl}>
             <input type='hidden' name='_token' value={csrfToken} />

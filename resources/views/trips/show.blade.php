@@ -17,10 +17,44 @@
         @endif
         @if ($canEdit)
           <button type="button" class="btn" data-action="edit-trip">Edit trip</button>
+          @if ($hasMail)
+            <button type="button" class="btn" data-action="mail">Forward emails</button>
+          @endif
           <button type="button" class="btn btn-primary" data-action="add-plan" data-date="{{ $trip->starts_on->format('Y-m-d') }}">Add plan</button>
         @endif
       </div>
     </div>
+
+    @foreach ($emails as $email)
+      <div class="gap-note" data-email="{{ $email['status'] }}">
+        <div class="min-w-0">
+          <div class="font-medium break-words">
+            {{ match ($email['status']) {
+                'held' => 'An email is waiting for you',
+                'reading' => 'Reading an email',
+                'done' => $email['note'],
+                'nothing' => 'An email was read',
+                default => 'An email could not be read',
+            } }}
+          </div>
+          <div class="text-sm break-words">“{{ $email['subject'] }}” from {{ $email['from'] }}@if ($email['note'] && $email['status'] !== 'done'). {{ $email['note'] }}@endif</div>
+          @if ($email['status'] === 'held')
+            <div class="text-sm">This address cannot edit the trip, so nothing was read. Read it only if you expected it.</div>
+          @endif
+        </div>
+        <div class="flex gap-2">
+          @if ($email['can_read'])
+            <button type="button" class="btn" data-action="email" data-method="POST" data-url="/emails/{{ $email['id'] }}/read">{{ $email['status'] === 'held' ? 'Read it' : 'Try again' }}</button>
+          @endif
+          @if ($email['status'] === 'done')
+            <button type="button" class="btn" data-action="email" data-method="POST" data-url="/emails/{{ $email['id'] }}/undo">Undo</button>
+          @endif
+          @if ($email['status'] !== 'reading' || $email['can_read'])
+            <button type="button" class="btn" data-action="email" data-method="DELETE" data-url="/emails/{{ $email['id'] }}">{{ $email['status'] === 'held' ? 'Discard' : 'Dismiss' }}</button>
+          @endif
+        </div>
+      </div>
+    @endforeach
 
     @forelse ($days as $day)
       <section class="mt-8">

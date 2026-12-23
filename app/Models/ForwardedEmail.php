@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Models;
+
+use App\Domain\Mail\EmailStatus;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\MassPrunable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * An email forwarded to a trip, and what came of it. Only people who can edit the trip see it.
+ *
+ * @property string $id
+ * @property string $trip_id
+ * @property int|null $actor_id
+ * @property string $from_address
+ * @property string $subject
+ * @property EmailStatus $status
+ * @property string|null $note
+ * @property array{text: string, sent_at: string, attachments: list<array{name: string, token: string}>}|null $content
+ * @property list<array{plan_id: string, before: array<string, mixed>|null, after: array<string, mixed>}>|null $changes
+ * @property Carbon $updated_at
+ */
+class ForwardedEmail extends Model
+{
+    use HasUlids;
+    use MassPrunable;
+
+    /** Days without a change until the row, and any content still on it, is deleted. */
+    public const KEEP_DAYS = 30;
+
+    /** A read that has not finished after this long was lost, and can be asked for again. */
+    public const STUCK_MINUTES = 30;
+
+    protected $fillable = ['trip_id', 'source_key', 'actor_id', 'from_address', 'subject', 'status', 'note', 'content', 'changes'];
+
+    protected $hidden = ['content', 'changes'];
+
+    protected function casts(): array
+    {
+        return ['status' => EmailStatus::class, 'content' => 'encrypted:array', 'changes' => 'encrypted:array'];
+    }
+
+    /** @return BelongsTo<Trip, $this> */
+    public function trip(): BelongsTo
+    {
+        return $this->belongsTo(Trip::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'actor_id');
+    }
+
+    /** @return Builder<static> */
+    public function prunable(): Builder
+    {
+        return static::query()->where('updated_at', '<', now()->subDays(self::KEEP_DAYS));
+    }
+
+    /**
+     * Ends the read. The content is kept only while there is a reason to read it again.
+     *
+     * @param  list<array{plan_id: string, before: array<string, mixed>|null, after: array<string, mixed>}>  $changes
+     */
+    public function finish(EmailStatus $status, ?string $note, array $changes = []): void
+    {
+        $this->fill(['status' => $status, 'note' => $note, 'changes' => $changes === [] ? null : $changes]);
+        if ($status !== EmailStatus::Failed) {
+            $this->content = null;
+        }
+        $this->save();
+    }
+
+    public function canBeRead(): bool
+    {
+        return $this->status === EmailStatus::Held || $this->status === EmailStatus::Failed
+            || ($this->status === EmailStatus::Reading && $this->updated_at->lt(now()->subMinutes(self::STUCK_MINUTES)));
+    }
+
+    /** @return array{id: string, from: string, subject: string, status: string, note: string|null, can_read: bool} */
+    public function present(): array
+    {
+        return ['id' => $this->id, 'from' => $this->from_address, 'subject' => $this->subject, 'status' => $this->status->value, 'note' => $this->note, 'can_read' => $this->canBeRead()];
+    }
+}

@@ -28,6 +28,7 @@
       <div id="navbar"
         data-authenticated="{{ auth()->check() ? 'true' : 'false' }}"
         data-sign-in-url="{{ \App\Support\SignIn::available() ? route('login') : '' }}"
+        data-settings-url="{{ \App\Domain\Mail\TripAddress::domain() === null ? '' : route('settings') }}"
         data-sign-out-url="{{ route('logout') }}"
       ></div>
     </header>

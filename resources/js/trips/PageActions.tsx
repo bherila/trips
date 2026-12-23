@@ -1,19 +1,21 @@
 import * as React from 'react';
 
+import { AiKeyDialog } from './AiKeyDialog';
 import { send } from './api';
 import { FormDialog, SelectField } from './form';
 import { refreshLive } from './live';
+import { MailDialog } from './MailDialog';
 import { PeopleDialog } from './PeopleDialog';
 import { PlanDialog } from './PlanDialog';
 import { MergedDialog, TripDialog } from './TripDialog';
 import type { OwnTrip, PageProps, Plan } from './types';
 
 type Open =
-  | { is: 'new-trip' | 'new-merged' | 'edit-trip' | 'edit-merged' | 'people' | 'add-my-trip' }
+  | { is: 'new-trip' | 'new-merged' | 'edit-trip' | 'edit-merged' | 'people' | 'add-my-trip' | 'mail' | 'ai-key' }
   | { is: 'plan'; plan: Plan | null; date: string }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
-const SIMPLE = ['new-trip', 'new-merged', 'edit-trip', 'edit-merged', 'people', 'add-my-trip'] as const;
+const SIMPLE = ['new-trip', 'new-merged', 'edit-trip', 'edit-merged', 'people', 'add-my-trip', 'mail', 'ai-key'] as const;
 
 interface AddMyTripProps { base: string; trips: OwnTrip[]; onClose: () => void; onSaved: () => Promise<void> }
 
@@ -48,7 +50,7 @@ export function PageActions({ initial }: PageActionsProps) {
   const [open, setOpen] = React.useState<Open | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const close = () => setOpen(null);
-  const base = props.page === 'index' ? '' : props.base;
+  const base = 'base' in props ? props.base : '';
 
   const refresh = React.useCallback(async () => {
     const next = await refreshLive();
@@ -61,7 +63,7 @@ export function PageActions({ initial }: PageActionsProps) {
 
   React.useEffect(() => {
     const act = async (button: HTMLButtonElement) => {
-      const { action = '', plan, planId = '', edge, date = '', tripId = '', name = '' } = button.dataset;
+      const { action = '', plan, planId = '', edge, date = '', tripId = '', name = '', method, url = '' } = button.dataset;
       const simple = SIMPLE.find((known) => known === action);
       setNotice(null);
       if (simple) setOpen({ is: simple });
@@ -69,14 +71,20 @@ export function PageActions({ initial }: PageActionsProps) {
       else if (action === 'edit-plan' && plan) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, date });
       else if (action === 'remove-trip') {
         setOpen({ is: 'confirm', title: `Remove ${name}'s trip?`, description: 'It leaves this group trip. The trip itself is not deleted.', submit: 'Remove', url: `${base}/trips/${tripId}`, leave: false });
-      } else if (action === 'offer-ride' || action === 'no-ride-needed') {
+      } else if (action === 'remove-ai-key') {
+        setOpen({ is: 'confirm', title: 'Remove your AI key?', description: 'It is deleted from this site. You can add it again.', submit: 'Remove', url: '/ai-key', leave: false });
+      } else if (action === 'offer-ride' || action === 'no-ride-needed' || action === 'email') {
+        const label = button.textContent;
         button.disabled = true;
+        if (url.endsWith('/read')) button.textContent = 'Reading…';
         try {
           if (action === 'offer-ride') await send('POST', `${base}/rides`, { plan_id: planId, edge });
+          else if (action === 'email') await send(method === 'DELETE' ? 'DELETE' : 'POST', url);
           else await send('POST', `/plans/${planId}/no-ride-needed`);
           await refresh();
         } catch (problem) {
           button.disabled = false;
+          button.textContent = label;
           setNotice(problem instanceof Error ? problem.message : 'That did not work. Try again.');
         }
       }
@@ -90,9 +98,18 @@ export function PageActions({ initial }: PageActionsProps) {
     return () => document.removeEventListener('click', click);
   }, [base, refresh]);
 
-  const title = props.page === 'index' ? '' : props.title;
-  const isOwner = props.page === 'index' || props.isOwner;
-  const myTrips = props.page === 'trip' ? [] : props.myTrips;
+  // An email being read finishes on its own, so look again while one is.
+  React.useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && document.querySelector('#live [data-email="reading"]')) void refresh();
+    }, 10_000);
+
+    return () => clearInterval(timer);
+  }, [refresh]);
+
+  const title = 'title' in props ? props.title : '';
+  const isOwner = !('isOwner' in props) || props.isOwner;
+  const myTrips = 'myTrips' in props ? props.myTrips : [];
   const confirmDelete = (what: string, description: string) => setOpen({ is: 'confirm', title: `Delete ${what}?`, description, submit: 'Delete', url: base, leave: true });
 
   return (
@@ -121,6 +138,8 @@ export function PageActions({ initial }: PageActionsProps) {
         />
       )}
       {open?.is === 'people' && <PeopleDialog base={base} isOwner={isOwner} merged={props.page === 'merged'} onClose={close} onChanged={() => { void refresh(); }} />}
+      {open?.is === 'mail' && props.page === 'trip' && props.mail && <MailDialog base={props.base} mail={props.mail} onClose={close} onChanged={refresh} />}
+      {open?.is === 'ai-key' && props.page === 'settings' && <AiKeyDialog providers={props.providers} onClose={close} onSaved={saved} />}
       {open?.is === 'add-my-trip' && <AddMyTrip base={base} trips={myTrips} onClose={close} onSaved={saved} />}
       {open?.is === 'plan' && (
         <PlanDialog
@@ -128,7 +147,7 @@ export function PageActions({ initial }: PageActionsProps) {
           base={base}
           shared={open.plan ? open.plan.merged_trip_id !== null : props.page === 'merged'}
           date={open.date}
-          companions={props.page === 'index' ? [] : props.companions.filter((person) => person.id !== open.plan?.trip_id)}
+          companions={!('companions' in props) ? [] : props.companions.filter((person) => person.id !== open.plan?.trip_id)}
           onClose={close}
           onSaved={saved}
           onDelete={() => { if (open.plan) setOpen({ is: 'confirm', title: `Delete ${open.plan.title}?`, description: 'It cannot be undone.', submit: 'Delete', url: `/plans/${open.plan.id}`, leave: false }); }}

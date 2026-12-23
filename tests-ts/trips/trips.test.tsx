@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 const trip = { title: 'Christmas', traveler: 'Benjamin', destination: null, starts_on: '2026-12-23', ends_on: '2026-12-27', show_confirmations: false, show_prices: false };
-const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, isOwner: true, companions: [{ id: 't2', name: 'Mary' }] };
+const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, mail: null, isOwner: true, companions: [{ id: 't2', name: 'Mary' }] };
 
 function openAddPlan() {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');
@@ -72,4 +72,29 @@ test('a comment shows at once, and its text comes back if it was not saved', asy
   expect(box).toHaveValue('See you there\n\nAnd bring a coat');
   expect(screen.queryByRole('listitem')).toBeNull();
   expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('a person saves their own AI key in settings', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="ai-key">Add key</button></div>');
+  render(<PageActions initial={{ page: 'settings', providers: { anthropic: 'Claude', gemini: 'Gemini' } }} />);
+  fireEvent.click(screen.getByText('Add key'));
+  fireEvent.change(await screen.findByLabelText('AI service'), { target: { value: 'gemini' } });
+  fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'my-own-key-0123456789' } });
+  fetchMock.mockResolvedValueOnce(answer(200, { ok: true }));
+  fetchMock.mockResolvedValueOnce(answer(200, '<title>Settings</title><div id="live">Gemini key saved</div>'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+
+  await screen.findByText('Gemini key saved');
+  expect(fetchMock.mock.calls[0][0]).toBe('/ai-key');
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ provider: 'gemini', key: 'my-own-key-0123456789' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('the trip shows its address and points to settings for the key', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="mail">Forward emails</button></div>');
+  render(<PageActions initial={{ ...props, mail: { address: 'trip-abc@trips.example.test', has_key: false } }} />);
+  fireEvent.click(screen.getByText('Forward emails'));
+  expect(await screen.findByLabelText('This trip’s address')).toHaveValue('trip-abc@trips.example.test');
+  expect(screen.getByRole('link', { name: 'Add it in Settings' })).toHaveAttribute('href', '/settings');
+  expect(screen.queryByLabelText('API key')).toBeNull();
 });

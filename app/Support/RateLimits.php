@@ -30,6 +30,12 @@ final class RateLimits
 
     public const COMMENTS_PER_MINUTE = 20;
 
+    /** Reading an email calls an AI service: per person. */
+    public const EMAIL_READS_PER_HOUR = 30;
+
+    /** Deliveries from one address of the mail provider, before its token is checked. */
+    public const INBOUND_MAIL_PER_MINUTE = 120;
+
     public static function register(): void
     {
         // The backstop on every web route (bootstrap/app.php): a write with no limiter of its
@@ -57,6 +63,12 @@ final class RateLimits
             Limit::perHour(self::INVITATIONS_PER_HOUR)->by('hour:'.self::actor($request)),
             Limit::perDay(self::INVITATIONS_PER_DAY)->by('day:'.self::actor($request)),
         ]);
+
+        RateLimiter::for('email-reads', fn (Request $request): Limit => Limit::perHour(self::EMAIL_READS_PER_HOUR)
+            ->by(self::actor($request)));
+
+        RateLimiter::for('inbound-mail', fn (Request $request): Limit => Limit::perMinute(self::INBOUND_MAIL_PER_MINUTE)
+            ->by('ip:'.$request->ip()));
 
         RateLimiter::for('comments', fn (Request $request): Limit => Limit::perMinute(self::COMMENTS_PER_MINUTE)
             ->by(self::actor($request)));

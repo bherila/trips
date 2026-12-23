@@ -6,7 +6,10 @@ use App\Domain\Plans\PlanKind;
 use App\Models\MergedTrip;
 use Illuminate\Validation\Rule;
 
-/** The whole plan, on create and on update. What the person may change is decided in the action. */
+/**
+ * The whole plan, on create and on update. What the person may change is decided in the action.
+ * App\Domain\Mail\SaveBookings holds bookings read from an email to the same rules.
+ */
 final class PlanRequest extends SubjectRequest
 {
     /** @return array<string, mixed> */

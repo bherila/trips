@@ -82,6 +82,8 @@ final class RouteThrottleCensusTest extends TestCase
         'members.send-again' => 'invitations',
         'trips.comments.store' => 'comments',
         'merged.comments.store' => 'comments',
+        'emails.read' => 'email-reads',
+        'inbound-mail' => 'inbound-mail',
     ];
 
     /**

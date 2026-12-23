@@ -54,6 +54,21 @@ removes any that no longer hold.
   without it the session cookie is also sent over plain HTTP. Cookies are `http_only` and
   `same_site=lax` by default.
 
+## Forwarded email
+
+- **A trip's address is a secret, and `From` is only a hint.** Anyone can write any `From`, and the
+  provider's webhook documents no SPF, DKIM or DMARC verdict, so the app does not claim to have
+  checked one. Someone who knows both a trip's address and an editor's email address can have an
+  email read as that editor's. What that gets them is bounded: plans on that one trip, 40 emails a
+  day, nothing deleted, all of it shown and undoable. An editor can replace the address.
+- **An email's text can try to steer the model.** The model has one tool, which reports bookings, and
+  sees one email and the trip's title, traveler, destination and dates. Its answer is validated like
+  form input and saved with the rights of the person who sent or approved the email.
+- **The webhook's bearer token stays secret.** Whoever holds it can post mail as anyone, to trips
+  whose address they know.
+- **The AI provider sees forwarded emails.** Keys people add are encrypted with `APP_KEY` and never
+  sent back to a browser.
+
 ## Identity
 
 Sign-in goes through the identity provider (`bherila/auth-laravel`'s relying-party
