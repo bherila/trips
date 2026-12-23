@@ -47,7 +47,8 @@ final class OfferRide
             }
             $moment = $arrives ? ($travel->ends_at ?? $travel->starts_at) : $travel->starts_at;
             $zone = $arrives ? ($travel->end_zone ?? $travel->start_zone) : $travel->start_zone;
-            $start = $moment->copy()->addMinutes($arrives ? self::AFTER_ARRIVAL_MINUTES : -self::BEFORE_DEPARTURE_MINUTES);
+            $minutes = $arrives ? self::AFTER_ARRIVAL_MINUTES : -self::BEFORE_DEPARTURE_MINUTES;
+            $start = $moment->copy()->addMinutes($minutes);
             $place = $arrives ? $travel->end_place : $travel->start_place;
             $ride = Plan::query()->create([
                 'trip_id' => $mine->id,
@@ -62,6 +63,7 @@ final class OfferRide
                 'end_place' => $arrives ? null : $place,
                 'follows_plan_id' => $travel->id,
                 'follows_edge' => $edge,
+                'follows_minutes' => $minutes,
                 'created_by_id' => $driver->id,
             ]);
             $ride->travelers()->sync([$passenger->id]);

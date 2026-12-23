@@ -81,6 +81,8 @@ return new class extends Migration
             // A ride moves with the flight or train it serves: its arrival (end) or departure (start).
             $table->foreignUlid('follows_plan_id')->nullable()->constrained('plans')->nullOnDelete();
             $table->string('follows_edge', 5)->nullable();
+            // How long after (or, negative, before) that arrival or departure the ride starts.
+            $table->smallInteger('follows_minutes')->nullable();
             $table->boolean('ride_not_needed')->default(false);
             $table->foreignId('created_by_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();

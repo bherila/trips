@@ -74,6 +74,10 @@ final class MergedViewTest extends TestCase
         $this->putJson("/plans/{$c['flight']->id}", $flight('2026-12-24', null))->assertOk();
         self::assertSame('2026-12-24 00:35', $ride->refresh()->starts_local->format('Y-m-d H:i'));
 
+        // Known again, and earlier: 25 minutes after it, not a shift from the missing time.
+        $this->putJson("/plans/{$c['flight']->id}", $flight('2026-12-23', '16:00'))->assertOk();
+        self::assertSame('2026-12-23 16:25', $ride->refresh()->starts_local->format('Y-m-d H:i'));
+
         $this->actingAs($c['mary'])->putJson("/plans/{$ride->id}", $this->planInput(['kind' => 'ride', 'title' => $ride->title, 'start_date' => '2026-12-24', 'start_time' => '01:00', 'travelers' => [$c['trips']['benjamin']->id]]))->assertOk();
         self::assertNull($ride->refresh()->follows_plan_id);
     }

@@ -40,48 +40,45 @@ final class SavePlan
 
         return DB::transaction(function () use ($viewer, $plan, $data): Plan {
             $plan = Plan::query()->lockForUpdate()->findOrFail($plan->id);
-            $before = ['start' => $plan->starts_at->copy(), 'end' => $plan->ends_at?->copy()];
             $plan->fill(self::columns($data));
             // Moving a ride by hand unties it: its driver chose a time.
             if ($plan->follows_plan_id !== null && $plan->isDirty('starts_at')) {
-                $plan->fill(['follows_plan_id' => null, 'follows_edge' => null]);
+                $plan->fill(['follows_plan_id' => null, 'follows_edge' => null, 'follows_minutes' => null]);
             }
             $plan->save();
             $this->syncTravelers($plan, $viewer->subject, $data);
-            $this->moveFollowers($plan, $before);
+            $this->moveFollowers($plan);
 
             return $plan->load('travelers');
         });
     }
 
     /**
-     * Shift the rides that follow this flight or train by as much as it moved.
-     *
-     * @param  array{start: Carbon, end: Carbon|null}  $before
+     * Put the rides that follow this flight or train where they belong. Each knows how far from the
+     * arrival or departure it starts, so a time that is cleared and later restored brings it back.
      */
-    private function moveFollowers(Plan $plan, array $before): void
+    private function moveFollowers(Plan $plan): void
     {
-        foreach (['start' => $plan->starts_at, 'end' => $plan->ends_at] as $edge => $now) {
-            $then = $before[$edge];
-            $hasTime = $edge === 'start' ? $plan->start_has_time : $plan->end_has_time;
-            if (! $hasTime || $then === null || $now === null || $then->equalTo($now)) {
+        foreach (['start' => [$plan->starts_at, $plan->start_has_time], 'end' => [$plan->ends_at, $plan->end_has_time]] as $edge => [$moment, $hasTime]) {
+            if ($moment === null || ! $hasTime) {
                 continue;
             }
-            $seconds = (int) $then->diffInSeconds($now);
             foreach (Plan::query()->where('follows_plan_id', $plan->id)->where('follows_edge', $edge)->lockForUpdate()->get() as $ride) {
-                self::shift($ride, $seconds);
+                self::startAt($ride, $moment->copy()->addMinutes($ride->follows_minutes ?? 0));
                 $ride->save();
             }
         }
     }
 
-    private static function shift(Plan $ride, int $seconds): void
+    private static function startAt(Plan $ride, Carbon $start): void
     {
-        $ride->starts_at = $ride->starts_at->copy()->addSeconds($seconds);
-        $ride->starts_local = Carbon::parse($ride->starts_at->copy()->setTimezone($ride->start_zone)->format('Y-m-d H:i:s'));
-        if ($ride->ends_at !== null) {
-            $ride->ends_at = $ride->ends_at->copy()->addSeconds($seconds);
-            $ride->ends_local = Carbon::parse($ride->ends_at->copy()->setTimezone($ride->end_zone ?? $ride->start_zone)->format('Y-m-d H:i:s'));
+        $length = $ride->ends_at === null ? null : $ride->starts_at->diffInSeconds($ride->ends_at);
+        $ride->starts_at = $start;
+        $ride->starts_local = Carbon::parse($start->copy()->setTimezone($ride->start_zone)->format('Y-m-d H:i:s'));
+        if ($length !== null) {
+            $end = $start->copy()->addSeconds((int) $length);
+            $ride->ends_at = $end;
+            $ride->ends_local = Carbon::parse($end->copy()->setTimezone($ride->end_zone ?? $ride->start_zone)->format('Y-m-d H:i:s'));
         }
     }
 

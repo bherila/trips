@@ -39,6 +39,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property string|null $follows_plan_id
  * @property string|null $follows_edge
+ * @property int|null $follows_minutes
  * @property bool $ride_not_needed
  * @property-read Trip|null $trip
  * @property-read MergedTrip|null $mergedTrip
@@ -50,7 +51,7 @@ class Plan extends Model
 
     protected $fillable = [
         'trip_id', 'merged_trip_id', 'kind', 'title', 'starts_local', 'start_has_time', 'start_zone', 'starts_at', 'ends_local', 'end_has_time', 'end_zone',
-        'ends_at', 'start_place', 'end_place', 'provider', 'confirmation', 'price_cents', 'currency', 'notes', 'follows_plan_id', 'follows_edge',
+        'ends_at', 'start_place', 'end_place', 'provider', 'confirmation', 'price_cents', 'currency', 'notes', 'follows_plan_id', 'follows_edge', 'follows_minutes',
         'ride_not_needed', 'created_by_id',
     ];
 
@@ -68,6 +69,7 @@ class Plan extends Model
             'ends_at' => 'datetime',
             'start_has_time' => 'boolean',
             'end_has_time' => 'boolean',
+            'follows_minutes' => 'integer',
             'ride_not_needed' => 'boolean',
             'confirmation' => 'encrypted',
         ];
