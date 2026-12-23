@@ -4,7 +4,6 @@ namespace Tests\Feature\Trips;
 
 use App\Domain\Access\Role;
 use App\Domain\Mail\EmailStatus;
-use App\Domain\Plans\PlanKind;
 use App\Models\Comment;
 use App\Models\ForwardedEmail;
 use App\Models\Membership;
@@ -20,20 +19,20 @@ final class AccessTest extends TestCase
     use RefreshDatabase;
 
     /**
-     * Every route that names a trip, merged trip, plan, member or comment answers 404 to a stranger.
+     * Every route that names a trip or something on it answers 404 to a stranger.
      * Reading the routes means a new one is covered, or fails here, without anyone remembering to add it.
      */
     public function test_a_stranger_gets_a_404_from_every_route(): void
     {
         $c = $this->christmas();
-        $comment = Comment::query()->create(['commentable_type' => 'trip', 'commentable_id' => $c['trips']['benjamin']->id, 'author_id' => $c['benjamin']->id, 'body' => 'Hi']);
-        $membership = Membership::query()->where('user_id', $c['mary']->id)->where('shareable_type', 'merged')->firstOrFail();
-        $email = ForwardedEmail::query()->create(['trip_id' => $c['trips']['benjamin']->id, 'source_key' => str_repeat('a', 64), 'from_address' => 'x@example.test', 'subject' => 'Hi', 'status' => EmailStatus::Held]);
-        $ids = ['trip' => $c['trips']['benjamin']->id, 'merged' => $c['merged']->id, 'plan' => $c['flight']->id, 'membership' => $membership->id, 'comment' => $comment->id, 'email' => $email->id];
+        $comment = Comment::query()->create(['trip_id' => $c['trip']->id, 'author_id' => $c['benjamin']->id, 'body' => 'Hi']);
+        $membership = Membership::query()->where('user_id', $c['mary']->id)->firstOrFail();
+        $email = ForwardedEmail::query()->create(['trip_id' => $c['trip']->id, 'source_key' => str_repeat('a', 64), 'from_address' => 'x@example.test', 'subject' => 'Hi', 'status' => EmailStatus::Held]);
+        $ids = ['trip' => $c['trip']->id, 'traveler' => $c['travelers']['mary']->id, 'plan' => $c['flight']->id, 'membership' => $membership->id, 'comment' => $comment->id, 'email' => $email->id];
         // Valid input for every action, so none is saved by its validation.
         $input = $this->planInput([
             'traveler' => 'X', 'starts_on' => '2026-12-20', 'ends_on' => '2026-12-21', 'email' => 'x@example.test', 'role' => 'viewer', 'body' => 'Hello',
-            'trip_id' => $c['trips']['benjamin']->id, 'plan_id' => $c['flight']->id, 'edge' => 'end',
+            'name' => 'X', 'plan_id' => $c['flight']->id, 'edge' => 'end',
         ]);
 
         $checked = 0;
@@ -48,21 +47,21 @@ final class AccessTest extends TestCase
             $this->json($method, '/'.$url)->assertNotFound();
             $checked++;
         }
-        self::assertGreaterThanOrEqual(26, $checked);
+        self::assertGreaterThanOrEqual(21, $checked);
         self::assertSame(7, Plan::query()->count());
     }
 
     public function test_a_guest_is_sent_away(): void
     {
         $c = $this->christmas();
-        $this->get("/trips/{$c['trips']['benjamin']->id}")->assertRedirect();
-        $this->getJson("/merged/{$c['merged']->id}")->assertUnauthorized();
+        $this->get("/trips/{$c['trip']->id}")->assertRedirect();
+        $this->getJson("/trips/{$c['trip']->id}")->assertUnauthorized();
     }
 
     public function test_a_viewer_reads_and_comments_but_changes_nothing(): void
     {
         $c = $this->christmas();
-        $trip = $c['trips']['benjamin'];
+        $trip = $c['trip'];
         $viewer = $this->person('Viewer');
         $this->share($trip, $viewer);
         $this->actingAs($viewer);
@@ -79,54 +78,43 @@ final class AccessTest extends TestCase
     public function test_an_editor_changes_plans_but_not_who_sees_what(): void
     {
         $c = $this->christmas();
-        $trip = $c['trips']['benjamin'];
+        $trip = $c['trip'];
         $editor = $this->person('Editor');
         $this->share($trip, $editor, Role::Editor);
         $this->actingAs($editor);
 
         $this->postJson("/trips/{$trip->id}/plans", $this->planInput())->assertCreated();
-        $this->putJson("/trips/{$trip->id}", ['title' => 'New name', 'traveler' => 'Ben', 'starts_on' => '2026-12-23', 'ends_on' => '2026-12-27', 'show_confirmations' => true])->assertOk();
+        $this->putJson("/trips/{$trip->id}", ['title' => 'New name', 'starts_on' => '2026-12-23', 'ends_on' => '2026-12-27', 'show_confirmations' => true])->assertOk();
         self::assertSame('New name', $trip->refresh()->title);
         self::assertFalse($trip->show_confirmations);
         $this->deleteJson("/trips/{$trip->id}")->assertForbidden();
     }
 
-    /** The privacy rule: through a share, a merged trip, or the traveler's own page. */
-    public function test_confirmation_numbers_and_prices_are_hidden_until_the_owner_shows_them(): void
+    /** The privacy rule, on the whole trip and on one traveler's list. */
+    public function test_confirmation_numbers_and_prices_are_hidden_from_viewers_until_the_owner_shows_them(): void
     {
         $c = $this->christmas();
-        $trip = $c['trips']['benjamin'];
+        $trip = $c['trip'];
         $viewer = $this->person('Viewer');
         $this->share($trip, $viewer);
 
-        $pages = [[$viewer, "/trips/{$trip->id}"], [$c['mary'], "/trips/{$trip->id}"], [$c['mary'], "/merged/{$c['merged']->id}"]];
-        foreach ($pages as [$user, $url]) {
-            $this->actingAs($user)->get($url)->assertOk()->assertSee('United 1234')->assertDontSee('BEN123')->assertDontSee('412.00')->assertDontSee('41200')->assertDontSee('KATH99')->assertDontSee('SHOW1');
+        $pages = ["/trips/{$trip->id}", "/trips/{$trip->id}?traveler={$c['travelers']['benjamin']->id}"];
+        foreach ($pages as $url) {
+            $this->actingAs($viewer)->get($url)->assertOk()->assertSee('United 1234')->assertDontSee('BEN123')->assertDontSee('412.00')->assertDontSee('41200')->assertDontSee('KATH99')->assertDontSee('SHOW1');
         }
-        $this->actingAs($c['benjamin'])->get("/merged/{$c['merged']->id}")->assertSee('BEN123')->assertSee('412.00 USD')->assertDontSee('KATH99');
+        $this->actingAs($c['mary'])->get($pages[0])->assertSee('BEN123')->assertSee('412.00 USD');
 
         $trip->update(['show_confirmations' => true]);
-        foreach ($pages as [$user, $url]) {
-            $this->actingAs($user)->get($url)->assertSee('BEN123')->assertDontSee('412.00');
+        foreach ($pages as $url) {
+            $this->actingAs($viewer)->get($url)->assertSee('BEN123')->assertDontSee('412.00');
         }
         self::assertStringNotContainsString('BEN123', (string) Plan::query()->toBase()->where('id', $c['flight']->id)->value('confirmation'), 'It is encrypted at rest.');
-    }
-
-    public function test_a_trips_comments_stay_with_the_people_it_was_shared_with(): void
-    {
-        $c = $this->christmas();
-        $trip = $c['trips']['benjamin'];
-        $this->actingAs($c['benjamin'])->postJson("/trips/{$trip->id}/comments", ['body' => 'Surprise for Mary'])->assertCreated();
-
-        $this->actingAs($c['mary'])->get("/trips/{$trip->id}")->assertOk()->assertDontSee('Surprise for Mary');
-        $this->postJson("/trips/{$trip->id}/comments", ['body' => 'Hi'])->assertForbidden();
-        $this->getJson("/trips/{$trip->id}/members")->assertForbidden();
     }
 
     public function test_people_delete_their_own_comments_and_the_owner_any(): void
     {
         $c = $this->christmas();
-        $base = "/merged/{$c['merged']->id}/comments";
+        $base = "/trips/{$c['trip']->id}/comments";
         $first = $this->actingAs($c['mary'])->postJson($base, ['body' => 'One'])->json('id');
         $second = $this->postJson($base, ['body' => 'Two'])->json('id');
 
@@ -135,24 +123,19 @@ final class AccessTest extends TestCase
         $this->actingAs($c['benjamin'])->deleteJson("/comments/{$second}")->assertNoContent();
     }
 
-    public function test_only_a_trips_owner_can_add_it_and_removal_keeps_the_trip(): void
+    public function test_editors_say_who_is_going_and_viewers_do_not(): void
     {
         $c = $this->christmas();
-        $friend = $this->person('Friend');
-        $theirs = $this->trip($friend);
-        $url = "/merged/{$c['merged']->id}/trips";
-        $this->share($theirs, $c['mary'], Role::Editor);
-        $this->actingAs($c['mary'])->postJson($url, ['trip_id' => $theirs->id])->assertForbidden();
+        $viewer = $this->person('Viewer');
+        $membership = $this->share($c['trip'], $viewer);
+        $url = "/trips/{$c['trip']->id}/travelers";
+        $this->actingAs($viewer)->postJson($url, ['name' => 'Me'])->assertForbidden();
+        $this->deleteJson("/travelers/{$c['travelers']['mary']->id}")->assertForbidden();
 
-        $this->share($c['merged'], $friend);
-        $this->actingAs($friend)->postJson($url, ['trip_id' => $theirs->id])->assertCreated();
-        $this->deleteJson("{$url}/{$c['trips']['mary']->id}")->assertForbidden();
-
-        $onlyFriend = $this->plan($c['merged'], PlanKind::Event, 'Dentist', '2026-12-22 09:00');
-        $onlyFriend->travelers()->sync([$theirs->id]);
-        $this->actingAs($c['benjamin'])->deleteJson("{$url}/{$theirs->id}")->assertNoContent();
-        self::assertModelExists($theirs);
-        self::assertModelMissing($onlyFriend);
+        $this->actingAs($c['mary'])->postJson($url, ['name' => 'Viewer', 'membership_id' => $membership->id])->assertCreated();
+        $this->postJson($url, ['name' => 'Twice', 'membership_id' => $membership->id])->assertJsonValidationErrors('name');
+        $elsewhere = $this->trip($viewer)->memberships()->value('id');
+        $this->postJson($url, ['name' => 'Other trip', 'membership_id' => $elsewhere])->assertJsonValidationErrors('name');
     }
 
     private function stranger(): User

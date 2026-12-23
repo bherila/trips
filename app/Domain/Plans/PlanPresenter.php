@@ -4,14 +4,14 @@ namespace App\Domain\Plans;
 
 use App\Domain\Access\Viewer;
 use App\Models\Plan;
-use App\Models\Trip;
+use App\Models\Traveler;
 use Illuminate\Support\Carbon;
 
 /**
  * The only way a plan leaves the database. Someone who can change the trip sees everything.
  * Anyone else sees the confirmation number and price only if the trip's owner shows them.
  *
- * @phpstan-type PlanArray array{id: string, trip_id: string|null, merged_trip_id: string|null, kind: string, kind_label: string, title: string, start_date: string, start_time: string|null, start_zone: string, end_date: string|null, end_time: string|null, end_zone: string|null, when: string, day: string, route: string|null, start_place: string|null, end_place: string|null, provider: string|null, confirmation: string|null, price: string|null, price_cents: int|null, currency: string|null, notes: string|null, travelers: list<string>, traveler_names: list<string>, follows: bool, can_edit: bool}
+ * @phpstan-type PlanArray array{id: string, kind: string, kind_label: string, title: string, start_date: string, start_time: string|null, start_zone: string, end_date: string|null, end_time: string|null, end_zone: string|null, when: string, day: string, route: string|null, start_place: string|null, end_place: string|null, provider: string|null, confirmation: string|null, price: string|null, price_cents: int|null, currency: string|null, notes: string|null, travelers: list<string>, traveler_names: list<string>, follows: bool, can_edit: bool}
  */
 final class PlanPresenter
 {
@@ -19,15 +19,12 @@ final class PlanPresenter
     public static function present(Plan $plan, Viewer $viewer): array
     {
         $all = $viewer->canEdit();
-        $trip = $viewer->subject;
-        $showConfirmation = $all || ($trip instanceof Trip && $trip->show_confirmations);
-        $showPrice = $all || ($trip instanceof Trip && $trip->show_prices);
+        $showConfirmation = $all || $viewer->trip->show_confirmations;
+        $showPrice = $all || $viewer->trip->show_prices;
         $places = array_values(array_filter([$plan->start_place, $plan->end_place], fn (?string $place): bool => $place !== null && $place !== ''));
 
         return [
             'id' => $plan->id,
-            'trip_id' => $plan->trip_id,
-            'merged_trip_id' => $plan->merged_trip_id,
             'kind' => $plan->kind->value,
             'kind_label' => $plan->kind->label(),
             'title' => $plan->title,
@@ -48,8 +45,8 @@ final class PlanPresenter
             'price_cents' => $showPrice ? $plan->price_cents : null,
             'currency' => $showPrice ? $plan->currency : null,
             'notes' => $plan->notes,
-            'travelers' => array_values($plan->travelers->map(fn (Trip $t): string => $t->id)->all()),
-            'traveler_names' => array_values($plan->travelers->map(fn (Trip $t): string => $t->traveler)->all()),
+            'travelers' => array_values($plan->travelers->map(fn (Traveler $t): string => $t->id)->all()),
+            'traveler_names' => array_values($plan->travelers->map(fn (Traveler $t): string => $t->name)->all()),
             'follows' => $plan->follows_plan_id !== null,
             'can_edit' => $all,
         ];

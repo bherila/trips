@@ -38,6 +38,7 @@ final class EmailReader
         - Report each flight or train leg separately, in order. Report one entry for a whole hotel stay or car rental.
         - Copy what the email says. Leave a field out when the email does not say it. Never guess a time, a confirmation number or a price.
         - Give dates and times as they appear, in the local time of each place, with that place's IANA time zone, for example America/New_York. If the year is missing, use the one that fits the trip's dates.
+        - The trip's travelers are listed by the names the family uses. Report which of them a booking names as passengers or guests, using exactly those names. Leave travelers out when none of them is clearly named.
         - When the email says a booking changed, report only the new details. When it says a booking was cancelled, report it with cancelled set to true.
         - If there are no bookings, report an empty list.
 
@@ -63,7 +64,7 @@ final class EmailReader
 
         try {
             $response = $request->prompt((string) json_encode([
-                'trip' => ['title' => $trip->title, 'traveler' => $trip->traveler, 'destination' => $trip->destination, 'first_day' => $trip->starts_on->format('Y-m-d'), 'last_day' => $trip->ends_on->format('Y-m-d')],
+                'trip' => ['title' => $trip->title, 'travelers' => $trip->travelers->pluck('name')->all(), 'destination' => $trip->destination, 'first_day' => $trip->starts_on->format('Y-m-d'), 'last_day' => $trip->ends_on->format('Y-m-d')],
                 'email' => ['subject' => $email->subject, 'sent' => $content['sent_at'], 'text' => $content['text']],
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))->tools(self::tools())->generate();
         } catch (GenAiAuthenticationException) {
@@ -130,6 +131,7 @@ final class EmailReader
                 'price' => Schema::number('Total paid. When one total covers several entries, give it on the first only.'),
                 'currency' => Schema::string('Three-letter currency code of the price.'),
                 'notes' => Schema::string('At most two short lines worth having on the day: seat, terminal, gate code, room type.'),
+                'travelers' => Schema::arrayOf(Schema::string('One of the trip\'s travelers, as listed.'), 'Who the booking names.'),
                 'cancelled' => Schema::boolean('True only when the email says this booking was cancelled.'),
             ], required: ['kind', 'title', 'start_date', 'start_zone']))], required: ['bookings']),
         )], ToolChoice::any());

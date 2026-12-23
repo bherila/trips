@@ -5,9 +5,11 @@ namespace Tests\Feature\Trips;
 use App\Domain\Access\InvitationStatus;
 use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
+use App\Domain\Plans\PlanKind;
 use App\Jobs\AdmitInvitedPerson;
 use App\Mail\SharedWithYouMail;
 use App\Models\Membership;
+use App\Models\Plan;
 use App\Models\Trip;
 use App\Models\User;
 use BWH\Auth\OAuth\Invitations\ApplicationInvitationError;
@@ -40,7 +42,8 @@ final class SharingTest extends TestCase
         $trip = $this->trip($owner);
 
         $this->actingAs($owner)->postJson("/trips/{$trip->id}/members", ['email' => ' MARY@example.test', 'role' => 'viewer'])
-            ->assertCreated()->assertJson(['name' => 'Mary', 'pending' => false]);
+            ->assertCreated();
+        $this->getJson("/trips/{$trip->id}/members")->assertJsonPath('people.1.name', 'Mary')->assertJsonPath('people.1.pending', false);
         Mail::assertQueued(SharedWithYouMail::class, fn (SharedWithYouMail $m): bool => $m->hasTo('mary@example.test') && str_contains($m->render(), route('trips.show', $trip)));
         $this->actingAs($mary)->get("/trips/{$trip->id}")->assertOk();
         $this->get('/trips')->assertOk()->assertSee('Shared by Benjamin');
@@ -52,8 +55,8 @@ final class SharingTest extends TestCase
         $provider = FakeApplicationInvitations::swap();
         $owner = $this->person('Benjamin');
         $trip = $this->trip($owner);
-        $this->actingAs($owner)->postJson("/trips/{$trip->id}/members", ['email' => 'katherine@example.test', 'role' => 'editor'])->assertCreated()->assertJson(['pending' => true]);
-        $this->getJson("/trips/{$trip->id}/members")->assertJsonPath('members.1.invitation', 'sent');
+        $this->actingAs($owner)->postJson("/trips/{$trip->id}/members", ['email' => 'katherine@example.test', 'role' => 'editor'])->assertCreated();
+        $this->getJson("/trips/{$trip->id}/members")->assertJsonPath('people.1.invitation', 'sent')->assertJsonPath('people.1.pending', true);
         $provider->assertCreated('katherine@example.test', actor: (string) $owner->oauth_subject);
         Mail::assertNothingQueued();
 
@@ -140,47 +143,82 @@ final class SharingTest extends TestCase
         self::assertCount(1, $provider->calls('revoke'));
     }
 
+    public function test_someone_already_named_is_invited_and_keeps_their_plans(): void
+    {
+        FakeApplicationInvitations::swap();
+        $owner = $this->person('Benjamin');
+        $trip = $this->trip($owner);
+        $kath = $this->travels($trip, 'Kath');
+        $url = "/trips/{$trip->id}/members";
+        $this->actingAs($owner)->postJson($url, ['email' => 'katherine@example.test', 'role' => 'editor', 'traveler_id' => $kath->id])->assertCreated();
+        $this->postJson($url, ['email' => 'other@example.test', 'role' => 'editor', 'traveler_id' => $kath->id])->assertJsonValidationErrors('email');
+        self::assertSame(2, $trip->memberships()->count(), 'A refused invitation leaves nobody behind.');
+        $this->postJson($url, ['email' => 'mary@example.test', 'role' => 'editor', 'traveler_name' => 'Mary'])->assertCreated();
+        $this->getJson($url)->assertJsonCount(3, 'people')->assertJsonPath('people.1.name', 'Kath')->assertJsonPath('people.1.email', 'katherine@example.test');
+
+        // Invited at a second address too: one person, still one traveler.
+        $this->postJson($url, ['email' => 'k@example.test', 'role' => 'viewer'])->assertCreated();
+        $katherine = $this->person('Katherine');
+        app(Sharing::class)->applyPending($katherine, 'k@example.test');
+        app(Sharing::class)->applyPending($katherine, 'katherine@example.test');
+        self::assertSame($katherine->id, $trip->memberships()->whereKey($kath->refresh()->membership_id)->value('user_id'));
+    }
+
     public function test_the_owner_changes_and_removes_people_and_people_can_leave(): void
     {
         $c = $this->christmas();
-        $mary = Membership::query()->where('user_id', $c['mary']->id)->where('shareable_type', 'merged')->firstOrFail();
-        $owner = Membership::query()->where('user_id', $c['benjamin']->id)->where('shareable_type', 'merged')->firstOrFail();
+        $mary = Membership::query()->where('user_id', $c['mary']->id)->firstOrFail();
+        $owner = Membership::query()->where('user_id', $c['benjamin']->id)->firstOrFail();
 
-        $this->actingAs($c['katherine'])->putJson("/members/{$mary->id}", ['role' => 'editor'])->assertForbidden();
+        $this->actingAs($c['katherine'])->putJson("/members/{$mary->id}", ['role' => 'viewer'])->assertForbidden();
         $this->deleteJson("/members/{$mary->id}")->assertForbidden();
-        $this->actingAs($c['benjamin'])->putJson("/members/{$mary->id}", ['role' => 'editor'])->assertOk()->assertJson(['role' => 'editor']);
+        $this->actingAs($c['benjamin'])->putJson("/members/{$mary->id}", ['role' => 'viewer'])->assertOk();
+        self::assertSame(Role::Viewer, $mary->refresh()->role);
         $this->deleteJson("/members/{$owner->id}")->assertJsonValidationErrors('member');
 
-        // Leaving takes your own trip out of the merged trip.
+        // Leaving takes what was only for you along. What you shared with others stays.
+        $dentist = $this->plan($c['trip'], PlanKind::Event, 'Dentist', '2026-12-22 09:00', for: [$c['travelers']['mary']]);
+        $pickup = Plan::query()->where('title', 'Mary picks up Katherine')->firstOrFail();
         $this->actingAs($c['mary'])->deleteJson("/members/{$mary->id}")->assertNoContent();
-        self::assertFalse($c['merged']->trips()->whereKey($c['trips']['mary']->id)->exists());
-        $this->get("/merged/{$c['merged']->id}")->assertNotFound();
+        self::assertModelMissing($dentist);
+        self::assertModelMissing($c['travelers']['mary']);
+        self::assertSame(['Katherine'], $pickup->travelers()->pluck('name')->all());
+        $this->get("/trips/{$c['trip']->id}")->assertNotFound();
+    }
+
+    public function test_the_owner_can_stop_traveling_and_still_owns_the_trip(): void
+    {
+        $c = $this->christmas();
+        $this->actingAs($c['benjamin'])->deleteJson("/travelers/{$c['travelers']['benjamin']->id}")->assertNoContent();
+        self::assertModelMissing($c['flight']);
+        $this->getJson("/trips/{$c['trip']->id}/members")->assertJsonPath('people.2.role', 'owner')->assertJsonPath('people.2.traveler_id', null);
     }
 
     public function test_addresses_are_for_the_owner(): void
     {
         $c = $this->christmas();
-        $url = "/merged/{$c['merged']->id}/members";
+        $url = "/trips/{$c['trip']->id}/members";
         $this->actingAs($c['mary'])->getJson($url)->assertOk()->assertDontSee('@example.test')->assertJsonPath('suggestions', []);
         $this->actingAs($c['benjamin'])->getJson($url)->assertOk()->assertSee('mary@example.test')->assertJsonCount(2, 'suggestions');
     }
 
     public function test_creating_and_deleting(): void
     {
-        $user = $this->person('Benjamin');
-        $this->actingAs($user);
-        $url = $this->postJson('/trips', ['title' => 'Christmas', 'traveler' => 'Benjamin', 'starts_on' => '2026-12-23', 'ends_on' => '2026-12-27'])->assertCreated()->json('url');
-        $this->get($url)->assertOk()->assertSee('Christmas');
-        $trip = Trip::query()->firstOrFail();
-        $merged = $this->postJson('/merged', ['title' => 'Family', 'trips' => [$trip->id]])->assertCreated()->json('url');
-        $this->get($merged)->assertOk()->assertSee('Benjamin');
-
+        $this->actingAs($this->person('Benjamin'));
+        $input = ['title' => 'Christmas', 'starts_on' => '2026-12-23', 'ends_on' => '2026-12-27'];
+        $url = $this->postJson('/trips', $input + ['traveler' => 'Ben'])->assertCreated()->json('url');
+        $this->get($url)->assertOk()->assertSee('Christmas')->assertSee('Ben ·');
+        $trip = Trip::query()->sole();
+        $this->postJson("{$url}/comments", ['body' => 'Hi'])->assertCreated();
         $this->deleteJson("/trips/{$trip->id}")->assertNoContent();
-        self::assertSame(1, Membership::query()->count(), 'Only the merged trip still has a member.');
-        $this->get($merged)->assertOk()->assertSee('No trips here yet');
-        // What the group shares can still be seen and changed.
-        $this->postJson("{$merged}/plans", $this->planInput(['title' => 'Eve dinner']))->assertCreated();
-        $this->get($merged)->assertOk()->assertSee('Eve dinner')->assertSee('edit-plan');
+        foreach (['memberships', 'travelers', 'comments'] as $table) {
+            $this->assertDatabaseEmpty($table);
+        }
+
+        // Someone who plans a trip without going on it.
+        $url = $this->postJson('/trips', $input)->assertCreated()->json('url');
+        $this->postJson("{$url}/plans", $this->planInput(['kind' => 'flight', 'title' => 'United 1']))->assertCreated();
+        $this->get($url)->assertOk()->assertSee('United 1');
     }
 
     public function test_plan_input_is_checked(): void
@@ -197,7 +235,7 @@ final class SharingTest extends TestCase
         $post(['start_date' => '2027-03-14', 'start_time' => '02:30'])->assertJsonValidationErrors('start_time');
         $post(['start_date' => '2027-03-13', 'end_date' => '2027-03-14', 'end_time' => '02:30'])->assertJsonValidationErrors('end_time');
         $post(['price_cents' => 100])->assertJsonValidationErrors('currency');
-        $post(['kind' => 'ride', 'travelers' => [$other->id]])->assertJsonValidationErrors('travelers');
+        $post(['kind' => 'ride', 'travelers' => [$other->travelers()->value('id')]])->assertJsonValidationErrors('travelers');
         // Across the date line a flight lands, by the clock, before it leaves.
         $post(['kind' => 'flight', 'start_zone' => 'Asia/Tokyo', 'end_date' => '2026-12-24', 'end_time' => '11:00', 'end_zone' => 'America/Los_Angeles'])->assertCreated();
     }

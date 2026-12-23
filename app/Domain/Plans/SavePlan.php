@@ -3,9 +3,8 @@
 namespace App\Domain\Plans;
 
 use App\Domain\Access\Viewer;
-use App\Domain\Merged\Companions;
-use App\Models\MergedTrip;
 use App\Models\Plan;
+use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -13,21 +12,21 @@ use Illuminate\Validation\ValidationException;
 
 final class SavePlan
 {
-    /** Most plans on one trip or merged trip. */
+    /** Most plans on one trip. */
     public const MAX_PLANS = 300;
 
     /** @param array<string, mixed> $data validated by App\Http\Requests\PlanRequest */
-    public function create(User $actor, Trip|MergedTrip $subject, array $data): Plan
+    public function create(User $actor, Trip $trip, array $data): Plan
     {
-        Viewer::of($actor, $subject)->mustEdit();
+        $viewer = Viewer::of($actor, $trip)->mustEdit();
 
-        return DB::transaction(function () use ($actor, $subject, $data): Plan {
-            $subject->newQuery()->whereKey($subject->id)->lockForUpdate()->first();
-            if ($subject->plans()->count() >= self::MAX_PLANS) {
+        return DB::transaction(function () use ($viewer, $trip, $data): Plan {
+            Trip::query()->whereKey($trip->id)->lockForUpdate()->first();
+            if ($trip->plans()->count() >= self::MAX_PLANS) {
                 throw ValidationException::withMessages(['title' => 'This trip has reached its limit of '.self::MAX_PLANS.' plans.']);
             }
-            $plan = $subject->plans()->create(self::columns($data) + ['created_by_id' => $actor->id]);
-            $this->syncTravelers($plan, $subject, $data);
+            $plan = $trip->plans()->create(self::columns($data) + ['created_by_id' => $viewer->user->id]);
+            $this->syncTravelers($plan, $data['travelers'] ?? self::usualTravelers($viewer, $plan->kind));
 
             return $plan->load('travelers');
         });
@@ -36,9 +35,9 @@ final class SavePlan
     /** @param array<string, mixed> $data the whole plan, validated by App\Http\Requests\PlanRequest */
     public function update(User $actor, Plan $plan, array $data): Plan
     {
-        $viewer = Viewer::ofPlan($actor, $plan)->mustEdit();
+        Viewer::of($actor, $plan->trip)->mustEdit();
 
-        return DB::transaction(function () use ($viewer, $plan, $data): Plan {
+        return DB::transaction(function () use ($plan, $data): Plan {
             $plan = Plan::query()->lockForUpdate()->findOrFail($plan->id);
             $plan->fill(self::columns($data));
             // Moving a ride by hand unties it: its driver chose a time.
@@ -46,7 +45,9 @@ final class SavePlan
                 $plan->fill(['follows_plan_id' => null, 'follows_edge' => null, 'follows_minutes' => null]);
             }
             $plan->save();
-            $this->syncTravelers($plan, $viewer->subject, $data);
+            if (isset($data['travelers'])) {
+                $this->syncTravelers($plan, $data['travelers']);
+            }
             $this->moveFollowers($plan);
 
             return $plan->load('travelers');
@@ -85,22 +86,23 @@ final class SavePlan
     }
 
     /**
-     * A ride takes people whose trips share a merged trip with it. A shared plan includes some of
-     * its merged trip's travelers, or, with none named, all of them.
+     * Who a plan is for when nobody said. PlanDialog.tsx shows the same choice before saving.
      *
-     * @param  array<string, mixed>  $data
+     * @return list<string>
      */
-    private function syncTravelers(Plan $plan, Trip|MergedTrip $subject, array $data): void
+    private static function usualTravelers(Viewer $viewer, PlanKind $kind): array
     {
-        $wanted = array_values(array_unique(array_filter((array) ($data['travelers'] ?? []), is_string(...))));
-        if ($subject instanceof Trip && $plan->kind !== PlanKind::Ride) {
-            $wanted = [];
-        }
-        $allowed = $subject instanceof MergedTrip
-            ? $subject->trips()->pluck('trips.id')
-            : Companions::of($subject->id);
-        if (array_diff($wanted, $allowed->all()) !== []) {
-            throw ValidationException::withMessages(['travelers' => 'Choose travelers from this group trip.']);
+        $me = $viewer->traveler() ?? ($viewer->trip->travelers->count() === 1 ? $viewer->trip->travelers->first() : null);
+
+        return $kind->isPersonal() && $me !== null ? [$me->id] : [];
+    }
+
+    /** @param array<mixed> $travelers their ids; none means everyone */
+    private function syncTravelers(Plan $plan, array $travelers): void
+    {
+        $wanted = array_values(array_unique(array_filter($travelers, is_string(...))));
+        if (Traveler::query()->where('trip_id', $plan->trip_id)->whereKey($wanted)->count() !== count($wanted)) {
+            throw ValidationException::withMessages(['travelers' => 'Choose travelers from this trip.']);
         }
         $plan->travelers()->sync($wanted);
     }

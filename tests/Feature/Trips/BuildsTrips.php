@@ -4,14 +4,17 @@ namespace Tests\Feature\Trips;
 
 use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
+use App\Domain\Access\Viewer;
 use App\Domain\Plans\PlanKind;
 use App\Domain\Plans\PlanTimes;
+use App\Domain\Trips\Itinerary;
 use App\Models\Membership;
-use App\Models\MergedTrip;
 use App\Models\Plan;
+use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
 
+/** @phpstan-import-type View from Itinerary */
 trait BuildsTrips
 {
     protected function person(string $name): User
@@ -22,39 +25,31 @@ trait BuildsTrips
         return $user;
     }
 
+    /** A trip whose owner is its one traveler. */
     protected function trip(User $owner, string $from = '2026-12-20', string $to = '2026-12-28'): Trip
     {
-        $trip = Trip::query()->create(['title' => $owner->name."'s Christmas", 'traveler' => $owner->name, 'starts_on' => $from, 'ends_on' => $to, 'created_by_id' => $owner->id]);
-        app(Sharing::class)->addOwner($trip, $owner);
+        $trip = Trip::query()->create(['title' => $owner->name."'s Christmas", 'starts_on' => $from, 'ends_on' => $to, 'created_by_id' => $owner->id]);
+        $this->travels($trip, $owner->name, app(Sharing::class)->addOwner($trip, $owner));
 
         return $trip->refresh();
     }
 
-    protected function share(Trip|MergedTrip $subject, User $user, Role $role = Role::Viewer): Membership
+    protected function share(Trip $trip, User $user, Role $role = Role::Viewer): Membership
     {
-        return Membership::query()->create([
-            'shareable_type' => $subject->getMorphClass(), 'shareable_id' => $subject->id,
-            'user_id' => $user->id, 'email' => $user->email, 'role' => $role, 'joined_at' => now(),
-        ]);
-    }
-
-    protected function merge(User $owner, Trip ...$trips): MergedTrip
-    {
-        $merged = MergedTrip::query()->create(['title' => 'Family Christmas', 'created_by_id' => $owner->id]);
-        app(Sharing::class)->addOwner($merged, $owner);
-        foreach ($trips as $trip) {
-            $merged->trips()->attach($trip->id);
-            $user = User::query()->findOrFail($trip->created_by_id);
-            if ($user->id !== $owner->id) {
-                $this->share($merged, $user);
-            }
-        }
-
-        return $merged->refresh();
+        return $trip->memberships()->create(['user_id' => $user->id, 'email' => $user->email, 'role' => $role, 'joined_at' => now()]);
     }
 
     /** @param array<string, mixed> $more */
-    protected function plan(Trip|MergedTrip $subject, PlanKind $kind, string $title, string $start, ?string $end = null, string $zone = 'America/New_York', array $more = []): Plan
+    protected function travels(Trip $trip, string $name, ?Membership $as = null, array $more = []): Traveler
+    {
+        return $trip->travelers()->create($more + ['name' => $name, 'membership_id' => $as?->id]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $more
+     * @param  list<Traveler>  $for  none means everyone
+     */
+    protected function plan(Trip $trip, PlanKind $kind, string $title, string $start, ?string $end = null, string $zone = 'America/New_York', array $more = [], array $for = []): Plan
     {
         [$startDate, $startTime] = explode(' ', $start) + [1 => null];
         [$endDate, $endTime] = $end === null ? [null, null] : explode(' ', $end) + [1 => null];
@@ -62,32 +57,43 @@ trait BuildsTrips
             'start_date' => $startDate, 'start_time' => $startTime, 'start_zone' => $zone,
             'end_date' => $endDate, 'end_time' => $endTime, 'end_zone' => 'America/New_York',
         ]);
+        $plan = $trip->plans()->create($times + ['kind' => $kind, 'title' => $title] + $more);
+        $plan->travelers()->sync(array_map(fn (Traveler $t): string => $t->id, $for));
 
-        return $subject->plans()->create($times + ['kind' => $kind, 'title' => $title] + $more)->refresh();
+        return $plan->refresh();
+    }
+
+    /** @return View */
+    protected function itinerary(User $user, Trip $trip): array
+    {
+        return Itinerary::build(Viewer::of($user, Trip::query()->findOrFail($trip->id)));
     }
 
     /**
      * The family Christmas: Katherine lands on the 20th, Benjamin on the 23rd, Mary lives there and
-     * picks both up.
+     * picks Katherine up. Benjamin made the trip; the others can edit it.
      *
-     * @return array{benjamin: User, katherine: User, mary: User, trips: array{benjamin: Trip, katherine: Trip, mary: Trip}, merged: MergedTrip, flight: Plan}
+     * @return array{benjamin: User, katherine: User, mary: User, trip: Trip, travelers: array{benjamin: Traveler, katherine: Traveler, mary: Traveler}, flight: Plan}
      */
     protected function christmas(): array
     {
         [$benjamin, $katherine, $mary] = [$this->person('Benjamin'), $this->person('Katherine'), $this->person('Mary')];
-        $trips = ['benjamin' => $this->trip($benjamin, '2026-12-23', '2026-12-27'), 'katherine' => $this->trip($katherine), 'mary' => $this->trip($mary)];
-        $merged = $this->merge($benjamin, $trips['benjamin'], $trips['katherine'], $trips['mary']);
+        $trip = $this->trip($benjamin);
+        $travelers = [
+            'benjamin' => $trip->travelers()->firstOrFail(),
+            'katherine' => $this->travels($trip, 'Katherine', $this->share($trip, $katherine, Role::Editor)),
+            'mary' => $this->travels($trip, 'Mary', $this->share($trip, $mary, Role::Editor)),
+        ];
 
-        $flight = $this->plan($trips['benjamin'], PlanKind::Flight, 'United 1234', '2026-12-23 08:00', '2026-12-23 16:25', 'America/Los_Angeles', ['start_place' => 'SFO', 'end_place' => 'EWR', 'confirmation' => 'BEN123', 'price_cents' => 41200, 'currency' => 'USD']);
-        $this->plan($trips['benjamin'], PlanKind::Flight, 'United 1235', '2026-12-27 17:00', '2026-12-27 23:30', 'America/New_York', ['start_place' => 'EWR', 'end_place' => 'SFO']);
-        $this->plan($trips['katherine'], PlanKind::Flight, 'United 567', '2026-12-20 09:00', '2026-12-20 14:40', 'America/Denver', ['start_place' => 'DEN', 'end_place' => 'EWR', 'confirmation' => 'KATH99']);
-        $pickup = $this->plan($trips['mary'], PlanKind::Ride, 'Mary picks up Katherine', '2026-12-20 15:05');
-        $pickup->travelers()->sync([$trips['katherine']->id]);
-        $this->plan($merged, PlanKind::Event, 'Christmas Eve dinner', '2026-12-24 18:00');
-        $this->plan($merged, PlanKind::Event, 'Christmas Day lunch', '2026-12-25 13:00');
-        $this->plan($merged, PlanKind::Event, 'Broadway show', '2026-12-26 14:00', null, 'America/New_York', ['confirmation' => 'SHOW1']);
+        $flight = $this->plan($trip, PlanKind::Flight, 'United 1234', '2026-12-23 08:00', '2026-12-23 16:25', 'America/Los_Angeles', ['start_place' => 'SFO', 'end_place' => 'EWR', 'confirmation' => 'BEN123', 'price_cents' => 41200, 'currency' => 'USD'], [$travelers['benjamin']]);
+        $this->plan($trip, PlanKind::Flight, 'United 1235', '2026-12-27 17:00', '2026-12-27 23:30', 'America/New_York', ['start_place' => 'EWR', 'end_place' => 'SFO'], [$travelers['benjamin']]);
+        $this->plan($trip, PlanKind::Flight, 'United 567', '2026-12-20 09:00', '2026-12-20 14:40', 'America/Denver', ['start_place' => 'DEN', 'end_place' => 'EWR', 'confirmation' => 'KATH99'], [$travelers['katherine']]);
+        $this->plan($trip, PlanKind::Ride, 'Mary picks up Katherine', '2026-12-20 15:05', for: [$travelers['mary'], $travelers['katherine']]);
+        $this->plan($trip, PlanKind::Event, 'Christmas Eve dinner', '2026-12-24 18:00');
+        $this->plan($trip, PlanKind::Event, 'Christmas Day lunch', '2026-12-25 13:00');
+        $this->plan($trip, PlanKind::Event, 'Broadway show', '2026-12-26 14:00', more: ['confirmation' => 'SHOW1']);
 
-        return compact('benjamin', 'katherine', 'mary', 'trips', 'merged', 'flight');
+        return ['benjamin' => $benjamin, 'katherine' => $katherine, 'mary' => $mary, 'trip' => $trip->refresh(), 'travelers' => $travelers, 'flight' => $flight];
     }
 
     /**

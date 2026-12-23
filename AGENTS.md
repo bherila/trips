@@ -4,7 +4,7 @@ Validation contract: @TESTING.AGENTS.md
 
 For AI coding agents working in this Laravel + React/TypeScript/Vite starter template.
 
-The site says "group trip". The code says `merged` (`MergedTrip`, `/merged`).
+There is one kind of trip. A `Membership` is someone who can open it; a `Traveler` is someone who is going. A person can be either or both. A plan with no travelers is for everyone.
 
 ## Operating principle
 
@@ -28,7 +28,7 @@ Make the smallest coherent change that solves the problem. Include adjacent low-
 - **Private details are removed in one place.** Confirmation numbers and prices leave the database only through `App\Domain\Plans\PlanPresenter`. Views, JSON, mail, API and MCP output use its arrays, never a `Plan` model.
 - **Times are local to a place.** A plan stores the wall-clock time and the time zone; `starts_at` and `ends_at` are UTC copies for sorting, always written by `PlanTimes`.
 - **Pages are Blade; React is for interaction.** Render content on the server. React islands (`resources/js/trips`) handle dialogs and comments, then refresh the `#live` region.
-- The CSP blocks `style="…"`. The merged grid uses the classes at the end of `resources/css/app.css`.
+- The CSP blocks `style="…"`. The side-by-side grid uses the classes at the end of `resources/css/app.css`.
 - Never commit hostnames, client ids, account ids or other deployment details.
 
 ## Commands

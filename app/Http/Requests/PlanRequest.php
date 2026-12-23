@@ -3,12 +3,13 @@
 namespace App\Http\Requests;
 
 use App\Domain\Plans\PlanKind;
-use App\Models\MergedTrip;
+use App\Domain\Trips\Travelers;
 use Illuminate\Validation\Rule;
 
 /**
  * The whole plan, on create and on update. What the person may change is decided in the action.
- * App\Domain\Mail\SaveBookings holds bookings read from an email to the same rules.
+ * `travelers` is who it is for, and empty means everyone; left out, a new plan gets the usual people
+ * (SavePlan) and a saved one keeps its own. App\Domain\Mail\SaveBookings holds bookings read from an email to the same rules.
  */
 final class PlanRequest extends SubjectRequest
 {
@@ -33,7 +34,7 @@ final class PlanRequest extends SubjectRequest
             'price_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             'currency' => ['nullable', 'required_with:price_cents', 'string', 'regex:/^[A-Z]{3}$/'],
             'notes' => ['nullable', 'string', 'max:4000'],
-            'travelers' => ['sometimes', 'array', 'max:'.MergedTrip::MAX_TRIPS],
+            'travelers' => ['sometimes', 'array', 'max:'.Travelers::MAX],
             'travelers.*' => ['string', 'ulid'],
         ];
     }

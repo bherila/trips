@@ -1,10 +1,8 @@
-/** What the server puts in `data-props` (TripController, MergedTripController). */
-export interface Person { id: string; name: string }
-export interface OwnTrip { id: string; title: string; traveler: string }
+/** What the server puts in `data-props` (TripController). */
+export interface Traveler { id: string; name: string }
 
 export interface TripFields {
   title: string;
-  traveler: string;
   destination: string | null;
   starts_on: string;
   ends_on: string;
@@ -16,18 +14,29 @@ export interface TripFields {
 export interface MailProps { address: string; has_key: boolean }
 
 export type PageProps =
-  | { page: 'index'; myName: string; myTrips: OwnTrip[] }
+  | { page: 'index'; myName: string }
   | { page: 'settings'; providers: Record<string, string> }
-  | { page: 'trip'; id: string; base: string; title: string; trip: TripFields; mail: MailProps | null; isOwner: boolean; companions: Person[] }
-  | { page: 'merged'; id: string; base: string; title: string; isOwner: boolean; companions: Person[]; myTrips: OwnTrip[] };
+  | TripProps;
+
+export interface TripProps {
+  page: 'trip';
+  id: string;
+  base: string;
+  title: string;
+  trip: TripFields;
+  mail: MailProps | null;
+  isOwner: boolean;
+  canEdit: boolean;
+  travelers: Traveler[];
+  /** Which traveler the person looking is, if any. */
+  me: string | null;
+}
 
 export type PlanKind = 'flight' | 'train' | 'lodging' | 'car' | 'ride' | 'event';
 
 /** App\Domain\Plans\PlanPresenter, the parts a form needs. */
 export interface Plan {
   id: string;
-  trip_id: string | null;
-  merged_trip_id: string | null;
   kind: PlanKind;
   title: string;
   start_date: string;
@@ -49,11 +58,15 @@ export interface Plan {
 
 export interface Comment { id: number; author: string; mine: boolean; body: string; at: string }
 
-export interface Member {
-  id: number;
+/** Someone on the trip: a traveler, a person who can open it, or both (MemberController::person). */
+export interface Person {
+  traveler_id: string | null;
+  member_id: number | null;
   name: string;
+  starts_on: string | null;
+  ends_on: string | null;
   email: string | null;
-  role: 'owner' | 'editor' | 'viewer';
+  role: 'owner' | 'editor' | 'viewer' | null;
   pending: boolean;
   invitation: 'sending' | 'sent' | 'failed' | null;
   me: boolean;

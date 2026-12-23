@@ -62,7 +62,7 @@ removes any that no longer hold.
   email read as that editor's. What that gets them is bounded: plans on that one trip, 40 emails a
   day, nothing deleted, all of it shown and undoable. An editor can replace the address.
 - **An email's text can try to steer the model.** The model has one tool, which reports bookings, and
-  sees one email and the trip's title, traveler, destination and dates. Its answer is validated like
+  sees one email and the trip's title, travelers, destination and dates. Its answer is validated like
   form input and saved with the rights of the person who sent or approved the email.
 - **The webhook's bearer token stays secret.** Whoever holds it can post mail as anyone, to trips
   whose address they know.

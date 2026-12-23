@@ -51,7 +51,8 @@ confirmation forwarded there is read by a model and its bookings become plans.
    with the key of the person who forwarded or approved the email. Each person saves their own in
    Settings; without one, the email waits and says so.
 4. `SaveBookings` checks each booking with the plan form's rules, then adds it or updates the plan
-   it matches. Cancellations are reported, never applied. An editor can undo the whole email.
+   it matches. A new plan is for the travelers the booking names, or else as if its sender had added
+   it by hand. Cancellations are reported, never applied. An editor can undo the whole email.
 
 The email's content is encrypted, and deleted once it has been read or dismissed. Rows, and the
 content of any email still waiting, go 30 days after their last change (`model:prune`).

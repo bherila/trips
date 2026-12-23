@@ -2,7 +2,7 @@ import * as React from 'react';
 
 import { send } from './api';
 import { CheckField, FormDialog, SelectField, TextAreaField, TextField } from './form';
-import type { Person, Plan, PlanKind } from './types';
+import type { Plan, PlanKind, Traveler } from './types';
 
 interface Words { name: string; title: string; example: string; start: string; end: string | null; from: string; to: string | null; provider: string | null }
 
@@ -26,14 +26,17 @@ export function toCents(text: string): number | null {
   return /^\d+(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : Number.NaN;
 }
 
-function initial(plan: Plan | null, shared: boolean, date: string) {
+/** Someone's seat, not something the group does (PlanKind::isPersonal). */
+const isPersonal = (kind: PlanKind) => kind !== 'lodging' && kind !== 'event';
+
+function initial(plan: Plan | null, date: string) {
   return {
-    kind: plan?.kind ?? (shared ? 'event' : 'flight') as PlanKind,
+    kind: plan?.kind ?? 'flight' as PlanKind,
     title: plan?.title ?? '',
     start_date: plan?.start_date ?? date,
     start_time: plan?.start_time ?? '',
     start_zone: plan?.start_zone ?? hereZone,
-    end_date: plan ? plan.end_date ?? '' : shared ? '' : date,
+    end_date: plan ? plan.end_date ?? '' : date,
     end_time: plan?.end_time ?? '',
     end_zone: plan?.end_zone ?? plan?.start_zone ?? hereZone,
     start_place: plan?.start_place ?? '',
@@ -43,28 +46,28 @@ function initial(plan: Plan | null, shared: boolean, date: string) {
     price: plan?.price_cents == null ? '' : (plan.price_cents / 100).toFixed(2),
     currency: plan?.currency ?? 'USD',
     notes: plan?.notes ?? '',
-    travelers: plan?.travelers ?? [],
+    /** Null until someone chooses: the usual people for the kind. */
+    travelers: plan?.travelers ?? null,
   };
 }
 
 interface Props {
   plan: Plan | null;
-  /** Where a new plan goes: /trips/{id} or /merged/{id}. */
   base: string;
-  shared: boolean;
   date: string;
-  companions: Person[];
+  travelers: Traveler[];
+  me: string | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
   onDelete: () => void;
 }
 
-export function PlanDialog({ plan, base, shared, date, companions, onClose, onSaved, onDelete }: Props) {
-  const [form, setForm] = React.useState(() => initial(plan, shared, date));
+export function PlanDialog({ plan, base, date, travelers, me, onClose, onSaved, onDelete }: Props) {
+  const [form, setForm] = React.useState(() => initial(plan, date));
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const words = KINDS[form.kind];
   const travels = form.kind === 'flight' || form.kind === 'train';
-  const choosesPeople = companions.length > 0 && (shared || form.kind === 'ride');
+  const chosen = form.travelers ?? (isPersonal(form.kind) && me !== null ? [me] : []);
   const set = (name: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { value } = event.target;
     setForm((now) => ({
@@ -82,7 +85,7 @@ export function PlanDialog({ plan, base, shared, date, companions, onClose, onSa
       setErrors({ price: 'Enter an amount such as 120 or 120.50.' });
       throw new Error('Check the price.');
     }
-    const { price: _, ...rest } = form;
+    const { price: _, travelers: __, ...rest } = form;
     const body = {
       ...rest,
       price_cents: price,
@@ -91,7 +94,8 @@ export function PlanDialog({ plan, base, shared, date, companions, onClose, onSa
       end_time: words.end === null ? null : form.end_time || null,
       end_zone: travels ? form.end_zone : form.start_zone,
       end_place: words.to === null ? null : form.end_place,
-      travelers: choosesPeople ? form.travelers : [],
+      // With one traveler there is nothing to choose, and the server knows who it is.
+      ...(travelers.length > 1 ? { travelers: chosen } : {}),
     };
     await send(plan ? 'PUT' : 'POST', plan ? `/plans/${plan.id}` : `${base}/plans`, body);
     await onSaved();
@@ -99,7 +103,7 @@ export function PlanDialog({ plan, base, shared, date, companions, onClose, onSa
 
   return (
     <FormDialog
-      title={plan ? 'Edit plan' : shared ? 'Add shared plan' : 'Add plan'}
+      title={plan ? 'Edit plan' : 'Add plan'}
       {...(plan?.follows ? { description: 'This ride moves when the flight or train moves. Changing its start time here stops that.' } : {})}
       submit={plan ? 'Save' : 'Add'}
       onClose={onClose}
@@ -128,18 +132,18 @@ export function PlanDialog({ plan, base, shared, date, companions, onClose, onSa
         {travels && <TextField label='Time zone it arrives in' list='time-zones' required {...field('end_zone')} />}
       </div>
       <datalist id='time-zones'>{zones.map((zone) => <option key={zone} value={zone} />)}</datalist>
-      {choosesPeople && (
+      {travelers.length > 1 && (
         <fieldset>
-          <legend className='text-sm font-medium'>{shared ? 'Who is it for?' : 'Who rides along?'}</legend>
-          {shared && <div className='text-sm text-muted-foreground'>Choose nobody if it is for everyone.</div>}
-          {companions.map((person) => (
+          <legend className='text-sm font-medium'>Who is it for?</legend>
+          <div className='text-sm text-muted-foreground'>{chosen.length === 0 ? 'Everyone. Choose people if it is only for some.' : 'Choose nobody if it is for everyone.'}</div>
+          {travelers.map((person) => (
             <CheckField
               key={person.id}
               label={person.name}
-              checked={form.travelers.includes(person.id)}
+              checked={chosen.includes(person.id)}
               onChange={(event) => {
                 const { checked } = event.target;
-                setForm((now) => ({ ...now, travelers: checked ? [...now.travelers, person.id] : now.travelers.filter((id) => id !== person.id) }));
+                setForm((now) => ({ ...now, travelers: checked ? [...chosen, person.id] : chosen.filter((id) => id !== person.id) }));
               }}
             />
           ))}

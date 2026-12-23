@@ -78,10 +78,8 @@ final class RouteThrottleCensusTest extends TestCase
         'oauth.callback' => 'sign-in',
         'logout' => 'sign-out',
         'trips.members.store' => 'invitations',
-        'merged.members.store' => 'invitations',
         'members.send-again' => 'invitations',
         'trips.comments.store' => 'comments',
-        'merged.comments.store' => 'comments',
         'emails.read' => 'email-reads',
         'inbound-mail' => 'inbound-mail',
     ];

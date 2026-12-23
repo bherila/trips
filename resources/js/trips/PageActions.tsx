@@ -2,45 +2,20 @@ import * as React from 'react';
 
 import { AiKeyDialog } from './AiKeyDialog';
 import { send } from './api';
-import { FormDialog, SelectField } from './form';
+import { FormDialog } from './form';
 import { refreshLive } from './live';
 import { MailDialog } from './MailDialog';
 import { PeopleDialog } from './PeopleDialog';
 import { PlanDialog } from './PlanDialog';
-import { MergedDialog, TripDialog } from './TripDialog';
-import type { OwnTrip, PageProps, Plan } from './types';
+import { TripDialog } from './TripDialog';
+import type { PageProps, Plan } from './types';
 
 type Open =
-  | { is: 'new-trip' | 'new-merged' | 'edit-trip' | 'edit-merged' | 'people' | 'add-my-trip' | 'mail' | 'ai-key' }
+  | { is: 'new-trip' | 'edit-trip' | 'people' | 'mail' | 'ai-key' }
   | { is: 'plan'; plan: Plan | null; date: string }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
-const SIMPLE = ['new-trip', 'new-merged', 'edit-trip', 'edit-merged', 'people', 'add-my-trip', 'mail', 'ai-key'] as const;
-
-interface AddMyTripProps { base: string; trips: OwnTrip[]; onClose: () => void; onSaved: () => Promise<void> }
-
-function AddMyTrip({ base, trips, onClose, onSaved }: AddMyTripProps) {
-  const [trip, setTrip] = React.useState(trips[0]?.id ?? '');
-  if (trips.length === 0) {
-    return (
-      <FormDialog title='Add my trip' description='You have no other trip to add. Create your trip first, then come back here.' submit='Go to my trips' onClose={onClose} onSubmit={async () => { window.location.assign('/trips'); }} />
-    );
-  }
-
-  return (
-    <FormDialog
-      title='Add my trip'
-      description='Everyone here will see its plans, but not its comments. Confirmation numbers and prices stay hidden unless you turned them on for that trip.'
-      submit='Add'
-      onClose={onClose}
-      onSubmit={async () => { await send('POST', `${base}/trips`, { trip_id: trip }); await onSaved(); }}
-    >
-      <SelectField label='Trip' value={trip} onChange={(event) => setTrip(event.target.value)}>
-        {trips.map((own) => <option key={own.id} value={own.id}>{own.title} ({own.traveler})</option>)}
-      </SelectField>
-    </FormDialog>
-  );
-}
+const SIMPLE = ['new-trip', 'edit-trip', 'people', 'mail', 'ai-key'] as const;
 
 interface PageActionsProps { initial: PageProps }
 
@@ -63,15 +38,13 @@ export function PageActions({ initial }: PageActionsProps) {
 
   React.useEffect(() => {
     const act = async (button: HTMLButtonElement) => {
-      const { action = '', plan, planId = '', edge, date = '', tripId = '', name = '', method, url = '' } = button.dataset;
+      const { action = '', plan, planId = '', edge, date = '', method, url = '' } = button.dataset;
       const simple = SIMPLE.find((known) => known === action);
       setNotice(null);
       if (simple) setOpen({ is: simple });
       else if (action === 'add-plan') setOpen({ is: 'plan', plan: null, date });
       else if (action === 'edit-plan' && plan) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, date });
-      else if (action === 'remove-trip') {
-        setOpen({ is: 'confirm', title: `Remove ${name}'s trip?`, description: 'It leaves this group trip. The trip itself is not deleted.', submit: 'Remove', url: `${base}/trips/${tripId}`, leave: false });
-      } else if (action === 'remove-ai-key') {
+      else if (action === 'remove-ai-key') {
         setOpen({ is: 'confirm', title: 'Remove your AI key?', description: 'It is deleted from this site. You can add it again.', submit: 'Remove', url: '/ai-key', leave: false });
       } else if (action === 'offer-ride' || action === 'no-ride-needed' || action === 'email') {
         const label = button.textContent;
@@ -107,47 +80,32 @@ export function PageActions({ initial }: PageActionsProps) {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  const title = 'title' in props ? props.title : '';
-  const isOwner = !('isOwner' in props) || props.isOwner;
-  const myTrips = 'myTrips' in props ? props.myTrips : [];
-  const confirmDelete = (what: string, description: string) => setOpen({ is: 'confirm', title: `Delete ${what}?`, description, submit: 'Delete', url: base, leave: true });
+  const trip = props.page === 'trip' ? props : null;
 
   return (
     <>
       {notice !== null && <div role='alert' className='fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-lg border border-destructive bg-card p-4 text-sm text-foreground'>{notice}</div>}
       {(open?.is === 'new-trip' || open?.is === 'edit-trip') && (
         <TripDialog
-          trip={props.page === 'trip' ? props.trip : null}
-          id={props.page === 'trip' ? props.id : null}
+          trip={trip?.trip ?? null}
+          id={trip?.id ?? null}
           myName={props.page === 'index' ? props.myName : ''}
-          isOwner={isOwner}
+          isOwner={trip?.isOwner ?? true}
           onClose={close}
           onSaved={saved}
-          onDelete={() => confirmDelete(title, 'This deletes the trip, its plans and its comments for everyone. It cannot be undone.')}
+          onDelete={() => setOpen({ is: 'confirm', title: `Delete ${trip?.title}?`, description: 'This deletes the trip, its plans and its comments for everyone. It cannot be undone.', submit: 'Delete', url: base, leave: true })}
         />
       )}
-      {(open?.is === 'new-merged' || open?.is === 'edit-merged') && (
-        <MergedDialog
-          id={props.page === 'merged' ? props.id : null}
-          title={title}
-          isOwner={isOwner}
-          myTrips={myTrips}
-          onClose={close}
-          onSaved={saved}
-          onDelete={() => confirmDelete(title, 'This deletes the group trip, its shared plans and its comments. Everyone keeps their own trip.')}
-        />
-      )}
-      {open?.is === 'people' && <PeopleDialog base={base} isOwner={isOwner} merged={props.page === 'merged'} onClose={close} onChanged={() => { void refresh(); }} />}
-      {open?.is === 'mail' && props.page === 'trip' && props.mail && <MailDialog base={props.base} mail={props.mail} onClose={close} onChanged={refresh} />}
+      {open?.is === 'people' && trip && <PeopleDialog base={base} isOwner={trip.isOwner} canEdit={trip.canEdit} onClose={close} onChanged={() => { void refresh(); }} />}
+      {open?.is === 'mail' && trip?.mail && <MailDialog base={base} mail={trip.mail} onClose={close} onChanged={refresh} />}
       {open?.is === 'ai-key' && props.page === 'settings' && <AiKeyDialog providers={props.providers} onClose={close} onSaved={saved} />}
-      {open?.is === 'add-my-trip' && <AddMyTrip base={base} trips={myTrips} onClose={close} onSaved={saved} />}
-      {open?.is === 'plan' && (
+      {open?.is === 'plan' && trip && (
         <PlanDialog
           plan={open.plan}
           base={base}
-          shared={open.plan ? open.plan.merged_trip_id !== null : props.page === 'merged'}
           date={open.date}
-          companions={!('companions' in props) ? [] : props.companions.filter((person) => person.id !== open.plan?.trip_id)}
+          travelers={trip.travelers}
+          me={trip.me}
           onClose={close}
           onSaved={saved}
           onDelete={() => { if (open.plan) setOpen({ is: 'confirm', title: `Delete ${open.plan.title}?`, description: 'It cannot be undone.', submit: 'Delete', url: `/plans/${open.plan.id}`, leave: false }); }}

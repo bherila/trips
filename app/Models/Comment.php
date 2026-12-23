@@ -8,16 +8,16 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
- * @property string $commentable_type
- * @property string $commentable_id
+ * @property string $trip_id
  * @property int|null $author_id
  * @property string $body
  * @property Carbon $created_at
+ * @property-read Trip $trip
  * @property-read User|null $author
  */
 class Comment extends Model
 {
-    protected $fillable = ['commentable_type', 'commentable_id', 'author_id', 'body'];
+    protected $fillable = ['trip_id', 'author_id', 'body'];
 
     /** @return BelongsTo<User, $this> */
     public function author(): BelongsTo
@@ -25,11 +25,10 @@ class Comment extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function subject(): Trip|MergedTrip
+    /** @return BelongsTo<Trip, $this> */
+    public function trip(): BelongsTo
     {
-        return $this->commentable_type === 'merged'
-            ? MergedTrip::query()->findOrFail($this->commentable_id)
-            : Trip::query()->findOrFail($this->commentable_id);
+        return $this->belongsTo(Trip::class);
     }
 
     /** @return array{id: int, author: string, mine: bool, body: string, at: string} */

@@ -9,6 +9,8 @@ use App\Domain\Plans\SavePlan;
 use App\Http\Requests\PlanRequest;
 use App\Models\ForwardedEmail;
 use App\Models\Plan;
+use App\Models\Traveler;
+use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -36,8 +38,8 @@ final class SaveBookings
                 return;
             }
             $trip = $email->trip()->firstOrFail();
-            Viewer::of($actor, $trip)->mustEdit();
-            $plans = $trip->plans()->with(['trip', 'mergedTrip', 'travelers'])->orderBy('starts_at')->lockForUpdate()->get()->keyBy('id')->all();
+            $viewer = Viewer::of($actor, $trip)->mustEdit();
+            $plans = $trip->plans()->with(['trip', 'travelers'])->orderBy('starts_at')->lockForUpdate()->get()->keyBy('id')->all();
 
             $changes = $added = $changed = $cancelled = [];
             $unread = max(0, count($bookings) - self::MAX_BOOKINGS);
@@ -48,7 +50,7 @@ final class SaveBookings
 
                     continue;
                 }
-                $plan = self::match($data, $plans);
+                $plan = self::match($data, $plans, $viewer->traveler()?->id);
                 if (($booking['cancelled'] ?? false) === true) {
                     $cancelled[] = $plan->title ?? $data['title'];
 
@@ -57,15 +59,15 @@ final class SaveBookings
 
                 try {
                     if ($plan === null) {
-                        $changes[] = self::change($this->save->create($actor, $trip, $data), $actor, null);
+                        $changes[] = self::change($this->save->create($actor, $trip, $data + self::travelers($booking, $trip)), $viewer, null);
                         $added[] = $data['title'];
                     } else {
                         // One booking per plan: two rooms under one number stay two plans.
                         unset($plans[$plan->id]);
-                        $before = self::input($plan, $actor);
+                        $before = self::input($plan, $viewer);
                         $after = self::merge($before, $data);
                         if ($after !== $before) {
-                            $changes[] = self::change($this->save->update($actor, $plan, $after), $actor, $before);
+                            $changes[] = self::change($this->save->update($actor, $plan, $after), $viewer, $before);
                             $changed[] = $after['title'];
                         }
                     }
@@ -87,7 +89,7 @@ final class SaveBookings
     {
         DB::transaction(function () use ($email, $actor): void {
             $email = ForwardedEmail::query()->lockForUpdate()->findOrFail($email->id);
-            Viewer::of($actor, $email->trip()->firstOrFail())->mustEdit();
+            $viewer = Viewer::of($actor, $email->trip()->firstOrFail())->mustEdit();
             if ($email->status !== EmailStatus::Done) {
                 return;
             }
@@ -97,7 +99,7 @@ final class SaveBookings
                 if ($plan === null) {
                     continue;
                 }
-                if (self::input($plan, $actor) != $change['after']) {
+                if (self::input($plan, $viewer) != $change['after']) {
                     $kept[] = $plan->title;
 
                     continue;
@@ -155,13 +157,28 @@ final class SaveBookings
     }
 
     /**
+     * The travelers the booking names. When it names none, SavePlan picks the usual ones.
+     *
+     * @param  array<mixed>  $booking
+     * @return array{travelers?: list<string>}
+     */
+    private static function travelers(array $booking, Trip $trip): array
+    {
+        $named = array_map(self::key(...), array_filter((array) ($booking['travelers'] ?? []), is_string(...)));
+        $ids = $trip->travelers->filter(fn (Traveler $t): bool => in_array(self::key($t->name), $named, true))->pluck('id')->all();
+
+        return $ids === [] ? [] : ['travelers' => array_values($ids)];
+    }
+
+    /**
      * The plan this booking is already on the trip as: the same confirmation number (and route, for
-     * each leg of a flight or train), or, when either has no number, the same thing on the same day.
+     * each leg of a flight or train), or, when either has no number, the same thing on the same day
+     * for the person who sent it: two travelers on one flight can have a booking each.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, Plan>  $plans
      */
-    private static function match(array $data, array $plans): ?Plan
+    private static function match(array $data, array $plans, ?string $me): ?Plan
     {
         $kind = PlanKind::from($data['kind']);
         $number = self::key($data['confirmation']);
@@ -181,7 +198,7 @@ final class SaveBookings
                     return $plan;
                 }
                 $loose ??= $plan;
-            } elseif ($sameDay && (self::key($plan->title) === self::key($data['title']) || ($kind->isTravel() && $sameRoute && self::key($data['start_place']) !== ''))) {
+            } elseif ($sameDay && ($me === null || $plan->travelers->isEmpty() || $plan->travelers->contains('id', $me)) && (self::key($plan->title) === self::key($data['title']) || ($kind->isTravel() && $sameRoute && self::key($data['start_place']) !== ''))) {
                 $loose ??= $plan;
             }
         }
@@ -223,15 +240,15 @@ final class SaveBookings
      * @param  array<string, mixed>|null  $before
      * @return array{plan_id: string, before: array<string, mixed>|null, after: array<string, mixed>}
      */
-    private static function change(Plan $plan, User $actor, ?array $before): array
+    private static function change(Plan $plan, Viewer $viewer, ?array $before): array
     {
-        return ['plan_id' => $plan->id, 'before' => $before, 'after' => self::input($plan->refresh(), $actor)];
+        return ['plan_id' => $plan->id, 'before' => $before, 'after' => self::input($plan->refresh(), $viewer)];
     }
 
     /** @return array<string, mixed> the plan as the form would send it */
-    private static function input(Plan $plan, User $actor): array
+    private static function input(Plan $plan, Viewer $viewer): array
     {
-        $shown = PlanPresenter::present($plan, Viewer::ofPlan($actor, $plan));
+        $shown = PlanPresenter::present($plan, $viewer);
 
         return Arr::only($shown, [...array_keys(self::rules()), 'travelers']);
     }
