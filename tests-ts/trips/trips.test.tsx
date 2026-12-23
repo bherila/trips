@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 const trip = { title: 'Christmas', destination: null, starts_on: '2026-12-23', ends_on: '2026-12-27', show_confirmations: false, show_prices: false };
-const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b' };
+const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b', zone: null };
 
 function openAddPlan() {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');
@@ -165,4 +165,57 @@ test('an administrator changes the daily limit without typing the key again', as
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await screen.findByText('Saved');
   expect(sentBody(0)).toEqual({ provider: 'anthropic', key: null, daily_limit_cents: 150 });
+});
+
+const pickup = { plan_id: 'f1', edge: 'end', ride_id: null, title: 'Ride from EWR', detail: 'Benjamin arrives on Wednesday, Dec 23 at 4:25 PM.', choice: 'open', driver_id: null, driver_name: null, drivers: [{ id: 'm', name: 'Mary' }] };
+
+function openRide(ride: object, plan?: object) {
+  const button = document.createElement('button');
+  Object.assign(button.dataset, { action: 'ride', ride: JSON.stringify(ride), ...(plan ? { plan: JSON.stringify(plan) } : {}) });
+  button.textContent = 'Add ride from EWR';
+  const live = document.createElement('div');
+  live.id = 'live';
+  live.append(button);
+  document.body.append(live);
+  render(<PageActions initial={props} />);
+  fireEvent.click(button);
+}
+
+test('a place for a ride asks who is driving, and someone else needs a name', async () => {
+  openRide(pickup);
+  expect(await screen.findByLabelText('Mary')).not.toBeChecked();
+  expect(screen.queryByLabelText('Not decided yet')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Time and details' })).toBeNull();
+  fireEvent.click(screen.getByLabelText('Someone else'));
+  fireEvent.change(screen.getByLabelText('Their name'), { target: { value: 'Uncle Bob' } });
+  fireEvent.click(screen.getByLabelText('Mary'));
+  expect(screen.queryByLabelText('Their name')).toBeNull();
+
+  fetchMock.mockResolvedValueOnce(answer(200, { ok: true }));
+  fetchMock.mockResolvedValueOnce(answer(200, '<title>Christmas</title><div id="live">Mary picks up Benjamin</div>'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText('Mary picks up Benjamin');
+  expect(fetchMock.mock.calls[0].slice(0, 1)).toEqual(['/trips/t1/rides']);
+  expect(sentBody(0)).toEqual({ plan_id: 'f1', edge: 'end', ride_id: null, choice: 'driver', driver_id: 'm', driver_name: null });
+});
+
+test('"no ride needed" can be changed, and a ride opens its details', async () => {
+  openRide({ ...pickup, choice: 'none' });
+  expect(await screen.findByLabelText('No ride needed')).toBeChecked();
+  fetchMock.mockResolvedValueOnce(answer(422, { message: 'That ride has changed since you opened this.', errors: { plan: ['That ride has changed since you opened this.'] } }));
+  fireEvent.click(screen.getByLabelText('Not decided yet'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('has changed');
+  expect(sentBody(0)).toMatchObject({ choice: 'open', driver_id: null });
+});
+
+test('the fields most people skip stay closed until they are needed', async () => {
+  const plan = { id: 'r1', kind: 'ride', title: 'Mary picks up Benjamin', start_date: '2026-12-23', start_time: '16:50', start_zone: 'America/New_York', end_date: null, end_time: null, end_zone: null, start_place: 'EWR', end_place: null, provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: ['b', 'm'], follows: true };
+  openRide({ ...pickup, choice: 'driver', driver_id: 'm', ride_id: 'r1' }, plan);
+  fireEvent.click(await screen.findByRole('button', { name: 'Time and details' }));
+  expect(await screen.findByText('New York time')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Notes')).toBeNull();
+  fetchMock.mockResolvedValueOnce(answer(422, { message: 'Choose a time zone.', errors: { start_zone: ['Choose a time zone.'] } }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByLabelText('Time zone')).toHaveAttribute('aria-invalid', 'true');
 });

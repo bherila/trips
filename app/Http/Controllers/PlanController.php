@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Domain\Access\Viewer;
 use App\Domain\Plans\SavePlan;
-use App\Domain\Trips\OfferRide;
-use App\Http\Requests\OfferRideRequest;
+use App\Domain\Trips\ArrangeRide;
+use App\Http\Requests\ArrangeRideRequest;
 use App\Http\Requests\PlanRequest;
 use App\Models\Plan;
 use App\Models\Trip;
@@ -35,18 +34,10 @@ final class PlanController extends Controller
         return response()->noContent();
     }
 
-    public function offerRide(OfferRideRequest $request, Trip $trip, OfferRide $offer, #[CurrentUser] User $user): JsonResponse
+    /** Says who drives, that nobody needs to, or that it is open again. */
+    public function arrangeRide(ArrangeRideRequest $request, Trip $trip, ArrangeRide $rides, #[CurrentUser] User $user): JsonResponse
     {
-        $data = $request->validated();
-
-        return response()->json(['id' => $offer->handle($user, $trip, $data['plan_id'], $data['edge'] === 'end' ? 'end' : 'start')->id], 201);
-    }
-
-    /** "They'll take a taxi": stop asking who drives the people on it. */
-    public function noRideNeeded(Plan $plan, #[CurrentUser] User $user): JsonResponse
-    {
-        Viewer::of($user, $plan->trip)->mustEdit();
-        $plan->update(['ride_not_needed' => true]);
+        $rides->handle($user, $trip, $request->validated());
 
         return response()->json(['ok' => true]);
     }

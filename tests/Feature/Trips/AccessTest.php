@@ -56,7 +56,7 @@ final class AccessTest extends TestCase
             $this->json($method, '/'.$url)->assertNotFound();
             $checked++;
         }
-        self::assertGreaterThanOrEqual(32, $checked);
+        self::assertGreaterThanOrEqual(31, $checked);
         self::assertSame(7, Plan::query()->count());
     }
 

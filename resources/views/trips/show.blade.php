@@ -8,7 +8,7 @@
         <h1 class="text-2xl font-semibold tracking-tight">{{ $trip->title }}</h1>
         <p class="mt-1">{{ implode(' · ', array_filter([$only === null && count($view['lanes']) === 1 ? $view['lanes'][0]['name'] : null, $trip->destination, $dates])) }}</p>
         @if ($only !== null)
-          <p class="mt-1">Only {{ $only }}'s plans. <a href="{{ route('trips.show', $trip) }}" data-prefetch>Show everyone's</a></p>
+          <p class="mt-1">Only {{ $only }}'s plans. <a href="{{ route('trips.show', $trip) }}" class="no-print" data-prefetch>Show everyone's</a></p>
         @elseif ($view['together'])
           <p class="mt-1">{{ $view['together'] }}</p>
         @endif
@@ -24,23 +24,6 @@
         @endif
       </div>
     </div>
-
-    @foreach ($view['gaps'] as $gap)
-      <div class="gap-note">
-        <div>
-          <div class="font-medium">{{ $gap['message'] }}</div>
-          <div class="text-sm">{{ $gap['detail'] }}</div>
-        </div>
-        <div class="flex gap-2">
-          @if ($gap['can_dismiss'])
-            <button type="button" class="btn" data-action="no-ride-needed" data-plan-id="{{ $gap['plan_id'] }}">No ride needed</button>
-          @endif
-          @if ($gap['can_drive'])
-            <button type="button" class="btn btn-primary" data-action="offer-ride" data-plan-id="{{ $gap['plan_id'] }}" data-edge="{{ $gap['edge'] }}">I can drive</button>
-          @endif
-        </div>
-      </div>
-    @endforeach
 
     @foreach ($emails as $email)
       <div class="gap-note" data-email="{{ $email['status'] }}">
@@ -82,7 +65,13 @@
           <h2 class="text-lg font-medium">{{ $block['label'] }}</h2>
           <ul class="mt-3 space-y-3">
             @foreach ($block['rows'] as $row)
-              <li class="plan-card">@include('plans._details', ['plan' => $row['plan']])</li>
+              @foreach ($row['before'] as $slot)
+                <li>@include('trips._slot', ['named' => false])</li>
+              @endforeach
+              <li class="plan-card">@include('plans._details', ['plan' => $row['plan'], 'ride' => $row['ride']])</li>
+              @foreach ($row['after'] as $slot)
+                <li>@include('trips._slot', ['named' => false])</li>
+              @endforeach
             @endforeach
           </ul>
         </section>

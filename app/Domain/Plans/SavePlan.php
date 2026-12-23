@@ -71,6 +71,7 @@ final class SavePlan
                 continue;
             }
             foreach (Plan::query()->where('follows_plan_id', $plan->id)->where('follows_edge', $edge)->lockForUpdate()->get() as $ride) {
+                $ride->start_has_time = true;
                 PlanTimes::startAt($ride, $moment->copy()->addMinutes($ride->follows_minutes ?? 0));
                 $ride->save();
             }

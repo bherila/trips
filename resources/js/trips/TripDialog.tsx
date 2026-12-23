@@ -47,7 +47,7 @@ export function TripDialog({ trip, id, myName, isOwner, onClose, onSaved, onDele
         <TextField label='First day' type='date' required {...text('starts_on')} />
         <TextField label='Last day' type='date' required min={form.starts_on} {...text('ends_on')} />
       </div>
-      {isOwner && (
+      {isOwner && id !== null && (
         <fieldset>
           <legend className='text-sm font-medium'>People who can only view this trip also see</legend>
           <CheckField label='Confirmation numbers' checked={form.show_confirmations} onChange={(event) => { const { checked } = event.target; setForm((now) => ({ ...now, show_confirmations: checked })); }} />

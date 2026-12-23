@@ -39,7 +39,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $follows_plan_id
  * @property string|null $follows_edge
  * @property int|null $follows_minutes
- * @property bool $ride_not_needed
+ * @property bool $no_ride_before nobody has to get them to the start of this flight or train
+ * @property bool $no_ride_after nor from its end
  * @property-read Trip $trip
  * @property-read Collection<int, Traveler> $travelers
  */
@@ -50,12 +51,12 @@ class Plan extends Model
     protected $fillable = [
         'trip_id', 'kind', 'title', 'starts_local', 'start_has_time', 'start_zone', 'starts_at', 'ends_local', 'end_has_time', 'end_zone',
         'ends_at', 'start_place', 'end_place', 'provider', 'confirmation', 'price_cents', 'currency', 'notes', 'follows_plan_id', 'follows_edge', 'follows_minutes',
-        'ride_not_needed', 'created_by_id',
+        'no_ride_before', 'no_ride_after', 'created_by_id',
     ];
 
     protected $hidden = ['confirmation', 'price_cents', 'currency'];
 
-    protected $attributes = ['ride_not_needed' => false];
+    protected $attributes = ['no_ride_before' => false, 'no_ride_after' => false];
 
     protected function casts(): array
     {
@@ -68,7 +69,8 @@ class Plan extends Model
             'start_has_time' => 'boolean',
             'end_has_time' => 'boolean',
             'follows_minutes' => 'integer',
-            'ride_not_needed' => 'boolean',
+            'no_ride_before' => 'boolean',
+            'no_ride_after' => 'boolean',
             'confirmation' => 'encrypted',
         ];
     }

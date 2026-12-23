@@ -131,14 +131,30 @@
     @apply border-primary bg-primary text-primary-foreground hover:bg-primary/90;
   }
   .card-link {
-    @apply flex h-full flex-col gap-1 rounded-lg border border-border bg-card p-4 hover:border-input hover:no-underline focus-visible:outline-2 focus-visible:outline-ring;
+    @apply flex h-full flex-col gap-1 rounded-lg bg-card p-4 hover:bg-accent hover:no-underline focus-visible:outline-2 focus-visible:outline-ring;
   }
   .gap-note {
-    @apply mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4;
+    @apply mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-4;
   }
 
   .plan-card {
-    @apply min-w-0 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground;
+    @apply relative min-w-0 rounded-lg bg-card p-3 pr-11 text-sm text-card-foreground;
+  }
+  /* A square button with only an icon. It needs an aria-label. */
+  .icon-button {
+    @apply absolute top-0 right-0 flex size-11 cursor-pointer items-center justify-center rounded-lg opacity-70 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-current;
+  }
+  .ride-slot {
+    @apply flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-muted-foreground;
+  }
+  button.ride-slot {
+    @apply cursor-pointer hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring;
+  }
+  .ride-slot-open {
+    @apply border border-dashed border-input;
+  }
+  button.ride-slot-open {
+    @apply hover:border-foreground;
   }
   .plan-when {
     @apply tabular-nums opacity-80;
@@ -187,15 +203,15 @@
   .lane-row {
     @apply mb-2;
   }
+  /* On a phone the colour says whose plan it is. */
   .lane-row .plan-card:not(.plan-everyone) {
-    border-color: var(--tone-ink);
+    background: var(--tone);
   }
   .plan-who {
     @apply font-medium;
     color: var(--tone-ink);
   }
   .plan-everyone {
-    @apply border-transparent;
     background: hsl(var(--shared));
     color: hsl(var(--shared-foreground));
   }
@@ -258,9 +274,13 @@
     .lane-cell[data-here='true'] {
       background: var(--tone);
     }
-    .lane-row .plan-card {
+    .lane-row .plan-card,
+    .lane-slot {
       margin: 0.375rem;
       align-self: start;
+    }
+    .lane-row .plan-card:not(.plan-everyone) {
+      background: hsl(var(--card));
     }
     .plan-who {
       @apply sr-only;
@@ -296,5 +316,80 @@
     [data-span='10'] { grid-column-end: span 10; }
     [data-span='11'] { grid-column-end: span 11; }
     [data-span='12'] { grid-column-end: span 12; }
+  }
+}
+
+/*
+ * On paper: the itinerary in light colours, without anything you can only press. Outside the layers, so it
+ * wins over them.
+ */
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+  :root,
+  .dark {
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 0 0% 0%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 0%;
+    --muted-foreground: 0 0% 30%;
+    --border: 0 0% 75%;
+    --primary: 0 0% 0%;
+    --shared: 0 0% 100%;
+    --shared-foreground: 0 0% 0%;
+  }
+  .tone-1, .dark .tone-1 { --tone: #e8ecfc; --tone-ink: #1f318f; }
+  .tone-2, .dark .tone-2 { --tone: #fdf1e8; --tone-ink: #8a4007; }
+  .tone-3, .dark .tone-3 { --tone: #e3f3ec; --tone-ink: #1e5c47; }
+  .tone-4, .dark .tone-4 { --tone: #f5e9f5; --tone-ink: #72306f; }
+  body {
+    display: block;
+    min-height: 0;
+  }
+  .site-header,
+  button,
+  form,
+  dialog,
+  .gap-note,
+  .ride-slot,
+  .lane-row:has(.lane-slot),
+  .no-print {
+    display: none !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .trip-grid {
+    overflow: visible;
+  }
+  /* Most browsers leave backgrounds out, so a thin line marks each card. */
+  .plan-card {
+    border: 1px solid hsl(var(--border));
+    padding-right: 0.75rem;
+  }
+  .lane-row .plan-everyone {
+    border-color: #000;
+  }
+  .lane-head,
+  .lane-cell,
+  .lane-row .plan-card {
+    print-color-adjust: exact;
+  }
+  .plan-card,
+  .day-block,
+  #comments li {
+    break-inside: avoid;
+  }
+  .day-label,
+  h1,
+  h2 {
+    break-after: avoid;
   }
 }
