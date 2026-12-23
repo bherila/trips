@@ -15,7 +15,9 @@ type Open =
 
 const SIMPLE = ['new-trip', 'new-merged', 'edit-trip', 'edit-merged', 'people', 'add-my-trip'] as const;
 
-function AddMyTrip({ base, trips, onClose, onSaved }: { base: string; trips: OwnTrip[]; onClose: () => void; onSaved: () => Promise<void> }) {
+interface AddMyTripProps { base: string; trips: OwnTrip[]; onClose: () => void; onSaved: () => Promise<void> }
+
+function AddMyTrip({ base, trips, onClose, onSaved }: AddMyTripProps) {
   const [trip, setTrip] = React.useState(trips[0]?.id ?? '');
   if (trips.length === 0) {
     return (
@@ -38,8 +40,10 @@ function AddMyTrip({ base, trips, onClose, onSaved }: { base: string; trips: Own
   );
 }
 
+interface PageActionsProps { initial: PageProps }
+
 /** The dialogs of a page. Buttons are in the server's HTML and carry `data-action`. */
-export function PageActions({ initial }: { initial: PageProps }) {
+export function PageActions({ initial }: PageActionsProps) {
   const [props, setProps] = React.useState(initial);
   const [open, setOpen] = React.useState<Open | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);

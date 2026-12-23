@@ -8,8 +8,12 @@ const control = 'w-full min-h-9 rounded-md border border-input bg-card px-3 py-1
 
 interface FieldProps { label: string; error?: string | undefined; hint?: string | undefined; className?: string | undefined }
 
+interface ControlProps { id: string; className: string; 'aria-invalid': boolean; 'aria-describedby': string | undefined }
+
+interface FieldWrapperProps extends FieldProps { children: (props: ControlProps) => React.ReactNode }
+
 /** A labelled control with its error. The child gets the id and the ARIA attributes. */
-function Field({ label, error, hint, className, children }: FieldProps & { children: (props: { id: string; className: string; 'aria-invalid': boolean; 'aria-describedby': string | undefined }) => React.ReactNode }) {
+function Field({ label, error, hint, className, children }: FieldWrapperProps) {
   const id = React.useId();
   const note = error ?? hint;
 
@@ -22,19 +26,27 @@ function Field({ label, error, hint, className, children }: FieldProps & { child
   );
 }
 
-export function TextField({ label, error, hint, className, ...input }: FieldProps & Omit<React.ComponentProps<'input'>, 'className'>) {
+interface TextFieldProps extends FieldProps, Omit<React.ComponentProps<'input'>, 'className'> {}
+
+export function TextField({ label, error, hint, className, ...input }: TextFieldProps) {
   return <Field label={label} error={error} hint={hint} className={className}>{(props) => <input {...input} {...props} />}</Field>;
 }
 
-export function SelectField({ label, error, hint, className, ...select }: FieldProps & Omit<React.ComponentProps<'select'>, 'className'>) {
+interface SelectFieldProps extends FieldProps, Omit<React.ComponentProps<'select'>, 'className'> {}
+
+export function SelectField({ label, error, hint, className, ...select }: SelectFieldProps) {
   return <Field label={label} error={error} hint={hint} className={className}>{(props) => <select {...select} {...props} />}</Field>;
 }
 
-export function TextAreaField({ label, error, hint, className, ...area }: FieldProps & Omit<React.ComponentProps<'textarea'>, 'className'>) {
+interface TextAreaFieldProps extends FieldProps, Omit<React.ComponentProps<'textarea'>, 'className'> {}
+
+export function TextAreaField({ label, error, hint, className, ...area }: TextAreaFieldProps) {
   return <Field label={label} error={error} hint={hint} className={className}>{(props) => <textarea rows={3} {...area} {...props} />}</Field>;
 }
 
-export function CheckField({ label, ...input }: { label: string } & React.ComponentProps<'input'>) {
+interface CheckFieldProps extends React.ComponentProps<'input'> { label: string }
+
+export function CheckField({ label, ...input }: CheckFieldProps) {
   return (
     <label className='flex min-h-9 items-center gap-2 text-sm'>
       <input type='checkbox' className='size-4 accent-primary' {...input} />

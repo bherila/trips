@@ -5,7 +5,9 @@ import type { Comment } from './types';
 
 const when = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-export function Comments({ base, isOwner, initial }: { base: string; isOwner: boolean; initial: Comment[] }) {
+interface CommentsProps { base: string; isOwner: boolean; initial: Comment[] }
+
+export function Comments({ base, isOwner, initial }: CommentsProps) {
   const [comments, setComments] = React.useState(initial);
   const [body, setBody] = React.useState('');
   const [sending, setSending] = React.useState<string | null>(null);
