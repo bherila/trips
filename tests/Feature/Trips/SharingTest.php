@@ -178,6 +178,9 @@ final class SharingTest extends TestCase
         $this->deleteJson("/trips/{$trip->id}")->assertNoContent();
         self::assertSame(1, Membership::query()->count(), 'Only the merged trip still has a member.');
         $this->get($merged)->assertOk()->assertSee('No trips here yet');
+        // What the group shares can still be seen and changed.
+        $this->postJson("{$merged}/plans", $this->planInput(['title' => 'Eve dinner']))->assertCreated();
+        $this->get($merged)->assertOk()->assertSee('Eve dinner')->assertSee('edit-plan');
     }
 
     public function test_plan_input_is_checked(): void
