@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * An email forwarded to a trip, and what came of it. Only people who can edit the trip see it.
@@ -81,6 +82,23 @@ class ForwardedEmail extends Model
     {
         return $this->status === EmailStatus::Held || $this->status === EmailStatus::Failed
             || ($this->status === EmailStatus::Reading && $this->updated_at->lt(now()->subMinutes(self::STUCK_MINUTES)));
+    }
+
+    /** @return list<self> what nobody has read yet, newest first */
+    public static function waitingOn(Trip $trip): array
+    {
+        return array_values($trip->emails()->whereIn('status', [EmailStatus::Held, EmailStatus::Failed, EmailStatus::Reading])
+            ->whereNotNull('content')->latest('id')->limit(50)->get()->filter->canBeRead()->all());
+    }
+
+    /** Takes it to be read as this person. False when someone else is reading it, or it needs no reading. */
+    public function claimFor(User $reader): bool
+    {
+        return DB::transaction(function () use ($reader): bool {
+            $email = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            return $email->canBeRead() && $email->fill(['status' => EmailStatus::Reading, 'actor_id' => $reader->id, 'note' => null])->touch();
+        });
     }
 
     /** @return array{id: string, from: string, subject: string, status: string, note: string|null, can_read: bool} */

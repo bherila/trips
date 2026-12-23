@@ -30,8 +30,7 @@ final class PlanController extends Controller
 
     public function destroy(Plan $plan, #[CurrentUser] User $user): Response
     {
-        Viewer::of($user, $plan->trip)->mustEdit();
-        $plan->delete();
+        $this->save->delete($user, $plan);
 
         return response()->noContent();
     }

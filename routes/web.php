@@ -4,6 +4,7 @@ use App\Http\Controllers\AiKeyController;
 use App\Http\Controllers\Auth\OAuthLoginController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\CommentEmailsController;
+use App\Http\Controllers\ConnectedAppsController;
 use App\Http\Controllers\ForwardedEmailController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\PlanController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\SharedAiKeyController;
 use App\Http\Controllers\TravelerController;
 use App\Http\Controllers\TripController;
 use App\Http\Middleware\RequireConfiguredSignIn;
+use BWH\Auth\OAuth\Server\AgentOAuthServer;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
@@ -70,6 +72,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/emails/{email}/undo', [ForwardedEmailController::class, 'undo'])->name('emails.undo');
     Route::delete('/emails/{email}', [ForwardedEmailController::class, 'dismiss'])->name('emails.dismiss');
     Route::get('/settings', [AiKeyController::class, 'show'])->name('settings');
+    Route::delete('/connected-apps', [ConnectedAppsController::class, 'destroy'])->name('connected-apps.destroy');
     Route::put('/ai-key', [AiKeyController::class, 'update'])->name('ai-key.update');
     Route::delete('/ai-key', [AiKeyController::class, 'destroy'])->name('ai-key.destroy');
     Route::put('/shared-ai-key', [SharedAiKeyController::class, 'update'])->name('shared-ai-key.update');
@@ -79,3 +82,13 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/members/{membership}', [MemberController::class, 'destroy'])->name('members.destroy');
     Route::delete('/comments/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
 });
+
+// Where AI apps find out how to connect, and register themselves (docs/AI_CONNECTION.md).
+AgentOAuthServer::routes(registrationThrottle: 'throttle:oauth-register');
+
+// Passport registers its token routes with a throttle that shares one bucket with every other.
+foreach (Route::getRoutes()->getRoutes() as $route) {
+    if ($route->getName() === 'passport.token') {
+        $route->action['middleware'] = [...array_values(array_diff((array) ($route->action['middleware'] ?? []), ['throttle'])), 'throttle:oauth-token'];
+    }
+}

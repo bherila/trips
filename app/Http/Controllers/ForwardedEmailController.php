@@ -21,16 +21,7 @@ final class ForwardedEmailController extends Controller
     public function read(ForwardedEmail $email, ReadEmail $read, #[CurrentUser] User $user): JsonResponse
     {
         Viewer::of($user, $email->trip)->mustEdit();
-        $mine = DB::transaction(function () use ($email, $user): bool {
-            $email = ForwardedEmail::query()->lockForUpdate()->findOrFail($email->id);
-            $free = $email->canBeRead();
-            if ($free) {
-                $email->fill(['status' => EmailStatus::Reading, 'actor_id' => $user->id, 'note' => null])->touch();
-            }
-
-            return $free;
-        });
-        if ($mine) {
+        if ($email->claimFor($user)) {
             $read->orFail($email->id);
         }
 

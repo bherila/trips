@@ -4,7 +4,6 @@ namespace App\Domain\Mail;
 
 use App\Domain\Access\Viewer;
 use App\Domain\Plans\PlanKind;
-use App\Domain\Plans\PlanPresenter;
 use App\Domain\Plans\SavePlan;
 use App\Http\Requests\PlanRequest;
 use App\Models\ForwardedEmail;
@@ -65,7 +64,7 @@ final class SaveBookings
                     } else {
                         // One booking per plan: two rooms under one number stay two plans.
                         unset($plans[$plan->id]);
-                        $before = self::input($plan, $viewer);
+                        $before = PlanRequest::of($plan, $viewer);
                         $after = self::merge($before, $data);
                         if ($after !== $before) {
                             $changes[] = self::change($this->save->update($actor, $plan, $after), $viewer, $before);
@@ -100,7 +99,7 @@ final class SaveBookings
                 if ($plan === null) {
                     continue;
                 }
-                if (self::input($plan, $viewer) != $change['after']) {
+                if (PlanRequest::of($plan, $viewer) != $change['after']) {
                     $kept[] = $plan->title;
 
                     continue;
@@ -244,15 +243,7 @@ final class SaveBookings
      */
     private static function change(Plan $plan, Viewer $viewer, ?array $before): array
     {
-        return ['plan_id' => $plan->id, 'before' => $before, 'after' => self::input($plan->refresh(), $viewer)];
-    }
-
-    /** @return array<string, mixed> the plan as the form would send it */
-    private static function input(Plan $plan, Viewer $viewer): array
-    {
-        $shown = PlanPresenter::present($plan, $viewer);
-
-        return Arr::only($shown, [...array_keys(self::rules()), 'travelers']);
+        return ['plan_id' => $plan->id, 'before' => $before, 'after' => PlanRequest::of($plan->refresh(), $viewer)];
     }
 
     /**

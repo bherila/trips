@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Domain\Access\Sharing;
 use App\Domain\Access\Viewer;
 use App\Domain\Mail\EmailStatus;
 use App\Domain\Mail\ReaderKey;
 use App\Domain\Mail\TripAddress;
 use App\Domain\Trips\Itinerary;
-use App\Domain\Trips\Travelers;
+use App\Domain\Trips\SaveTrip;
 use App\Http\Requests\TripRequest;
 use App\Models\Comment;
 use App\Models\ForwardedEmail;
@@ -20,7 +19,6 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 final class TripController extends Controller
@@ -49,21 +47,9 @@ final class TripController extends Controller
         ]);
     }
 
-    /** Whoever makes a trip owns it, and is its first traveler unless they leave their name out. */
-    public function store(TripRequest $request, Sharing $sharing, Travelers $travelers, #[CurrentUser] User $user): JsonResponse
+    public function store(TripRequest $request, SaveTrip $save, #[CurrentUser] User $user): JsonResponse
     {
-        $data = $request->validated();
-        $trip = DB::transaction(function () use ($data, $sharing, $travelers, $user): Trip {
-            $trip = Trip::query()->create(Arr::except($data, 'traveler') + ['created_by_id' => $user->id]);
-            $owner = $sharing->addOwner($trip, $user);
-            if (isset($data['traveler'])) {
-                $travelers->add($user, $trip, ['name' => $data['traveler'], 'membership_id' => $owner->id]);
-            }
-
-            return $trip;
-        });
-
-        return response()->json(['url' => route('trips.show', $trip)], 201);
+        return response()->json(['url' => route('trips.show', $save->create($user, $request->validated()))], 201);
     }
 
     /** `?traveler=` shows one traveler's plans as a list. */
@@ -106,11 +92,9 @@ final class TripController extends Controller
         ]);
     }
 
-    public function update(TripRequest $request, Trip $trip, #[CurrentUser] User $user): JsonResponse
+    public function update(TripRequest $request, Trip $trip, SaveTrip $save, #[CurrentUser] User $user): JsonResponse
     {
-        $viewer = Viewer::of($user, $trip)->mustEdit();
-        // An editor changes the trip; only its owner decides what viewers may see.
-        $trip->update($request->safe()->except($viewer->isOwner() ? ['traveler'] : ['traveler', 'show_confirmations', 'show_prices']));
+        $save->update($user, $trip, $request->validated());
 
         return response()->json(['ok' => true]);
     }

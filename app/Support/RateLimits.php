@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Api\V1\Auth\CurrentCaller;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -32,6 +33,18 @@ final class RateLimits
 
     /** Reading an email calls an AI service: per person. */
     public const EMAIL_READS_PER_HOUR = 30;
+
+    /** Calls from one person's AI apps, and the writes among them. */
+    public const API_PER_MINUTE = 120;
+
+    public const API_WRITES_PER_MINUTE = 60;
+
+    public const OPENAPI_PER_MINUTE = 60;
+
+    /** AI apps registering themselves, and tokens issued or renewed, from one address. */
+    public const OAUTH_REGISTER_PER_HOUR = 20;
+
+    public const OAUTH_TOKEN_PER_MINUTE = 60;
 
     /** Deliveries from one address of the mail provider, before its token is checked. */
     public const INBOUND_MAIL_PER_MINUTE = 120;
@@ -66,6 +79,16 @@ final class RateLimits
 
         RateLimiter::for('email-reads', fn (Request $request): Limit => Limit::perHour(self::EMAIL_READS_PER_HOUR)
             ->by(self::actor($request)));
+
+        // An MCP tool runs a REST route inside its own request, which was counted already.
+        RateLimiter::for('api', fn (Request $request): Limit => app(CurrentCaller::class)->get()?->viaMcp === true
+            ? Limit::none()
+            : Limit::perMinute(self::API_PER_MINUTE)->by(self::actor($request)));
+        RateLimiter::for('mcp', fn (Request $request): Limit => Limit::perMinute(self::API_PER_MINUTE)->by(self::actor($request)));
+        RateLimiter::for('api-writes', fn (Request $request): Limit => Limit::perMinute(self::API_WRITES_PER_MINUTE)->by(self::actor($request)));
+        RateLimiter::for('openapi', fn (Request $request): Limit => Limit::perMinute(self::OPENAPI_PER_MINUTE)->by('ip:'.$request->ip()));
+        RateLimiter::for('oauth-token', fn (Request $request): Limit => Limit::perMinute(self::OAUTH_TOKEN_PER_MINUTE)->by('ip:'.$request->ip()));
+        RateLimiter::for('oauth-register', fn (Request $request): Limit => Limit::perHour(self::OAUTH_REGISTER_PER_HOUR)->by('ip:'.$request->ip()));
 
         RateLimiter::for('inbound-mail', fn (Request $request): Limit => Limit::perMinute(self::INBOUND_MAIL_PER_MINUTE)
             ->by('ip:'.$request->ip()));

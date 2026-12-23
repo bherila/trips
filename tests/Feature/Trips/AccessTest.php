@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Trips;
 
+use App\Api\V1\Scopes;
 use App\Domain\Access\Role;
 use App\Domain\Mail\EmailStatus;
 use App\Models\Comment;
@@ -11,6 +12,7 @@ use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Laravel\Passport\Passport;
 use Tests\TestCase;
 
 final class AccessTest extends TestCase
@@ -32,7 +34,7 @@ final class AccessTest extends TestCase
         // Valid input for every action, so none is saved by its validation.
         $input = $this->planInput([
             'traveler' => 'X', 'starts_on' => '2026-12-20', 'ends_on' => '2026-12-21', 'email' => 'x@example.test', 'role' => 'viewer', 'body' => 'Hello',
-            'name' => 'X', 'plan_id' => $c['flight']->id, 'edge' => 'end', 'on' => false,
+            'name' => 'X', 'plan_id' => $c['flight']->id, 'edge' => 'end', 'on' => false, 'bookings' => [$this->planInput()],
         ]);
 
         $checked = 0;
@@ -42,12 +44,19 @@ final class AccessTest extends TestCase
             }
             $method = $route->methods()[0];
             $url = (string) preg_replace_callback('/\{(\w+)\}/', fn (array $m): string => (string) $ids[$m[1]], $route->uri());
-            $this->actingAs($this->stranger())->json($method, '/'.$url, $method === 'GET' ? [] : $input)->assertNotFound();
+            // AI apps come with a token; everyone else with a session.
+            if (str_starts_with($route->uri(), 'api/')) {
+                $this->withToken('test');
+                Passport::actingAs($this->stranger(), Scopes::rest());
+            } else {
+                $this->actingAs($this->stranger(), 'web');
+            }
+            $this->json($method, '/'.$url, $method === 'GET' ? [] : $input)->assertNotFound();
             // Nor does a complaint about the input say that it exists.
             $this->json($method, '/'.$url)->assertNotFound();
             $checked++;
         }
-        self::assertGreaterThanOrEqual(22, $checked);
+        self::assertGreaterThanOrEqual(32, $checked);
         self::assertSame(7, Plan::query()->count());
     }
 

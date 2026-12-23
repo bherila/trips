@@ -1,5 +1,8 @@
 <?php
 
+use App\Api\V1\Scopes;
+use BWH\Auth\OAuth\Server\AgentOAuthServer;
+
 /*
  * Only the keys this application overrides; bherila/auth-laravel merges the rest from its
  * own config/bherila-auth.php (vendor/bherila/auth-laravel/config/bherila-auth.php).
@@ -28,4 +31,27 @@ return [
         // address, so an unproven one could claim someone else's invitation.
         'require_verified_email' => (bool) env('BHERILA_AUTH_OAUTH_REQUIRE_VERIFIED_EMAIL', true),
     ],
+
+    // AI apps connect to this application, not to the identity provider: it issues their tokens
+    // (docs/AI_CONNECTION.md). REST and MCP are separate, so a token for one does not open the other.
+    'oauth_server' => AgentOAuthServer::config(Scopes::descriptions(), [
+        'resources' => [
+            'rest' => ['path' => '/api/v1', 'scopes' => Scopes::rest()],
+            'mcp' => ['path' => '/api/v1/mcp', 'scopes' => Scopes::mcp()],
+        ],
+        'assume_omitted_resource' => 'rest',
+        'resource_required_scopes' => [Scopes::MCP_USE],
+        'cors' => [
+            'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) env('OAUTH_SERVER_CORS_ORIGINS', ''))))),
+        ],
+        'dynamic_clients' => [
+            'enabled' => true,
+            'required_columns' => ['dynamically_registered_at', 'last_used_at', 'scopes'],
+            'registered_at_column' => 'dynamically_registered_at',
+            'last_used_at_column' => 'last_used_at',
+            'scopes_column' => 'scopes',
+            'enforce_registered_scopes' => true,
+            'retention_days' => 30,
+        ],
+    ]),
 ];

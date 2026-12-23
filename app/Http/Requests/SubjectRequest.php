@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Domain\Access\Viewer;
 use App\Models\Comment;
+use App\Models\ForwardedEmail;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\Traveler;
@@ -25,11 +26,11 @@ abstract class SubjectRequest extends FormRequest
         if (! $user instanceof User) {
             throw new AuthenticationException;
         }
-        foreach (['trip', 'plan', 'traveler', 'membership', 'comment'] as $name) {
+        foreach (['trip', 'plan', 'traveler', 'membership', 'comment', 'email'] as $name) {
             $record = $this->route($name);
             $trip = match (true) {
                 $record instanceof Trip => $record,
-                $record instanceof Plan, $record instanceof Traveler, $record instanceof Membership, $record instanceof Comment => $record->trip,
+                $record instanceof Plan, $record instanceof Traveler, $record instanceof Membership, $record instanceof Comment, $record instanceof ForwardedEmail => $record->trip,
                 default => null,
             };
             if ($trip !== null) {
