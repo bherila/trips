@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Trips;
 
-use App\Domain\Access\Role;
 use App\Domain\Plans\PlanKind;
 use App\Models\Plan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,10 +47,10 @@ final class ItineraryTest extends TestCase
         $url = "/trips/{$trip->id}";
         $this->actingAs($benjamin)->postJson("{$url}/plans", $this->planInput(['kind' => 'flight', 'title' => 'United 1234', 'start_date' => '2026-12-20']))->assertCreated();
         $this->postJson("{$url}/plans", $this->planInput())->assertCreated();
-        $this->get($url)->assertOk()->assertSee('United 1234')->assertDontSee('trip-grid')->assertDontSee('no ride');
+        $this->get($url)->assertOk()->assertSee('United 1234')->assertDontSee('trip-grid')->assertSee('Add ride from the airport');
 
         $this->postJson("{$url}/travelers", ['name' => 'Junior'])->assertCreated();
-        $this->get($url)->assertOk()->assertSee('trip-grid')->assertSee('Benjamin has no ride');
+        $this->get($url)->assertOk()->assertSee('trip-grid')->assertDontSee('has no ride');
         // The flight stays Benjamin's. The dinner is for whoever is on the trip.
         self::assertSame(['Benjamin'], Plan::query()->where('kind', PlanKind::Flight)->sole()->travelers->pluck('name')->all());
 
@@ -76,78 +75,6 @@ final class ItineraryTest extends TestCase
 
         $stranger = $this->trip($this->person('Friend'))->travelers()->firstOrFail();
         $this->putJson("/plans/{$id}", $this->planInput(['travelers' => [$stranger->id]]))->assertJsonValidationErrors('travelers');
-    }
-
-    public function test_it_says_who_has_no_ride_until_someone_offers_or_none_is_needed(): void
-    {
-        $c = $this->christmas();
-        $gaps = $this->itinerary($c['mary'], $c['trip'])['gaps'];
-        self::assertSame(['Benjamin has no ride from EWR on Wednesday, Dec 23.', 'Benjamin has no ride to EWR on Sunday, Dec 27.'], array_column($gaps, 'message'));
-        self::assertTrue($gaps[0]['can_drive']);
-        self::assertFalse($this->itinerary($c['benjamin'], $c['trip'])['gaps'][0]['can_drive'], 'He is on the plane.');
-
-        $url = "/trips/{$c['trip']->id}/rides";
-        $this->actingAs($c['mary'])->postJson($url, ['plan_id' => $c['flight']->id, 'edge' => 'end'])->assertCreated();
-        $ride = Plan::query()->where('follows_plan_id', $c['flight']->id)->firstOrFail();
-        self::assertSame('Mary picks up Benjamin', $ride->title);
-        self::assertSame(['Benjamin', 'Mary'], $ride->travelers->pluck('name')->sort()->values()->all());
-        self::assertSame('2026-12-23 16:50', $ride->starts_local->format('Y-m-d H:i'));
-        $this->postJson($url, ['plan_id' => $c['flight']->id, 'edge' => 'end'])->assertJsonValidationErrors('plan');
-
-        $this->actingAs($c['benjamin'])->postJson("/plans/{$gaps[1]['plan_id']}/no-ride-needed")->assertOk();
-        self::assertSame([], $this->itinerary($c['mary'], $c['trip'])['gaps']);
-    }
-
-    public function test_people_on_one_flight_need_one_ride_and_none_when_everyone_is_on_it(): void
-    {
-        $c = $this->christmas();
-        $junior = $this->travels($c['trip'], 'Junior');
-        $c['flight']->travelers()->attach($junior->id);
-        $gap = $this->itinerary($c['mary'], $c['trip'])['gaps'][0];
-        self::assertSame('Benjamin and Junior have no ride from EWR on Wednesday, Dec 23.', $gap['message']);
-        $this->actingAs($c['mary'])->postJson("/trips/{$c['trip']->id}/rides", ['plan_id' => $c['flight']->id, 'edge' => 'end'])->assertCreated();
-        self::assertSame('Mary picks up Benjamin and Junior', Plan::query()->where('follows_plan_id', $c['flight']->id)->value('title'));
-
-        $family = $this->trip($this->person('Parent'));
-        $this->travels($family, 'Child');
-        $this->plan($family, PlanKind::Flight, 'Out', '2026-12-20 09:00', '2026-12-20 12:00');
-        self::assertSame([], $this->itinerary($family->memberships()->firstOrFail()->user ?? $c['mary'], $family)['gaps']);
-    }
-
-    public function test_a_ride_moves_with_its_flight_until_its_driver_picks_a_time(): void
-    {
-        $c = $this->christmas();
-        $this->actingAs($c['mary'])->postJson("/trips/{$c['trip']->id}/rides", ['plan_id' => $c['flight']->id, 'edge' => 'end'])->assertCreated();
-        $ride = Plan::query()->where('follows_plan_id', $c['flight']->id)->firstOrFail();
-        $flight = fn (string $arrives, ?string $time): array => $this->planInput(['kind' => 'flight', 'title' => 'United 1234', 'start_date' => '2026-12-23', 'start_time' => '08:00', 'start_zone' => 'America/Los_Angeles', 'end_date' => $arrives, 'end_time' => $time, 'end_zone' => 'America/New_York']);
-
-        // Delayed past midnight: the ride follows onto the next day.
-        $this->actingAs($c['benjamin'])->putJson("/plans/{$c['flight']->id}", $flight('2026-12-24', '00:10'))->assertOk();
-        self::assertSame('2026-12-24 00:35', $ride->refresh()->starts_local->format('Y-m-d H:i'));
-
-        // Losing the arrival time says nothing about when to be there.
-        $this->putJson("/plans/{$c['flight']->id}", $flight('2026-12-24', null))->assertOk();
-        self::assertSame('2026-12-24 00:35', $ride->refresh()->starts_local->format('Y-m-d H:i'));
-
-        // Known again, and earlier: 25 minutes after it, not a shift from the missing time.
-        $this->putJson("/plans/{$c['flight']->id}", $flight('2026-12-23', '16:00'))->assertOk();
-        self::assertSame('2026-12-23 16:25', $ride->refresh()->starts_local->format('Y-m-d H:i'));
-
-        $this->actingAs($c['mary'])->putJson("/plans/{$ride->id}", $this->planInput(['kind' => 'ride', 'title' => $ride->title, 'start_date' => '2026-12-24', 'start_time' => '01:00']))->assertOk();
-        self::assertNull($ride->refresh()->follows_plan_id);
-    }
-
-    public function test_a_ride_needs_an_arrival_time_and_a_driver_who_is_going(): void
-    {
-        $c = $this->christmas();
-        $c['flight']->update(['end_has_time' => false]);
-        self::assertFalse($this->itinerary($c['mary'], $c['trip'])['gaps'][0]['can_drive']);
-        $url = "/trips/{$c['trip']->id}/rides";
-        $this->actingAs($c['mary'])->postJson($url, ['plan_id' => $c['flight']->id, 'edge' => 'end'])->assertJsonValidationErrors(['plan' => 'arrival time']);
-
-        $friend = $this->person('Friend');
-        $this->share($c['trip'], $friend, Role::Editor);
-        $this->actingAs($friend)->postJson($url, ['plan_id' => $c['flight']->id, 'edge' => 'start'])->assertJsonValidationErrors(['plan' => 'yourself as a traveler']);
     }
 
     public function test_people_whose_visits_only_share_a_date_are_not_together(): void

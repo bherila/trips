@@ -55,6 +55,18 @@ export function CheckField({ label, ...input }: CheckFieldProps) {
   );
 }
 
+interface MoreFieldsProps { label: string; open: boolean; children: React.ReactNode }
+
+/** Fields most people skip. They show when one of them has something in it, or an error. */
+export function MoreFields({ label, open, children }: MoreFieldsProps) {
+  const [shown, setShown] = React.useState(open);
+  if (open && !shown) setShown(true);
+
+  return shown
+    ? <div className='space-y-4'>{children}</div>
+    : <button type='button' className='plan-edit' onClick={() => setShown(true)}>{label}</button>;
+}
+
 interface FormDialogProps {
   title: string;
   description?: string;

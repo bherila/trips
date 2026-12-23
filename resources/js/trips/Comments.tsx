@@ -78,7 +78,7 @@ export function Comments({ base, isOwner, emails, initial }: CommentsProps) {
         {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
         <button type='submit' className='btn mt-2' disabled={sending !== null || body.trim() === ''}>Comment</button>
       </form>
-      <div className='mt-4 w-fit'>
+      <div className='no-print mt-4 w-fit'>
         <CheckField label='Email me about new comments' checked={emailMe} onChange={(event) => { void changeEmails(event.target.checked); }} />
       </div>
     </>

@@ -7,13 +7,15 @@ import { refreshLive } from './live';
 import { MailDialog } from './MailDialog';
 import { PeopleDialog } from './PeopleDialog';
 import { PlanDialog } from './PlanDialog';
+import { RideDialog } from './RideDialog';
 import { SharedAiKeyDialog } from './SharedAiKeyDialog';
 import { TripDialog } from './TripDialog';
-import type { PageProps, Plan } from './types';
+import type { PageProps, Plan, Ride } from './types';
 
 type Open =
   | { is: 'new-trip' | 'edit-trip' | 'people' | 'mail' | 'ai-key' | 'shared-ai-key' }
   | { is: 'plan'; plan: Plan | null; date: string }
+  | { is: 'ride'; ride: Ride; plan: Plan | null }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
 const SIMPLE = ['new-trip', 'edit-trip', 'people', 'mail', 'ai-key', 'shared-ai-key'] as const;
@@ -39,11 +41,12 @@ export function PageActions({ initial }: PageActionsProps) {
 
   React.useEffect(() => {
     const act = async (button: HTMLButtonElement) => {
-      const { action = '', plan, planId = '', edge, date = '', method, url = '' } = button.dataset;
+      const { action = '', plan, ride, date = '', method, url = '' } = button.dataset;
       const simple = SIMPLE.find((known) => known === action);
       setNotice(null);
       if (simple) setOpen({ is: simple });
       else if (action === 'add-plan') setOpen({ is: 'plan', plan: null, date });
+      else if (action === 'ride' && ride) setOpen({ is: 'ride', ride: JSON.parse(ride) as Ride, plan: plan ? JSON.parse(plan) as Plan : null });
       else if (action === 'edit-plan' && plan) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, date });
       else if (action === 'remove-ai-key') {
         setOpen({ is: 'confirm', title: 'Remove your AI key?', description: 'It is deleted from this site. You can add it again.', submit: 'Remove', url: '/ai-key', leave: false });
@@ -51,14 +54,12 @@ export function PageActions({ initial }: PageActionsProps) {
         setOpen({ is: 'confirm', title: 'Remove the AI key for everyone?', description: 'People without their own key can no longer have emails read.', submit: 'Remove', url: '/shared-ai-key', leave: false });
       } else if (action === 'disconnect-apps') {
         setOpen({ is: 'confirm', title: 'Disconnect every AI app?', description: 'They can no longer see or change your trips. You can connect them again.', submit: 'Disconnect', url: '/connected-apps', leave: false });
-      } else if (action === 'offer-ride' || action === 'no-ride-needed' || action === 'email') {
+      } else if (action === 'email') {
         const label = button.textContent;
         button.disabled = true;
         if (url.endsWith('/read')) button.textContent = 'Reading…';
         try {
-          if (action === 'offer-ride') await send('POST', `${base}/rides`, { plan_id: planId, edge });
-          else if (action === 'email') await send(method === 'DELETE' ? 'DELETE' : 'POST', url);
-          else await send('POST', `/plans/${planId}/no-ride-needed`);
+          await send(method === 'DELETE' ? 'DELETE' : 'POST', url);
           await refresh();
         } catch (problem) {
           button.disabled = false;
@@ -74,7 +75,7 @@ export function PageActions({ initial }: PageActionsProps) {
     document.addEventListener('click', click);
 
     return () => document.removeEventListener('click', click);
-  }, [base, refresh]);
+  }, [refresh]);
 
   // An email being read finishes on its own, so look again while one is.
   React.useEffect(() => {
@@ -112,11 +113,13 @@ export function PageActions({ initial }: PageActionsProps) {
           date={open.date}
           travelers={trip.travelers}
           me={trip.me}
+          zone={trip.zone}
           onClose={close}
           onSaved={saved}
           onDelete={() => { if (open.plan) setOpen({ is: 'confirm', title: `Delete ${open.plan.title}?`, description: 'It cannot be undone.', submit: 'Delete', url: `/plans/${open.plan.id}`, leave: false }); }}
         />
       )}
+      {open?.is === 'ride' && <RideDialog ride={open.ride} base={base} me={trip?.me ?? null} onClose={close} onSaved={saved} onDetails={open.plan ? () => setOpen({ is: 'plan', plan: open.plan, date: '' }) : null} />}
       {open?.is === 'confirm' && (
         <FormDialog
           title={open.title}

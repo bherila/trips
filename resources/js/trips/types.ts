@@ -31,6 +31,8 @@ export interface TripProps {
   isOwner: boolean;
   canEdit: boolean;
   travelers: Traveler[];
+  /** The time zone where the trip is, once a flight there is known. */
+  zone: string | null;
   /** Which traveler the person looking is, if any. */
   me: string | null;
 }
@@ -57,6 +59,20 @@ export interface Plan {
   notes: string | null;
   travelers: string[];
   follows: boolean;
+}
+
+/** One end of a flight or train, and who gets people there or away (App\Domain\Trips\Itinerary::ride). */
+export interface Ride {
+  plan_id: string;
+  edge: 'start' | 'end';
+  ride_id: string | null;
+  title: string;
+  detail: string;
+  choice: 'driver' | 'rideshare' | 'other' | 'none' | 'open';
+  driver_id: string | null;
+  driver_name: string | null;
+  /** Travelers who are not on that flight. */
+  drivers: Traveler[];
 }
 
 export interface Comment { id: number; author: string; mine: boolean; body: string; at: string }

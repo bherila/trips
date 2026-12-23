@@ -88,6 +88,7 @@ final class TripController extends Controller
                 'canEdit' => $viewer->canEdit(),
                 'travelers' => $trip->travelers->map(fn (Traveler $t): array => ['id' => $t->id, 'name' => $t->name])->values()->all(),
                 'me' => $viewer->traveler()?->id,
+                'zone' => $view['zone'],
             ],
         ]);
     }
