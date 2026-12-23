@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 import { send } from './api';
-import { CheckField, FormDialog, SelectField, TextAreaField, TextField } from './form';
+import { CheckField, FormDialog, MoreFields, SelectField, TextAreaField, TextField } from './form';
 import type { Plan, PlanKind, Traveler } from './types';
 
 interface Words { name: string; title: string; example: string; start: string; end: string | null; from: string; to: string | null; provider: string | null }
@@ -11,7 +11,7 @@ const KINDS: Record<PlanKind, Words> = {
   train: { name: 'Train', title: 'Train', example: 'Northeast Regional 171', start: 'Departs', end: 'Arrives', from: 'From', to: 'To', provider: 'Railway' },
   lodging: { name: 'Place to stay', title: 'Name', example: 'Hotel or rental', start: 'Check in', end: 'Check out', from: 'Address', to: null, provider: 'Booked with' },
   car: { name: 'Rental car', title: 'Car', example: 'Compact SUV', start: 'Pick up', end: 'Return', from: 'Pick-up place', to: 'Return place', provider: 'Company' },
-  ride: { name: 'Ride', title: 'Ride', example: 'Pick up from the airport', start: 'Starts', end: null, from: 'From', to: 'To', provider: null },
+  ride: { name: 'Ride', title: 'Ride', example: 'Pick up from the airport', start: 'Starts', end: null, from: 'From', to: 'To', provider: 'Driver or company' },
   event: { name: 'Event', title: 'Name', example: 'Christmas Eve dinner', start: 'Starts', end: 'Ends', from: 'Place', to: null, provider: null },
 };
 
@@ -29,16 +29,19 @@ export function toCents(text: string): number | null {
 /** Someone's seat, not something the group does (PlanKind::isPersonal). */
 const isPersonal = (kind: PlanKind) => kind !== 'lodging' && kind !== 'event';
 
-function initial(plan: Plan | null, date: string) {
+/** "America/New_York" → "New York" */
+const place = (zone: string) => (zone.split('/').pop() ?? zone).replaceAll('_', ' ');
+
+function initial(plan: Plan | null, date: string, zone: string) {
   return {
     kind: plan?.kind ?? 'flight' as PlanKind,
     title: plan?.title ?? '',
     start_date: plan?.start_date ?? date,
     start_time: plan?.start_time ?? '',
-    start_zone: plan?.start_zone ?? hereZone,
+    start_zone: plan?.start_zone ?? zone,
     end_date: plan ? plan.end_date ?? '' : date,
     end_time: plan?.end_time ?? '',
-    end_zone: plan?.end_zone ?? plan?.start_zone ?? hereZone,
+    end_zone: plan?.end_zone ?? plan?.start_zone ?? zone,
     start_place: plan?.start_place ?? '',
     end_place: plan?.end_place ?? '',
     provider: plan?.provider ?? '',
@@ -57,13 +60,15 @@ interface Props {
   date: string;
   travelers: Traveler[];
   me: string | null;
+  /** Where the trip is. This device's zone is only a guess for a trip somewhere else. */
+  zone: string | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
   onDelete: () => void;
 }
 
-export function PlanDialog({ plan, base, date, travelers, me, onClose, onSaved, onDelete }: Props) {
-  const [form, setForm] = React.useState(() => initial(plan, date));
+export function PlanDialog({ plan, base, date, travelers, me, zone, onClose, onSaved, onDelete }: Props) {
+  const [form, setForm] = React.useState(() => initial(plan, date, zone ?? hereZone));
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const words = KINDS[form.kind];
   const travels = form.kind === 'flight' || form.kind === 'train';
@@ -77,6 +82,9 @@ export function PlanDialog({ plan, base, date, travelers, me, onClose, onSaved, 
       ...(name === 'start_date' && travels && (now.end_date === '' || now.end_date === now.start_date) ? { end_date: value } : {}),
     }));
   };
+  const hasMore = [form.provider, form.confirmation, form.price, form.notes].some((value) => value !== '');
+  const moreErrors = ['provider', 'confirmation', 'price', 'price_cents', 'currency', 'notes', ...(travels ? [] : ['start_zone'])].some((name) => name in errors);
+  const [startsWithMore] = React.useState(hasMore);
   const field = (name: keyof typeof form) => ({ value: form[name] as string, onChange: set(name), error: errors[name] });
 
   const save = async () => {
@@ -117,46 +125,54 @@ export function PlanDialog({ plan, base, date, travelers, me, onClose, onSaved, 
       <TextField label={words.title} required maxLength={160} placeholder={words.example} {...field('title')} />
       <div className='grid grid-cols-2 gap-3'>
         <TextField label={`${words.start} on`} type='date' required {...field('start_date')} />
-        <TextField label='Time' type='time' {...field('start_time')} />
+        <TextField label='Time' type='time' hint={travels ? undefined : `${place(form.start_zone)} time`} {...field('start_time')} />
+        <TextField label={words.from} maxLength={160} className={travels || words.to !== null ? '' : 'col-span-2'} {...field('start_place')} />
+        {travels && <TextField label='Time zone there' list='time-zones' required {...field('start_zone')} />}
+        {!travels && words.to !== null && <TextField label={words.to} maxLength={160} {...field('end_place')} />}
         {words.end !== null && (
           <>
             <TextField label={`${words.end} on`} type='date' {...field('end_date')} />
             <TextField label='Time' type='time' {...field('end_time')} />
           </>
         )}
-      </div>
-      <div className='grid grid-cols-2 gap-3'>
-        <TextField label={words.from} maxLength={160} className={words.to === null ? 'col-span-2' : ''} {...field('start_place')} />
-        {words.to !== null && <TextField label={words.to} maxLength={160} {...field('end_place')} />}
-        <TextField label={travels ? 'Time zone it leaves from' : 'Time zone'} list='time-zones' required className={travels ? '' : 'col-span-2'} {...field('start_zone')} />
-        {travels && <TextField label='Time zone it arrives in' list='time-zones' required {...field('end_zone')} />}
+        {travels && (
+          <>
+            <TextField label='To' maxLength={160} {...field('end_place')} />
+            <TextField label='Time zone there' list='time-zones' required {...field('end_zone')} />
+          </>
+        )}
       </div>
       <datalist id='time-zones'>{zones.map((zone) => <option key={zone} value={zone} />)}</datalist>
       {travelers.length > 1 && (
         <fieldset>
           <legend className='text-sm font-medium'>Who is it for?</legend>
           <div className='text-sm text-muted-foreground'>{chosen.length === 0 ? 'Everyone. Choose people if it is only for some.' : 'Choose nobody if it is for everyone.'}</div>
-          {travelers.map((person) => (
-            <CheckField
-              key={person.id}
-              label={person.name}
-              checked={chosen.includes(person.id)}
-              onChange={(event) => {
-                const { checked } = event.target;
-                setForm((now) => ({ ...now, travelers: checked ? [...chosen, person.id] : chosen.filter((id) => id !== person.id) }));
-              }}
-            />
-          ))}
+          <div className='flex flex-wrap gap-x-5'>
+            {travelers.map((person) => (
+              <CheckField
+                key={person.id}
+                label={person.name}
+                checked={chosen.includes(person.id)}
+                onChange={(event) => {
+                  const { checked } = event.target;
+                  setForm((now) => ({ ...now, travelers: checked ? [...chosen, person.id] : chosen.filter((id) => id !== person.id) }));
+                }}
+              />
+            ))}
+          </div>
           {errors.travelers && <div className='text-sm text-destructive'>{errors.travelers}</div>}
         </fieldset>
       )}
-      <div className='grid grid-cols-2 gap-3'>
-        {words.provider !== null && <TextField label={words.provider} maxLength={80} {...field('provider')} />}
-        <TextField label='Confirmation number' maxLength={120} autoComplete='off' {...field('confirmation')} />
-        <TextField label='Price' inputMode='decimal' {...field('price')} error={errors.price ?? errors.price_cents} />
-        <TextField label='Currency' maxLength={3} {...field('currency')} />
-      </div>
-      <TextAreaField label='Notes' maxLength={4000} {...field('notes')} />
+      <MoreFields label='Add confirmation, price or notes' open={startsWithMore || moreErrors}>
+        <div className='grid grid-cols-2 gap-3'>
+          {words.provider !== null && <TextField label={words.provider} maxLength={80} {...field('provider')} />}
+          <TextField label='Confirmation number' maxLength={120} autoComplete='off' {...field('confirmation')} />
+          <TextField label='Price' inputMode='decimal' {...field('price')} error={errors.price ?? errors.price_cents} />
+          <TextField label='Currency' maxLength={3} {...field('currency')} />
+          {!travels && <TextField label='Time zone' list='time-zones' required {...field('start_zone')} />}
+        </div>
+        <TextAreaField label='Notes' maxLength={4000} {...field('notes')} />
+      </MoreFields>
     </FormDialog>
   );
 }

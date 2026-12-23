@@ -18,12 +18,16 @@ final readonly class Lane
     /** A ride, or the return of a rental car, this long before leaving is for the way there. */
     private const BEFORE_DEPARTURE_HOURS = 12;
 
-    /** @param Collection<int, Plan> $plans the plans that include this traveler, in order */
+    /**
+     * @param  Collection<int, Plan>  $plans  the plans that include this traveler, in order
+     * @param  list<array{Plan, Plan}>  $journeys  the first and last flight or train of each
+     */
     private function __construct(
         public Traveler $traveler,
         public Carbon $startsOn,
         public Carbon $endsOn,
         private Collection $plans,
+        private array $journeys,
         public ?Plan $arrival,
         public ?Plan $departure,
     ) {}
@@ -49,53 +53,48 @@ final readonly class Lane
     {
         $startsOn = $traveler->starts_on ?? $trip->starts_on;
         $endsOn = $traveler->ends_on ?? $trip->ends_on;
-        $lane = fn (?Plan $arrival, ?Plan $departure): self => new self($traveler, $startsOn, $endsOn, $plans, $arrival, $departure);
-
-        $travel = $plans->filter(fn (Plan $p): bool => $p->kind->isTravel())->sortBy('starts_at')->values()->all();
-        if ($travel === []) {
+        $journeys = [];
+        foreach ($plans->filter(fn (Plan $p): bool => $p->kind->isTravel())->sortBy('starts_at') as $plan) {
+            $last = array_key_last($journeys);
+            if ($last !== null && self::connects($journeys[$last][1], $plan)) {
+                $journeys[$last][1] = $plan;
+            } else {
+                $journeys[] = [$plan, $plan];
+            }
+        }
+        $lane = fn (?Plan $arrival, ?Plan $departure): self => new self($traveler, $startsOn, $endsOn, $plans, $journeys, $arrival, $departure);
+        if ($journeys === []) {
             return $lane(null, null);
         }
 
-        $last = count($travel) - 1;
-        $in = 0;
-        while ($in < $last && self::connects($travel[$in], $travel[$in + 1])) {
-            $in++;
-        }
-        if ($in < $last) {
-            $out = $last;
-            while ($out > $in + 1 && self::connects($travel[$out - 1], $travel[$out])) {
-                $out--;
-            }
-
-            return $lane($travel[$in], $travel[$out]);
+        $first = $journeys[0];
+        $last = $journeys[count($journeys) - 1];
+        if (count($journeys) > 1) {
+            return $lane($first[1], $last[0]);
         }
 
         // One journey only: the way there if it is nearer the start of the trip, else the way home.
-        $toStart = abs($startsOn->diffInDays($travel[0]->starts_local));
-        $toEnd = abs($endsOn->diffInDays($travel[0]->starts_local));
+        $toStart = abs($startsOn->diffInDays($first[0]->starts_local));
+        $toEnd = abs($endsOn->diffInDays($first[0]->starts_local));
 
-        return $toStart <= $toEnd ? $lane($travel[$in], null) : $lane(null, $travel[0]);
+        return $toStart <= $toEnd ? $lane($first[1], null) : $lane(null, $first[0]);
     }
 
-    /** The moment of arrival, or null when only its date is known: midnight is then a placeholder. */
+    /** The moment of arrival, or null when only its date is known. */
     public function arrivesAt(): ?Carbon
     {
-        return match (true) {
-            $this->arrival === null => null,
-            $this->arrival->ends_at === null => $this->arrival->start_has_time ? $this->arrival->starts_at : null,
-            default => $this->arrival->end_has_time ? $this->arrival->ends_at : null,
-        };
+        return $this->arrival === null ? null : self::landsAt($this->arrival);
     }
 
     public function arrivesOn(): string
     {
-        return ($this->arrival->ends_local ?? $this->arrival->starts_local ?? $this->startsOn)->format('Y-m-d');
+        return $this->arrival === null ? $this->startsOn->format('Y-m-d') : self::landsOn($this->arrival);
     }
 
     /** The moment of departure, or null when only its date is known. */
     public function leavesAt(): ?Carbon
     {
-        return $this->departure?->start_has_time ? $this->departure->starts_at : null;
+        return $this->departure === null ? null : self::takesOffAt($this->departure);
     }
 
     public function leavesOn(): string
@@ -113,27 +112,32 @@ final readonly class Lane
     }
 
     /**
-     * The ends of the visit with no ride or car near them.
+     * Both ends of every journey, each with the ride or car that covers it, if any. `there` marks the
+     * arrival and the departure: the ends where someone on the trip may have to help.
      *
-     * @return list<array{plan: Plan, edge: 'end'|'start'}>
+     * @return list<array{plan: Plan, edge: 'end'|'start', there: bool, by: Plan|null}>
      */
-    public function missingRides(): array
+    public function ends(): array
+    {
+        $ends = [];
+        foreach ($this->journeys as [$first, $last]) {
+            $ends[] = ['plan' => $first, 'edge' => 'start', 'there' => $first->is($this->departure), 'by' => $this->rideFor($first, 'start')];
+            $ends[] = ['plan' => $last, 'edge' => 'end', 'there' => $last->is($this->arrival), 'by' => $this->rideFor($last, 'end')];
+        }
+
+        return $ends;
+    }
+
+    /** The ride made for this end, or else the first one near it that is not for another of their flights. */
+    private function rideFor(Plan $travel, string $edge): ?Plan
     {
         $ground = $this->plans->filter(fn (Plan $p): bool => $p->kind->isGroundTransport());
-        $missing = [];
+        $tied = $ground->first(fn (Plan $p): bool => $p->follows_plan_id === $travel->id && $p->follows_edge === $edge);
+        $free = $ground->reject(fn (Plan $p): bool => $p->follows_plan_id !== null && $this->plans->contains('id', $p->follows_plan_id));
 
-        if ($this->arrival !== null && ! $this->arrival->ride_not_needed
-            && ! $ground->contains(fn (Plan $p): bool => self::startsNear($p, $this->arrivesAt(), $this->arrivesOn(), 2, 8))) {
-            $missing[] = ['plan' => $this->arrival, 'edge' => 'end'];
-        }
-
-        if ($this->departure !== null && ! $this->departure->ride_not_needed
-            && ! $ground->contains(fn (Plan $p): bool => self::startsNear($p, $this->leavesAt(), $this->leavesOn(), self::BEFORE_DEPARTURE_HOURS, 0)
-                || $this->hasCarToLeave($p))) {
-            $missing[] = ['plan' => $this->departure, 'edge' => 'start'];
-        }
-
-        return $missing;
+        return $tied ?? ($edge === 'end'
+            ? $free->first(fn (Plan $p): bool => self::startsNear($p, self::landsAt($travel), self::landsOn($travel), 2, 8))
+            : $free->first(fn (Plan $p): bool => self::startsNear($p, self::takesOffAt($travel), $travel->starts_local->format('Y-m-d'), self::BEFORE_DEPARTURE_HOURS, 0) || self::hasCarUntil($p, $travel)));
     }
 
     /** Hours either side of the moment, or the same day when either time is unknown. */
@@ -145,16 +149,35 @@ final readonly class Lane
     }
 
     /** A rental car still held when it is time to go gets its driver there. */
-    private function hasCarToLeave(Plan $car): bool
+    private static function hasCarUntil(Plan $car, Plan $travel): bool
     {
-        if ($car->kind !== PlanKind::Car || $car->ends_at === null || $car->starts_local->format('Y-m-d') > $this->leavesOn()) {
+        $leavesOn = $travel->starts_local->format('Y-m-d');
+        if ($car->kind !== PlanKind::Car || $car->ends_at === null || $car->starts_local->format('Y-m-d') > $leavesOn) {
             return false;
         }
-        $leaves = $this->leavesAt();
+        $leaves = self::takesOffAt($travel);
 
         return $leaves !== null && $car->end_has_time
             ? $car->ends_at >= $leaves->copy()->subHours(self::BEFORE_DEPARTURE_HOURS)
-            : $car->ends_local?->format('Y-m-d') >= $this->leavesOn();
+            : $car->ends_local?->format('Y-m-d') >= $leavesOn;
+    }
+
+    /** The moment a flight lands, or null when only its date is known: midnight is then a placeholder. */
+    private static function landsAt(Plan $travel): ?Carbon
+    {
+        return $travel->ends_at === null
+            ? ($travel->start_has_time ? $travel->starts_at : null)
+            : ($travel->end_has_time ? $travel->ends_at : null);
+    }
+
+    private static function landsOn(Plan $travel): string
+    {
+        return ($travel->ends_local ?? $travel->starts_local)->format('Y-m-d');
+    }
+
+    private static function takesOffAt(Plan $travel): ?Carbon
+    {
+        return $travel->start_has_time ? $travel->starts_at : null;
     }
 
     private static function connects(Plan $first, Plan $next): bool

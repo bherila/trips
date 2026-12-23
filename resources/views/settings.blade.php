@@ -28,7 +28,7 @@
 
     <h2 class="mt-8 mb-3 text-lg font-medium">Connect your AI</h2>
     <p class="max-w-prose">Claude, ChatGPT or Meta AI can look up your trips, add plans and read forwarded emails for you. In the app’s settings, add a connector (or custom app) with this address, then sign in here and approve it.</p>
-    <p class="mt-3 max-w-prose rounded-lg border border-border px-4 py-3 break-all"><code class="text-sm select-all">{{ $connectAddress }}</code></p>
+    <p class="mt-3 max-w-prose rounded-lg bg-card px-4 py-3 break-all"><code class="text-sm select-all">{{ $connectAddress }}</code></p>
     @if ($connectedApps !== [])
       <div class="gap-note mt-3 max-w-prose">
         <div class="min-w-0">

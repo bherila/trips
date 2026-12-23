@@ -1,5 +1,5 @@
 {{-- Complete without JavaScript; React takes over this element to add and delete. --}}
-<section id="comments" class="mt-10 max-w-2xl"
+<section id="comments" class="mt-10 max-w-2xl{{ $comments === [] ? ' no-print' : '' }}"
   data-base="{{ $props['base'] }}"
   data-owner="{{ $isOwner ? 'true' : 'false' }}"
   data-emails="{{ $commentEmails ? 'true' : 'false' }}"

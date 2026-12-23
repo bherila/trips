@@ -59,14 +59,13 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/trips/{trip}/members', [MemberController::class, 'store'])->middleware('throttle:invitations')->name('trips.members.store');
     Route::post('/trips/{trip}/comments', [CommentController::class, 'store'])->middleware('throttle:comments')->name('trips.comments.store');
     Route::put('/trips/{trip}/comment-emails', [CommentEmailsController::class, 'update'])->name('trips.comment-emails');
-    Route::post('/trips/{trip}/rides', [PlanController::class, 'offerRide'])->name('trips.rides.store');
+    Route::put('/trips/{trip}/rides', [PlanController::class, 'arrangeRide'])->name('trips.rides');
     Route::post('/trips/{trip}/travelers', [TravelerController::class, 'store'])->name('trips.travelers.store');
     Route::put('/travelers/{traveler}', [TravelerController::class, 'update'])->name('travelers.update');
     Route::delete('/travelers/{traveler}', [TravelerController::class, 'destroy'])->name('travelers.destroy');
 
     Route::put('/plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
     Route::delete('/plans/{plan}', [PlanController::class, 'destroy'])->name('plans.destroy');
-    Route::post('/plans/{plan}/no-ride-needed', [PlanController::class, 'noRideNeeded'])->name('plans.no-ride-needed');
     Route::post('/trips/{trip}/mail-address', [ForwardedEmailController::class, 'newAddress'])->name('trips.mail-address');
     Route::post('/emails/{email}/read', [ForwardedEmailController::class, 'read'])->middleware('throttle:email-reads')->name('emails.read');
     Route::post('/emails/{email}/undo', [ForwardedEmailController::class, 'undo'])->name('emails.undo');
