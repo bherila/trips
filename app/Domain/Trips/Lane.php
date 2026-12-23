@@ -1,14 +1,15 @@
 <?php
 
-namespace App\Domain\Merged;
+namespace App\Domain\Trips;
 
 use App\Domain\Plans\PlanKind;
 use App\Models\Plan;
+use App\Models\Traveler;
 use App\Models\Trip;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
-/** One traveler in a merged trip: when they arrive, when they leave, and whether each end has a ride. */
+/** One traveler on a trip: when they arrive, when they leave, and whether each end has a ride. */
 final readonly class Lane
 {
     /** Two flights or trains less than this far apart are one journey with a connection. */
@@ -17,18 +18,42 @@ final readonly class Lane
     /** A ride, or the return of a rental car, this long before leaving is for the way there. */
     private const BEFORE_DEPARTURE_HOURS = 12;
 
+    /** @param Collection<int, Plan> $plans the plans that include this traveler, in order */
     private function __construct(
-        public Trip $trip,
+        public Traveler $traveler,
+        public Carbon $startsOn,
+        public Carbon $endsOn,
+        private Collection $plans,
         public ?Plan $arrival,
         public ?Plan $departure,
     ) {}
 
-    /** @param Collection<int, Plan> $plans this trip's own plans, in order */
-    public static function of(Trip $trip, Collection $plans): self
+    /**
+     * Every traveler's lane, in the order they were added.
+     *
+     * @param  Collection<int, Plan>  $plans  all of the trip's plans in order, with travelers loaded
+     * @return array<string, self> keyed by traveler id
+     */
+    public static function all(Trip $trip, Collection $plans): array
     {
+        $lanes = [];
+        foreach ($trip->travelers as $traveler) {
+            $lanes[$traveler->id] = self::of($trip, $traveler, $plans->filter(fn (Plan $p): bool => $p->travelers->isEmpty() || $p->travelers->contains('id', $traveler->id))->values());
+        }
+
+        return $lanes;
+    }
+
+    /** @param Collection<int, Plan> $plans */
+    private static function of(Trip $trip, Traveler $traveler, Collection $plans): self
+    {
+        $startsOn = $traveler->starts_on ?? $trip->starts_on;
+        $endsOn = $traveler->ends_on ?? $trip->ends_on;
+        $lane = fn (?Plan $arrival, ?Plan $departure): self => new self($traveler, $startsOn, $endsOn, $plans, $arrival, $departure);
+
         $travel = $plans->filter(fn (Plan $p): bool => $p->kind->isTravel())->sortBy('starts_at')->values()->all();
         if ($travel === []) {
-            return new self($trip, null, null);
+            return $lane(null, null);
         }
 
         $last = count($travel) - 1;
@@ -42,14 +67,14 @@ final readonly class Lane
                 $out--;
             }
 
-            return new self($trip, $travel[$in], $travel[$out]);
+            return $lane($travel[$in], $travel[$out]);
         }
 
         // One journey only: the way there if it is nearer the start of the trip, else the way home.
-        $toStart = abs($trip->starts_on->diffInDays($travel[0]->starts_local));
-        $toEnd = abs($trip->ends_on->diffInDays($travel[0]->starts_local));
+        $toStart = abs($startsOn->diffInDays($travel[0]->starts_local));
+        $toEnd = abs($endsOn->diffInDays($travel[0]->starts_local));
 
-        return $toStart <= $toEnd ? new self($trip, $travel[$in], null) : new self($trip, null, $travel[0]);
+        return $toStart <= $toEnd ? $lane($travel[$in], null) : $lane(null, $travel[0]);
     }
 
     /** The moment of arrival, or null when only its date is known: midnight is then a placeholder. */
@@ -62,9 +87,9 @@ final readonly class Lane
         };
     }
 
-    public function arrivesOn(): ?string
+    public function arrivesOn(): string
     {
-        return ($this->arrival->ends_local ?? $this->arrival?->starts_local)?->format('Y-m-d');
+        return ($this->arrival->ends_local ?? $this->arrival->starts_local ?? $this->startsOn)->format('Y-m-d');
     }
 
     /** The moment of departure, or null when only its date is known. */
@@ -73,31 +98,28 @@ final readonly class Lane
         return $this->departure?->start_has_time ? $this->departure->starts_at : null;
     }
 
-    public function leavesOn(): ?string
+    public function leavesOn(): string
     {
-        return $this->departure?->starts_local->format('Y-m-d');
+        return ($this->departure->starts_local ?? $this->endsOn)->format('Y-m-d');
     }
 
     /** Whether this traveler is there at a moment, given the local date it falls on. */
     public function isHere(Carbon $at, string $localDate): bool
     {
-        return ($this->arrivesAt() !== null ? $at >= $this->arrivesAt() : $localDate >= ($this->arrivesOn() ?? $localDate))
-            && ($this->leavesAt() !== null ? $at < $this->leavesAt() : $localDate <= ($this->leavesOn() ?? $localDate))
-            && $localDate >= $this->trip->starts_on->format('Y-m-d')
-            && $localDate <= $this->trip->ends_on->format('Y-m-d');
+        return ($this->arrivesAt() !== null ? $at >= $this->arrivesAt() : $localDate >= $this->arrivesOn())
+            && ($this->leavesAt() !== null ? $at < $this->leavesAt() : $localDate <= $this->leavesOn())
+            && $localDate >= $this->startsOn->format('Y-m-d')
+            && $localDate <= $this->endsOn->format('Y-m-d');
     }
 
     /**
      * The ends of the visit with no ride or car near them.
      *
-     * @param  Collection<int, Plan>  $all  every plan in the merged trip
      * @return list<array{plan: Plan, edge: 'end'|'start'}>
      */
-    public function missingRides(Collection $all): array
+    public function missingRides(): array
     {
-        $ground = $all->filter(fn (Plan $p): bool => $p->kind->isGroundTransport()
-            && ($p->trip_id === $this->trip->id || $p->travelers->contains('id', $this->trip->id)
-                || ($p->merged_trip_id !== null && $p->travelers->isEmpty())));
+        $ground = $this->plans->filter(fn (Plan $p): bool => $p->kind->isGroundTransport());
         $missing = [];
 
         if ($this->arrival !== null && ! $this->arrival->ride_not_needed
@@ -115,7 +137,7 @@ final readonly class Lane
     }
 
     /** Hours either side of the moment, or the same day when either time is unknown. */
-    private static function startsNear(Plan $ride, ?Carbon $moment, ?string $date, int $before, int $after): bool
+    private static function startsNear(Plan $ride, ?Carbon $moment, string $date, int $before, int $after): bool
     {
         return $moment !== null && $ride->start_has_time
             ? $ride->starts_at->between($moment->copy()->subHours($before), $moment->copy()->addHours($after))

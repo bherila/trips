@@ -15,7 +15,7 @@ final class ReadEmail
     public function handle(string $id): void
     {
         $email = ForwardedEmail::query()->with(['trip', 'actor'])->find($id);
-        if ($email === null || $email->trip === null || $email->status !== EmailStatus::Reading) {
+        if ($email === null || $email->status !== EmailStatus::Reading) {
             return;
         }
         try {

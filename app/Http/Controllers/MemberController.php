@@ -6,61 +6,85 @@ use App\Domain\Access\InvitationStatus;
 use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
 use App\Domain\Access\Viewer;
+use App\Domain\Trips\Travelers;
 use App\Http\Requests\ChangeRoleRequest;
 use App\Http\Requests\InviteRequest;
 use App\Jobs\AdmitInvitedPerson;
 use App\Mail\SharedWithYouMail;
 use App\Models\Membership;
-use App\Models\MergedTrip;
+use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
+/** Who can open a trip. Who is going is TravelerController's; `index` lists both as one. */
 final class MemberController extends Controller
 {
-    public function __construct(private readonly Sharing $sharing) {}
+    public function __construct(private readonly Sharing $sharing, private readonly Travelers $travelers) {}
 
-    public function tripIndex(Trip $trip, #[CurrentUser] User $user): JsonResponse
+    public function index(Trip $trip, #[CurrentUser] User $user): JsonResponse
     {
-        return $this->index($trip, $user);
+        $viewer = Viewer::of($user, $trip)->mustSee();
+        $members = $trip->memberships()->with('user')->orderBy('id')->get()->keyBy('id');
+        $people = $trip->travelers->map(fn (Traveler $t): array => self::person($viewer, $t, $members->pull($t->membership_id ?? 0)));
+
+        return response()->json([
+            'people' => $people->concat($members->values()->map(fn (Membership $m): array => self::person($viewer, null, $m)))->values(),
+            'suggestions' => $viewer->isOwner() ? $this->sharing->suggestions($user) : [],
+        ])->header('Cache-Control', 'no-store');
     }
 
-    public function mergedIndex(MergedTrip $merged, #[CurrentUser] User $user): JsonResponse
+    /** Invites someone, and says which traveler they are: one already named, a new one, or none. */
+    public function store(InviteRequest $request, Trip $trip, #[CurrentUser] User $user): JsonResponse
     {
-        return $this->index($merged, $user);
-    }
+        Viewer::of($user, $trip)->mustOwn();
+        $data = $request->validated();
+        $membership = DB::transaction(function () use ($user, $trip, $data): Membership {
+            $membership = $this->sharing->invite($user, $trip, $data['email'], Role::from($data['role']));
+            if (isset($data['traveler_id'])) {
+                $this->travelers->link($user, $membership, $data['traveler_id']);
+            } elseif (isset($data['traveler_name'])) {
+                $this->travelers->add($user, $trip, ['name' => $data['traveler_name'], 'membership_id' => $membership->id]);
+            }
 
-    public function tripStore(InviteRequest $request, Trip $trip, #[CurrentUser] User $user): JsonResponse
-    {
-        return $this->store($request, $trip, $user);
-    }
+            return $membership;
+        });
+        if ($membership->user_id === null) {
+            // The identity provider emails the sign-up link; a second email from here would only confuse.
+            AdmitInvitedPerson::dispatch($membership->id, $user->id);
+        } else {
+            Mail::to($membership->email)->queue(new SharedWithYouMail(
+                inviter: $user->name,
+                title: $trip->title,
+                url: route('trips.show', $trip),
+                email: $membership->email,
+            ));
+        }
 
-    public function mergedStore(InviteRequest $request, MergedTrip $merged, #[CurrentUser] User $user): JsonResponse
-    {
-        return $this->store($request, $merged, $user);
+        return response()->json(['ok' => true], 201);
     }
 
     public function update(ChangeRoleRequest $request, Membership $membership, #[CurrentUser] User $user): JsonResponse
     {
-        $viewer = Viewer::of($user, $membership->shareable())->mustOwn();
         $data = $request->validated();
-        $membership = $this->sharing->changeRole($user, $membership, Role::from($data['role']));
+        $this->sharing->changeRole($user, $membership, Role::from($data['role']));
 
-        return response()->json(self::present($membership->load('user'), $viewer));
+        return response()->json(['ok' => true]);
     }
 
     /** Email someone who has not signed in yet once more. */
     public function sendAgain(Membership $membership, #[CurrentUser] User $user): JsonResponse
     {
-        $viewer = Viewer::of($user, $membership->shareable())->mustOwn();
+        Viewer::of($user, $membership->trip)->mustOwn();
         abort_if($membership->user_id !== null, 409, 'That person has already joined.');
         $membership->update(['invitation_status' => InvitationStatus::Sending]);
         AdmitInvitedPerson::dispatch($membership->id, $user->id);
 
-        return response()->json(self::present($membership->load('user'), $viewer));
+        return response()->json(['ok' => true]);
     }
 
     public function destroy(Membership $membership, #[CurrentUser] User $user): Response
@@ -70,51 +94,27 @@ final class MemberController extends Controller
         return response()->noContent();
     }
 
-    private function index(Trip|MergedTrip $subject, User $user): JsonResponse
-    {
-        $viewer = Viewer::of($user, $subject)->mustBeOnIt();
-
-        return response()->json([
-            'members' => $subject->memberships()->with('user')->orderBy('id')->get()->map(fn (Membership $m): array => self::present($m, $viewer))->values(),
-            'suggestions' => $viewer->isOwner() ? $this->sharing->suggestions($user) : [],
-        ])->header('Cache-Control', 'no-store');
-    }
-
-    private function store(InviteRequest $request, Trip|MergedTrip $subject, User $user): JsonResponse
-    {
-        $viewer = Viewer::of($user, $subject)->mustOwn();
-        $data = $request->validated();
-        $membership = $this->sharing->invite($user, $subject, $data['email'], Role::from($data['role']));
-        if ($membership->user_id === null) {
-            // The identity provider emails the sign-up link; a second email from here would only confuse.
-            AdmitInvitedPerson::dispatch($membership->id, $user->id);
-        } else {
-            Mail::to($membership->email)->queue(new SharedWithYouMail(
-                inviter: $user->name,
-                title: $subject->title,
-                url: $subject instanceof Trip ? route('trips.show', $subject) : route('merged.show', $subject),
-                email: $membership->email,
-            ));
-        }
-
-        return response()->json(self::present($membership->load('user'), $viewer), 201);
-    }
-
     /**
-     * Addresses are for the owner; everyone else sees names.
+     * Someone on the trip: a traveler, a person who can open it, or both. Addresses are for the
+     * owner; everyone else sees names.
      *
-     * @return array{id: int, name: string, email: string|null, role: string, pending: bool, invitation: string|null, me: bool}
+     * @return array{traveler_id: string|null, member_id: int|null, name: string, starts_on: string|null, ends_on: string|null, email: string|null, role: string|null, pending: bool, invitation: string|null, me: bool}
      */
-    private static function present(Membership $membership, Viewer $viewer): array
+    private static function person(Viewer $viewer, ?Traveler $traveler, ?Membership $member): array
     {
+        $owner = $viewer->isOwner();
+
         return [
-            'id' => $membership->id,
-            'name' => $membership->user->name ?? ($viewer->isOwner() ? $membership->email : 'Invited person'),
-            'email' => $viewer->isOwner() && $membership->user !== null ? $membership->email : null,
-            'role' => $membership->role->value,
-            'pending' => $membership->user_id === null,
-            'invitation' => $viewer->isOwner() ? $membership->invitation_status?->value : null,
-            'me' => $membership->user_id === $viewer->user->id,
+            'traveler_id' => $traveler?->id,
+            'member_id' => $member?->id,
+            'name' => $traveler->name ?? $member->user->name ?? ($owner ? $member?->email : null) ?? 'Invited person',
+            'starts_on' => $traveler?->starts_on?->format('Y-m-d'),
+            'ends_on' => $traveler?->ends_on?->format('Y-m-d'),
+            'email' => $owner ? $member?->email : null,
+            'role' => $member?->role->value,
+            'pending' => $member !== null && $member->user_id === null,
+            'invitation' => $owner ? $member?->invitation_status?->value : null,
+            'me' => $member?->user_id === $viewer->user->id,
         ];
     }
 }

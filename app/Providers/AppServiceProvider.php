@@ -4,15 +4,12 @@ namespace App\Providers;
 
 use App\Listeners\UpdateLastLoginDate;
 use App\Mail\MailTransports;
-use App\Models\MergedTrip;
-use App\Models\Trip;
 use App\Support\RateLimits;
 use App\Support\UserCredentialOwnerPolicy;
 use BWH\Auth\OAuth\Credentials\CredentialOwnerPolicy;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -37,8 +34,6 @@ class AppServiceProvider extends ServiceProvider
         RateLimits::register();
         MailTransports::register();
 
-        // The names stored in shareable_type and commentable_type.
-        Relation::morphMap(['trip' => Trip::class, 'merged' => MergedTrip::class]);
         Model::preventLazyLoading($this->app->runningUnitTests());
 
         // Register login event listener

@@ -2,21 +2,20 @@
 
 namespace App\Models;
 
+use App\Domain\Access\Role;
 use App\Domain\Mail\TripAddress;
-use App\Models\Concerns\IsShared;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * One traveler's trip.
+ * A trip for one or more travelers.
  *
  * @property string $id
  * @property string $title
- * @property string $traveler
  * @property string|null $destination
  * @property Carbon $starts_on
  * @property Carbon $ends_on
@@ -25,14 +24,13 @@ use Illuminate\Support\Carbon;
  * @property int $created_by_id
  * @property string|null $mail_token part of the address confirmations are forwarded to
  * @property-read Collection<int, Membership> $memberships
- * @property-read Collection<int, MergedTrip> $mergedTrips
+ * @property-read Collection<int, Traveler> $travelers
  */
 class Trip extends Model
 {
     use HasUlids;
-    use IsShared;
 
-    protected $fillable = ['title', 'traveler', 'destination', 'starts_on', 'ends_on', 'show_confirmations', 'show_prices', 'created_by_id'];
+    protected $fillable = ['title', 'destination', 'starts_on', 'ends_on', 'show_confirmations', 'show_prices', 'created_by_id'];
 
     protected $hidden = ['mail_token'];
 
@@ -46,8 +44,12 @@ class Trip extends Model
         static::creating(function (Trip $trip): void {
             $trip->mail_token ??= TripAddress::newToken();
         });
-        // Also drops shared plans that were only for this traveler, instead of leaving them for everyone.
-        static::deleting(fn (Trip $trip) => $trip->mergedTrips->each(fn (MergedTrip $merged) => $merged->removeTrip($trip)));
+        static::deleting(function (Trip $trip): void {
+            foreach ($trip->memberships()->lockForUpdate()->get() as $membership) {
+                $membership->delete();
+                $membership->endInvitation();
+            }
+        });
     }
 
     /** @return HasMany<Plan, $this> */
@@ -56,15 +58,38 @@ class Trip extends Model
         return $this->hasMany(Plan::class);
     }
 
+    /** @return HasMany<Traveler, $this> in the order they were added */
+    public function travelers(): HasMany
+    {
+        return $this->hasMany(Traveler::class)->orderBy('id');
+    }
+
+    /** @return HasMany<Membership, $this> */
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(Membership::class);
+    }
+
+    /** @return HasMany<Comment, $this> */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class);
+    }
+
     /** @return HasMany<ForwardedEmail, $this> */
     public function emails(): HasMany
     {
         return $this->hasMany(ForwardedEmail::class);
     }
 
-    /** @return BelongsToMany<MergedTrip, $this> */
-    public function mergedTrips(): BelongsToMany
+    public function owner(): ?Membership
     {
-        return $this->belongsToMany(MergedTrip::class);
+        return $this->memberships->first(fn (Membership $m): bool => $m->role === Role::Owner);
+    }
+
+    /** @param Builder<Trip> $query */
+    public function scopeSharedWith(Builder $query, User $user): void
+    {
+        $query->whereHas('memberships', fn (Builder $m) => $m->where('user_id', $user->id));
     }
 }

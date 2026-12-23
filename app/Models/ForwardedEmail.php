@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property array{text: string, sent_at: string, attachments: list<array{name: string, token: string}>}|null $content
  * @property list<array{plan_id: string, before: array<string, mixed>|null, after: array<string, mixed>}>|null $changes
  * @property Carbon $updated_at
+ * @property-read Trip $trip
  */
 class ForwardedEmail extends Model
 {

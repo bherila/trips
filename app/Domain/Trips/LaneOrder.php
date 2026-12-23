@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Merged;
+namespace App\Domain\Trips;
 
 /**
  * Orders the columns so that a plan for several people can be one card across neighbours: a driver

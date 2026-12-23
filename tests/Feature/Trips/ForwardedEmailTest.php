@@ -187,6 +187,34 @@ final class ForwardedEmailTest extends TestCase
         self::assertSame('Everything in it was already on the trip.', $this->email()->note);
     }
 
+    public function test_bookings_go_to_the_travelers_they_name_or_the_person_who_sent_them(): void
+    {
+        $kath = $this->person('Katherine');
+        $this->travels($this->trip, 'Katherine', $this->share($this->trip, $kath, Role::Editor));
+        $this->travels($this->trip, 'Junior');
+        AiKey::query()->create(['user_id' => $kath->id, 'provider' => 'anthropic', 'key' => 'kaths-key-0123456789']);
+        $mine = $this->plan($this->trip, PlanKind::Flight, 'United 1234', '2026-12-23 08:00', null, 'America/Los_Angeles', ['start_place' => 'SFO', 'end_place' => 'EWR'], [$this->trip->travelers()->firstOrFail()]);
+        $hotel = ['kind' => 'lodging', 'title' => 'Hotel', 'start_date' => '2026-12-23', 'start_zone' => 'America/New_York'];
+        $this->modelFinds([self::FLIGHT, ['title' => 'United 9', 'confirmation' => 'KID1', 'travelers' => ['junior', 'Somebody']] + self::FLIGHT, $hotel]);
+        $this->deliver(from: 'katherine@example.test');
+
+        // The same flight as Benjamin's, but her own booking.
+        self::assertNull($mine->refresh()->confirmation);
+        $names = fn (string $title): array => Plan::query()->where('title', $title)->latest('id')->firstOrFail()->travelers->pluck('name')->all();
+        self::assertSame([['Katherine'], ['Junior'], []], [$names('United 1234'), $names('United 9'), $names('Hotel')]);
+    }
+
+    public function test_a_childs_booking_does_not_replace_the_parents_on_the_same_flight(): void
+    {
+        $this->travels($this->trip, 'Junior');
+        $parents = $this->plan($this->trip, PlanKind::Flight, 'United 1234', '2026-12-23 08:00', null, 'America/Los_Angeles', ['start_place' => 'SFO', 'end_place' => 'EWR'], [$this->trip->travelers()->firstOrFail()]);
+        $this->modelFinds([['travelers' => ['Junior']] + self::FLIGHT]);
+        $this->deliver();
+
+        self::assertNull($parents->refresh()->confirmation);
+        self::assertSame(['Junior'], Plan::query()->whereKeyNot($parents->id)->sole()->travelers->pluck('name')->all());
+    }
+
     public function test_a_cancellation_is_reported_and_deletes_nothing(): void
     {
         $this->plan($this->trip, PlanKind::Flight, 'United 1234', '2026-12-23 08:00', null, 'America/Los_Angeles', ['start_place' => 'SFO', 'end_place' => 'EWR', 'confirmation' => 'ABC123']);

@@ -161,7 +161,7 @@
   .dark .tone-4 { --tone: #402440; --tone-ink: #ecc4ea; }
 
   /*
-   * The merged view. On a phone it is one list with names on each plan. From 768px each traveler
+   * A trip with several travelers. On a phone it is one list with names on each plan. From 768px each traveler
    * has a column. Classes and data attributes, not inline styles, because the CSP blocks those.
    */
   .lane-heads {
@@ -210,17 +210,21 @@
   }
 
   @media (width >= 48rem) {
-    .merged-grid {
+    .trip-grid {
       --lanes: 1;
       @apply overflow-x-auto;
     }
-    .merged-grid[data-lanes='2'] { --lanes: 2; }
-    .merged-grid[data-lanes='3'] { --lanes: 3; }
-    .merged-grid[data-lanes='4'] { --lanes: 4; }
-    .merged-grid[data-lanes='5'] { --lanes: 5; }
-    .merged-grid[data-lanes='6'] { --lanes: 6; }
-    .merged-grid[data-lanes='7'] { --lanes: 7; }
-    .merged-grid[data-lanes='8'] { --lanes: 8; }
+    .trip-grid[data-lanes='2'] { --lanes: 2; }
+    .trip-grid[data-lanes='3'] { --lanes: 3; }
+    .trip-grid[data-lanes='4'] { --lanes: 4; }
+    .trip-grid[data-lanes='5'] { --lanes: 5; }
+    .trip-grid[data-lanes='6'] { --lanes: 6; }
+    .trip-grid[data-lanes='7'] { --lanes: 7; }
+    .trip-grid[data-lanes='8'] { --lanes: 8; }
+    .trip-grid[data-lanes='9'] { --lanes: 9; }
+    .trip-grid[data-lanes='10'] { --lanes: 10; }
+    .trip-grid[data-lanes='11'] { --lanes: 11; }
+    .trip-grid[data-lanes='12'] { --lanes: 12; }
     .lane-heads,
     .lane-row {
       display: grid;
@@ -277,6 +281,10 @@
     [data-col='6'] { grid-column-start: 6; }
     [data-col='7'] { grid-column-start: 7; }
     [data-col='8'] { grid-column-start: 8; }
+    [data-col='9'] { grid-column-start: 9; }
+    [data-col='10'] { grid-column-start: 10; }
+    [data-col='11'] { grid-column-start: 11; }
+    [data-col='12'] { grid-column-start: 12; }
     [data-span='2'] { grid-column-end: span 2; }
     [data-span='3'] { grid-column-end: span 3; }
     [data-span='4'] { grid-column-end: span 4; }
@@ -284,5 +292,9 @@
     [data-span='6'] { grid-column-end: span 6; }
     [data-span='7'] { grid-column-end: span 7; }
     [data-span='8'] { grid-column-end: span 8; }
+    [data-span='9'] { grid-column-end: span 9; }
+    [data-span='10'] { grid-column-end: span 10; }
+    [data-span='11'] { grid-column-end: span 11; }
+    [data-span='12'] { grid-column-end: span 12; }
   }
 }

@@ -20,7 +20,7 @@ final class ForwardedEmailController extends Controller
     /** Read an email from someone else, or try one again. Its plans are saved as this person's. */
     public function read(ForwardedEmail $email, ReadEmail $read, #[CurrentUser] User $user): JsonResponse
     {
-        Viewer::ofEmail($user, $email)->mustEdit();
+        Viewer::of($user, $email->trip)->mustEdit();
         $mine = DB::transaction(function () use ($email, $user): bool {
             $email = ForwardedEmail::query()->lockForUpdate()->findOrFail($email->id);
             $free = $email->canBeRead();
@@ -39,7 +39,7 @@ final class ForwardedEmailController extends Controller
 
     public function undo(ForwardedEmail $email, SaveBookings $save, #[CurrentUser] User $user): JsonResponse
     {
-        Viewer::ofEmail($user, $email)->mustEdit();
+        Viewer::of($user, $email->trip)->mustEdit();
         $save->undo($email, $user);
 
         return response()->json(['ok' => true]);
@@ -57,7 +57,7 @@ final class ForwardedEmailController extends Controller
     /** Stop showing it. The row stays a while, so the same delivery repeated is not read again. */
     public function dismiss(ForwardedEmail $email, #[CurrentUser] User $user): Response
     {
-        Viewer::ofEmail($user, $email)->mustEdit();
+        Viewer::of($user, $email->trip)->mustEdit();
         DB::transaction(fn () => ForwardedEmail::query()->lockForUpdate()->findOrFail($email->id)->finish(EmailStatus::Dismissed, null));
 
         return response()->noContent();

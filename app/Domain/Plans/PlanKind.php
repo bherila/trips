@@ -29,6 +29,15 @@ enum PlanKind: string
         return $this === self::Flight || $this === self::Train;
     }
 
+    /**
+     * Whether it is somebody's seat rather than something the group does. Unless told otherwise, a
+     * flight, train, car or ride is for whoever adds it; a stay or an event is for everyone.
+     */
+    public function isPersonal(): bool
+    {
+        return $this->isTravel() || $this->isGroundTransport();
+    }
+
     /** Gets a traveler to or from the airport or station. */
     public function isGroundTransport(): bool
     {

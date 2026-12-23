@@ -14,8 +14,8 @@ beforeEach(() => {
   document.body.innerHTML = '';
 });
 
-const trip = { title: 'Christmas', traveler: 'Benjamin', destination: null, starts_on: '2026-12-23', ends_on: '2026-12-27', show_confirmations: false, show_prices: false };
-const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, mail: null, isOwner: true, companions: [{ id: 't2', name: 'Mary' }] };
+const trip = { title: 'Christmas', destination: null, starts_on: '2026-12-23', ends_on: '2026-12-27', show_confirmations: false, show_prices: false };
+const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b' };
 
 function openAddPlan() {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');
@@ -43,7 +43,41 @@ test('adding a flight sends the plan, then swaps in the page the server rendered
   await screen.findByText('United 1234 is here');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(fetchMock.mock.calls[0][0]).toBe('/trips/t1/plans');
-  expect(sentBody(0)).toMatchObject({ kind: 'flight', title: 'United 1234', start_date: '2026-12-24', end_date: '2026-12-24', end_time: null, price_cents: null, currency: null, travelers: [] });
+  expect(sentBody(0)).toMatchObject({ kind: 'flight', title: 'United 1234', start_date: '2026-12-24', end_date: '2026-12-24', end_time: null, price_cents: null, currency: null, travelers: ['b'] });
+});
+
+test('a plan starts out for the usual people, until someone chooses', async () => {
+  openAddPlan();
+  expect(await screen.findByLabelText('Benjamin')).toBeChecked();
+  fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'event' } });
+  expect(screen.getByLabelText('Benjamin')).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText('Mary'));
+  fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'flight' } });
+  expect(screen.getByLabelText('Benjamin')).not.toBeChecked();
+  expect(screen.getByLabelText('Mary')).toBeChecked();
+});
+
+test('someone without an address is only a traveler, and an address invites them', async () => {
+  const nobody = { traveler_id: null, member_id: null, starts_on: null, ends_on: null, email: null, role: null, pending: false, invitation: null, me: false };
+  const people = [{ ...nobody, traveler_id: 'b', member_id: 1, name: 'Benjamin', role: 'owner', me: true }];
+  const list = (more: object[] = []) => answer(200, { people: [...people, ...more], suggestions: [] });
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="people">People</button></div>');
+  render(<PageActions initial={props} />);
+  fetchMock.mockImplementation(async (url: string, options?: { method?: string }) => (options?.method === 'POST' ? answer(201, { ok: true }) : url === '/trips/t1/members' ? list([{ ...nobody, traveler_id: 'j', name: 'Junior' }]) : answer(200, '<title>Christmas</title><div id="live">New page</div>')));
+  fireEvent.click(screen.getByText('People'));
+  const sent = () => fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST').map(([url, options]) => [url, JSON.parse(options.body)]);
+
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Junior' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  await screen.findByText('Junior was added.');
+  fireEvent.click(screen.getByRole('button', { name: 'Invite Junior' }));
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'j@example.test' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+  await screen.findByText('j@example.test was invited.');
+  expect(sent()).toEqual([
+    ['/trips/t1/travelers', { name: 'Junior' }],
+    ['/trips/t1/members', { email: 'j@example.test', role: 'editor', traveler_id: 'j', traveler_name: null }],
+  ]);
 });
 
 test('a refused plan stays open with what was typed and says why', async () => {
