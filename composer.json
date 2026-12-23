@@ -11,7 +11,7 @@
     "require": {
         "php": "^8.5",
         "bherila/auth-laravel": "^0.35.1",
-        "bherila/genai-laravel": "^0.4.2",
+        "bherila/genai-laravel": "^0.4.3",
         "erusev/parsedown": "^1.8",
         "laravel/framework": "^13.45.0",
         "laravel/tinker": "^3.2",

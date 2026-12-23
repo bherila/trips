@@ -38,8 +38,11 @@ export function MailDialog({ base, mail, onClose, onChanged }: MailDialogProps) 
         </div>
         <p className='text-sm'>Send from the email address you sign in with. Mail from anyone who cannot edit this trip waits here until one of you approves it. If the address gets around, <button type='button' className='underline' disabled={busy} onClick={() => { setCopied(false); void change(() => send('POST', `${base}/mail-address`)); }}>make a new one</button>; the old one stops working.</p>
         <p className='text-sm'>
-          {mail.has_key ? 'Emails you forward are read with your own AI key.' : <strong className='font-medium'>Emails you forward cannot be read until you add your AI key.</strong>}
-          {' '}<a className='underline' href='/settings'>{mail.has_key ? 'Change it in Settings' : 'Add it in Settings'}</a>
+          {mail.source === 'own' && 'Emails you forward are read with your own AI key.'}
+          {mail.source === 'shared' && 'Emails you forward are read with this site’s AI key.'}
+          {mail.source === 'limit' && <strong className='font-medium'>You have used today’s allowance of this site’s AI key. Try again tomorrow, or add your own key.</strong>}
+          {mail.source === 'none' && <strong className='font-medium'>Emails you forward cannot be read until you add your AI key.</strong>}
+          {' '}<a className='underline' href='/settings'>{mail.source === 'own' ? 'Change it in Settings' : mail.source === 'none' ? 'Add it in Settings' : 'Open Settings'}</a>
         </p>
         {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
       </DialogContent>

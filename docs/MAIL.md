@@ -49,7 +49,10 @@ confirmation forwarded there is read by a model and its bookings become plans.
    when that fails. Anything else is held until an editor approves it, and is read in that request.
 3. `EmailReader` sends the text and up to three PDFs to the model through `bherila/genai-laravel`,
    with the key of the person who forwarded or approved the email. Each person saves their own in
-   Settings; without one, the email waits and says so.
+   Settings. Without one, the key for everyone is used, if there is one: an administrator of the
+   identity provider saves it in Settings, with a limit on what each person may spend with it in a
+   day (UTC). Costs come from the prices in `config/genai.php`; a model without a price is not used
+   with that key. With no key, or past the limit, the email waits and says so.
 4. `SaveBookings` checks each booking with the plan form's rules, then adds it or updates the plan
    it matches. A new plan is for the travelers the booking names, or else as if its sender had added
    it by hand. Cancellations are reported, never applied. An editor can undo the whole email.

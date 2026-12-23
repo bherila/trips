@@ -6,6 +6,10 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class AiKeyRequest extends FormRequest
 {
+    public const PROVIDER = ['required', 'in:anthropic,gemini,meta'];
+
+    public const KEY = ['string', 'min:20', 'max:400', 'regex:/^[\x21-\x7E]+$/'];
+
     public function authorize(): bool
     {
         return true;
@@ -15,8 +19,8 @@ final class AiKeyRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'provider' => ['required', 'in:anthropic,gemini,meta'],
-            'key' => ['required', 'string', 'min:20', 'max:400', 'regex:/^[\x21-\x7E]+$/'],
+            'provider' => self::PROVIDER,
+            'key' => ['required', ...self::KEY],
         ];
     }
 

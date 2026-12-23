@@ -5,11 +5,11 @@ namespace App\Http\Controllers;
 use App\Domain\Access\Sharing;
 use App\Domain\Access\Viewer;
 use App\Domain\Mail\EmailStatus;
+use App\Domain\Mail\ReaderKey;
 use App\Domain\Mail\TripAddress;
 use App\Domain\Trips\Itinerary;
 use App\Domain\Trips\Travelers;
 use App\Http\Requests\TripRequest;
-use App\Models\AiKey;
 use App\Models\Comment;
 use App\Models\ForwardedEmail;
 use App\Models\Traveler;
@@ -122,14 +122,14 @@ final class TripController extends Controller
         return response()->noContent();
     }
 
-    /** @return array{address: string, has_key: bool}|null */
+    /** @return array{address: string, source: string}|null */
     private static function mail(Trip $trip, User $user): ?array
     {
         $address = TripAddress::of($trip);
 
         return $address === null ? null : [
             'address' => $address,
-            'has_key' => AiKey::query()->whereKey($user->id)->exists(),
+            'source' => ReaderKey::source($user)->value,
         ];
     }
 
