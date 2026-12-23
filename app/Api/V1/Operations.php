@@ -11,6 +11,7 @@ use App\Domain\Access\Role;
 use App\Domain\Mail\BookingReport;
 use App\Domain\Mail\SaveBookings;
 use App\Domain\Plans\PlanKind;
+use App\Domain\Plans\SavePlans;
 use App\Http\Requests\CommentRequest;
 use App\Http\Requests\PlanRequest;
 use App\Http\Requests\TripRequest;
@@ -60,11 +61,16 @@ final class Operations
             self::operation('trips.update', 'Change a trip', 'Changes only the details you send. Only the owner can change what viewers see (show_confirmations, show_prices); from anyone else those are ignored.',
                 Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'PATCH', '/trips/{trip}', [TripHandler::class, 'update'], ['trip' => self::tripId()] + array_diff_key(self::tripInput(), ['traveler' => true]), ['trip'], self::trip(), idempotent: true),
 
-            self::operation('plans.create', 'Add a plan', 'Adds one flight or train leg, stay, rental car, ride or event. Look at trips_get first, so the same booking is not added twice. Never guess a time or a confirmation number: leave it out and say so.',
+            self::operation('plans.create', 'Add a plan', 'Adds one flight or train leg, stay, rental car, ride or event. Look at trips_get first, so the same booking is not added twice. Never guess a time or a confirmation number: leave it out and say so. For more than one, use plans_save.',
                 Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'POST', '/trips/{trip}/plans', [PlanHandler::class, 'store'], ['trip' => self::tripId()] + self::planInput(), ['trip', ...Schema::required((new PlanRequest)->rules())], self::plan()),
 
             self::operation('plans.update', 'Change a plan', 'Changes only the details you send; null clears an optional one. To move a plan to another day, send its end date too if it has one. Rides that follow a flight or train move with it.',
                 Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'PATCH', '/plans/{plan}', [PlanHandler::class, 'update'], ['plan' => Schema::id('The plan\'s id, from trips_get.')] + self::planInput(), ['plan'], self::plan(), idempotent: true),
+
+            self::operation('plans.save', 'Add or change several plans', 'Adds or changes up to '.SavePlans::MAX.' plans on one trip together. Use it instead of plans_create and plans_update whenever there is more than one. A plan without an id is new and needs kind, title, start_date and start_zone; one with an id changes only the details you send, as plans_update does. They are saved in order, all or none: if any is wrong, nothing is saved and the answer says which plan and which field. It returns the plans in the same order. Look at trips_get first, so the same booking is not added twice, and never guess a time or a confirmation number.',
+                Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'PATCH', '/trips/{trip}/plans', [PlanHandler::class, 'save'],
+                ['trip' => self::tripId(), 'plans' => Schema::list(Schema::object(['id' => Schema::id('Only to change a plan: its id, from trips_get.')] + self::planInput(), [])) + ['minItems' => 1, 'maxItems' => SavePlans::MAX]], ['trip', 'plans'],
+                Schema::list(self::plan())),
 
             self::operation('plans.delete', 'Delete a plan', 'Deletes a plan for everyone on the trip. It cannot be undone, so ask the person first.',
                 Effect::Destructive, new Requirement([Scopes::TRIPS_WRITE]), 'DELETE', '/plans/{plan}', [PlanHandler::class, 'destroy'], ['plan' => Schema::id('The plan\'s id, from trips_get.')], ['plan'], Schema::object(['deleted' => Schema::string()])),

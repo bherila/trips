@@ -5,8 +5,10 @@ namespace App\Api\V1\Handlers;
 use App\Domain\Access\Viewer;
 use App\Domain\Plans\PlanPresenter;
 use App\Domain\Plans\SavePlan;
+use App\Domain\Plans\SavePlans;
 use App\Http\Requests\PlanChangesRequest;
 use App\Http\Requests\PlanRequest;
+use App\Http\Requests\SavePlansRequest;
 use App\Models\Plan;
 use App\Models\Trip;
 use App\Models\User;
@@ -25,6 +27,14 @@ final class PlanHandler
     public function update(PlanChangesRequest $request, Plan $plan, #[CurrentUser] User $user): JsonResponse
     {
         return self::answer($this->save->update($user, $plan, $request->validated()), $plan->trip, $user);
+    }
+
+    public function save(SavePlansRequest $request, Trip $trip, SavePlans $save, #[CurrentUser] User $user): JsonResponse
+    {
+        $plans = $save->handle($user, $trip, $request->validated('plans'));
+        $viewer = Viewer::of($user, $trip);
+
+        return new JsonResponse(['data' => array_map(fn (Plan $plan): array => PlanPresenter::present($plan, $viewer), $plans)]);
     }
 
     public function destroy(Plan $plan, #[CurrentUser] User $user): JsonResponse

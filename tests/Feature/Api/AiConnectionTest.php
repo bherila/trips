@@ -50,6 +50,7 @@ final class AiConnectionTest extends TestCase
             'trips.update' => fn (): array => $trip + ['destination' => 'Princeton'],
             'plans.create' => fn (): array => $trip + $this->planInput(),
             'plans.update' => fn (): array => ['plan' => $c['flight']->id, 'notes' => 'Seat 4A'],
+            'plans.save' => fn (): array => $trip + ['plans' => [$this->planInput(), ['id' => $c['flight']->id, 'notes' => 'Seat 4B']]],
             'plans.delete' => fn (): array => ['plan' => $this->plan($c['trip'], $c['flight']->kind, 'Extra', '2026-12-22')->id],
             'comments.create' => fn (): array => $trip + ['body' => 'See you soon'],
             'emails.list' => fn (): array => $trip,
@@ -86,6 +87,8 @@ final class AiConnectionTest extends TestCase
         $fields = fn (PlanRequest|TripRequest $form): array => array_values(array_filter(array_keys($form->rules()), fn (string $f): bool => ! str_contains($f, '.')));
         self::assertSame(['trip', ...$fields(new PlanRequest)], $input['plans.create']);
         self::assertSame($fields(new TripRequest), $input['trips.create']);
+        $save = json_decode((string) json_encode(array_column(array_map(fn ($o): array => [$o->id, $o->input], Operations::all()), 1, 0)['plans.save']), true);
+        self::assertSame(['id', ...$fields(new PlanRequest)], array_keys($save['properties']['plans']['items']['properties']));
     }
 
     public function test_a_viewer_reads_and_comments_but_changes_nothing_and_sees_no_private_details(): void

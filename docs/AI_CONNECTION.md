@@ -29,6 +29,18 @@ come from the declaration. A tool runs its own REST route inside the MCP request
   traveler or deletes a trip.
 - The website does not use this API: it has its own routes and a session, which this API refuses.
 
+## Several plans at once
+
+`plans_save` (`PATCH /api/v1/trips/{trip}/plans`) adds or changes 1 to 20 plans on one trip. One with an
+`id` is changed as `plans_update` would; one without is new. `App\Domain\Plans\SavePlans` saves them in
+order in one transaction, through `SavePlan`, so a ride still follows its flight.
+
+- If any plan is wrong, nothing is saved. The answer lists every mistake under `plans.<index>.<field>`,
+  counted from 0, and in words as "Plan 2: ...", counted from 1.
+- An id that is not on the trip gets one answer, whether or not the plan exists on another trip.
+- It counts as one write, and has its own limit of 10 a minute.
+- There is no way to delete several plans at once: a deletion cannot be undone.
+
 ## Tokens
 
 - REST and MCP are separate resources. A token for one is refused by the other. An app that does not
