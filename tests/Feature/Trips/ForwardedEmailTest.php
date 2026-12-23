@@ -17,7 +17,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Tests\TestCase;
 
 final class ForwardedEmailTest extends TestCase
@@ -99,6 +101,19 @@ final class ForwardedEmailTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_an_email_that_could_not_be_queued_is_taken_when_it_comes_again(): void
+    {
+        $this->modelFinds([self::FLIGHT]);
+        $queue = Queue::getFacadeRoot();
+        Queue::shouldReceive('connection')->andThrow(new RuntimeException('down'));
+        $this->deliver()->assertStatus(429)->assertHeader('Retry-After', '600');
+        $this->assertDatabaseCount('forwarded_emails', 0);
+
+        Queue::swap($queue);
+        $this->deliver()->assertOk()->assertJson(['filed' => 1]);
+        $this->assertDatabaseCount('plans', 1);
+    }
+
     public function test_mail_for_another_application_is_ignored(): void
     {
         $this->deliver(more: ['Recipients' => ['reply@other.example.test', 'trip-aaaaaaaaaaaa@trips.example.test']])->assertOk()->assertJson(['filed' => 0]);
@@ -149,7 +164,6 @@ final class ForwardedEmailTest extends TestCase
     {
         $this->modelFinds([self::FLIGHT, ['kind' => 'lodging', 'title' => 'Hotel', 'start_date' => '2026-12-23', 'start_zone' => 'America/New_York', 'end_date' => '2026-12-27']]);
         $this->deliver();
-        $this->travel(1)->minutes();
         Plan::query()->where('kind', PlanKind::Lodging)->sole()->update(['notes' => 'Ask for a cot']);
 
         $this->actingAs($this->owner)->postJson("/emails/{$this->email()->id}/undo")->assertOk();

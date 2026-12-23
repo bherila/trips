@@ -57,7 +57,7 @@ final class SaveBookings
 
                 try {
                     if ($plan === null) {
-                        $changes[] = ['plan_id' => $this->save->create($actor, $trip, $data)->id, 'before' => null];
+                        $changes[] = self::change($this->save->create($actor, $trip, $data), $actor, null);
                         $added[] = $data['title'];
                     } else {
                         // One booking per plan: two rooms under one number stay two plans.
@@ -65,8 +65,7 @@ final class SaveBookings
                         $before = self::input($plan, $actor);
                         $after = self::merge($before, $data);
                         if ($after !== $before) {
-                            $this->save->update($actor, $plan, $after);
-                            $changes[] = ['plan_id' => $plan->id, 'before' => $before];
+                            $changes[] = self::change($this->save->update($actor, $plan, $after), $actor, $before);
                             $changed[] = $after['title'];
                         }
                     }
@@ -98,7 +97,7 @@ final class SaveBookings
                 if ($plan === null) {
                     continue;
                 }
-                if ($plan->updated_at?->gt($email->updated_at)) {
+                if (self::input($plan, $actor) != $change['after']) {
                     $kept[] = $plan->title;
 
                     continue;
@@ -218,6 +217,15 @@ final class SaveBookings
         $after['notes'] = $before['notes'] ?? $data['notes'];
 
         return $after;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $before
+     * @return array{plan_id: string, before: array<string, mixed>|null, after: array<string, mixed>}
+     */
+    private static function change(Plan $plan, User $actor, ?array $before): array
+    {
+        return ['plan_id' => $plan->id, 'before' => $before, 'after' => self::input($plan->refresh(), $actor)];
     }
 
     /** @return array<string, mixed> the plan as the form would send it */

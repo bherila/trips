@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
  * @property EmailStatus $status
  * @property string|null $note
  * @property array{text: string, sent_at: string, attachments: list<array{name: string, token: string}>}|null $content
- * @property list<array{plan_id: string, before: array<string, mixed>|null}>|null $changes
+ * @property list<array{plan_id: string, before: array<string, mixed>|null, after: array<string, mixed>}>|null $changes
  * @property Carbon $updated_at
  */
 class ForwardedEmail extends Model
@@ -65,7 +65,7 @@ class ForwardedEmail extends Model
     /**
      * Ends the read. The content is kept only while there is a reason to read it again.
      *
-     * @param  list<array{plan_id: string, before: array<string, mixed>|null}>  $changes
+     * @param  list<array{plan_id: string, before: array<string, mixed>|null, after: array<string, mixed>}>  $changes
      */
     public function finish(EmailStatus $status, ?string $note, array $changes = []): void
     {

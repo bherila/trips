@@ -7,6 +7,7 @@ use App\Jobs\ReadForwardedEmail;
 use App\Models\ForwardedEmail;
 use App\Models\Trip;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -45,23 +46,26 @@ final class ReceiveEmail
         }
         $allowed = $trusted && RateLimiter::attempt('trip-mail:'.$trip->id, self::PER_DAY, fn (): bool => true, 86400) !== false;
 
-        $row = ForwardedEmail::query()->createOrFirst(['source_key' => $key], [
-            'trip_id' => $trip->id,
-            'actor_id' => $trusted ? $sender->id : null,
-            'from_address' => $email->from === '' ? 'an unknown sender' : $email->from,
-            'subject' => $email->subject,
-            'status' => match (true) {
-                $allowed => EmailStatus::Reading,
-                $trusted => EmailStatus::Failed,
-                default => EmailStatus::Held,
-            },
-            'note' => $trusted && ! $allowed ? 'This trip already had '.self::PER_DAY.' emails today.' : null,
-            'content' => ['text' => $email->text, 'sent_at' => $email->sentAt, 'attachments' => $email->attachments],
-        ]);
-        if ($row->wasRecentlyCreated && $allowed) {
-            ReadForwardedEmail::dispatch($row->id);
-        }
+        // Together, so a job that could not be queued leaves no row, and the provider's retry starts again.
+        return DB::transaction(function () use ($email, $trip, $key, $sender, $trusted, $allowed): bool {
+            $row = ForwardedEmail::query()->createOrFirst(['source_key' => $key], [
+                'trip_id' => $trip->id,
+                'actor_id' => $trusted ? $sender->id : null,
+                'from_address' => $email->from === '' ? 'an unknown sender' : $email->from,
+                'subject' => $email->subject,
+                'status' => match (true) {
+                    $allowed => EmailStatus::Reading,
+                    $trusted => EmailStatus::Failed,
+                    default => EmailStatus::Held,
+                },
+                'note' => $trusted && ! $allowed ? 'This trip already had '.self::PER_DAY.' emails today.' : null,
+                'content' => ['text' => $email->text, 'sent_at' => $email->sentAt, 'attachments' => $email->attachments],
+            ]);
+            if ($row->wasRecentlyCreated && $allowed) {
+                ReadForwardedEmail::dispatch($row->id);
+            }
 
-        return $row->wasRecentlyCreated;
+            return $row->wasRecentlyCreated;
+        });
     }
 }
