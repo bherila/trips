@@ -1,6 +1,6 @@
 # Trips
 
-Trip itineraries for families: one trip per traveler, sharing and comments, and group trips that line up several people's trips, shows who is in town when, and points out who still needs a ride.
+Trip itineraries for families: one trip per traveler, sharing and comments, and group trips that line up several people's trips, show who is in town when, and point out who still needs a ride.
 
 ## Features
 
