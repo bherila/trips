@@ -82,6 +82,29 @@ final class MergedViewTest extends TestCase
         self::assertNull($ride->refresh()->follows_plan_id);
     }
 
+    /** The same rule wherever a trip leaves: taken out, or its last merged trip deleted. */
+    public function test_a_ride_keeps_only_people_who_still_share_a_merged_trip(): void
+    {
+        $c = $this->christmas();
+        $this->actingAs($c['mary'])->postJson("/merged/{$c['merged']->id}/rides", ['plan_id' => $c['flight']->id, 'edge' => 'end'])->assertCreated();
+        $ride = Plan::query()->where('follows_plan_id', $c['flight']->id)->firstOrFail();
+        $pickup = Plan::query()->where('title', 'Mary picks up Katherine')->firstOrFail();
+        $second = $this->merge($c['mary'], $c['trips']['mary'], $c['trips']['katherine']);
+        $riders = fn (Plan $p): array => $p->travelers()->pluck('trips.id')->all();
+
+        $this->actingAs($c['benjamin'])->deleteJson("/merged/{$c['merged']->id}/trips/{$c['trips']['katherine']->id}")->assertNoContent();
+        self::assertSame([$c['trips']['katherine']->id], $riders($pickup), 'Another merged trip still has them both.');
+        $this->deleteJson("/merged/{$c['merged']->id}/trips/{$c['trips']['benjamin']->id}")->assertNoContent();
+        self::assertSame([], $riders($ride));
+        self::assertNull($ride->refresh()->follows_plan_id);
+        // The driver can still change it.
+        $this->actingAs($c['mary'])->putJson("/plans/{$ride->id}", $this->planInput(['kind' => 'ride', 'title' => 'Airport run']))->assertOk();
+
+        $this->deleteJson("/merged/{$second->id}")->assertNoContent();
+        self::assertSame([], $riders($pickup));
+        self::assertTrue($pickup->exists());
+    }
+
     public function test_a_ride_needs_an_arrival_time_and_a_trip_of_ones_own(): void
     {
         $c = $this->christmas();

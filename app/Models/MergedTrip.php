@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Merged\Companions;
 use App\Models\Concerns\IsShared;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -30,6 +31,15 @@ class MergedTrip extends Model
 
     protected $fillable = ['title', 'created_by_id'];
 
+    protected static function booted(): void
+    {
+        static::deleting(function (self $merged): void {
+            $trips = array_values($merged->trips()->pluck('trips.id')->all());
+            $merged->trips()->detach();
+            Companions::dropLost($trips);
+        });
+    }
+
     /** @return HasMany<Plan, $this> */
     public function plans(): HasMany
     {
@@ -51,6 +61,7 @@ class MergedTrip extends Model
                 // No travelers means everyone, so a plan only for this person goes with them.
                 $plan->travelers()->count() === 1 ? $plan->delete() : $plan->travelers()->detach($trip->id);
             }
+            Companions::dropLost([$trip->id]);
         });
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Domain\Plans;
 
 use App\Domain\Access\Viewer;
+use App\Domain\Merged\Companions;
 use App\Models\MergedTrip;
 use App\Models\Plan;
 use App\Models\Trip;
@@ -97,12 +98,9 @@ final class SavePlan
         }
         $allowed = $subject instanceof MergedTrip
             ? $subject->trips()->pluck('trips.id')
-            : DB::table('merged_trip_trip')
-                ->whereIn('merged_trip_id', DB::table('merged_trip_trip')->select('merged_trip_id')->where('trip_id', $subject->id))
-                ->where('trip_id', '!=', $subject->id)
-                ->pluck('trip_id');
+            : Companions::of($subject->id);
         if (array_diff($wanted, $allowed->all()) !== []) {
-            throw ValidationException::withMessages(['travelers' => 'Choose travelers from this merged trip.']);
+            throw ValidationException::withMessages(['travelers' => 'Choose travelers from this group trip.']);
         }
         $plan->travelers()->sync($wanted);
     }
