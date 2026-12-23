@@ -1,0 +1,171 @@
+name: Deploy to Production
+
+# Off until the repository opts in: the deploy job runs only when the DEPLOY_ENABLED
+# repository variable is 'true', so the template itself never deploys. Setup, required
+# secrets and variables: .github/workflows/README.md.
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: dom, curl, libxml, mbstring, zip, pdo, sqlite, pdo_sqlite, bcmath, intl, gd, exif, iconv
+          coverage: none
+
+      - name: Install Composer (with dev)
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Build frontend and run tests
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm run test
+
+      - name: Run PHP tests
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction --force
+          composer test
+
+  deploy:
+    runs-on: ubuntu-24.04-arm
+    needs: test
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+    environment: prod
+    timeout-minutes: 30
+    # One deploy at a time, and a queued one is never cancelled: an interrupted atomic
+    # transaction needs manual recovery (ATOMIC_RECOVERY_RELEASE_ID below).
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+      queue: max
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify the deploy variables are set
+        env:
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          [ -n "$DEPLOY_DIR" ] || { echo "::error::Set the DEPLOY_DIR repository variable to this site's Laravel directory under the account home (e.g. 'example-laravel'), never a webroot."; exit 1; }
+          case $SITE_URL in
+            https://*) ;;
+            *) echo "::error::Set the SITE_URL repository variable to this site's public https URL (e.g. 'https://app.example.test')."; exit 1 ;;
+          esac
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+
+      - name: Install Composer (no dev)
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Build frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+
+      # The shared deploy for Laravel on a cPanel account (its README lists every input and
+      # what each guard refuses). Pinned to a commit because this job holds a key that can
+      # reach every application on the account.
+      #
+      # Atomic, stable-directory releases: the application path stays a real directory, the
+      # candidate is uploaded and migrated beside it, and `storage` (logs, uploads, sessions,
+      # framework cache) is shared by every release, so runtime state survives activation.
+      # The action also writes cPanel's PHP handler into public/.htaccess.
+      #
+      # Migrations run before the new release is selected, and a rollback restores only
+      # code, so each migration must be safe under the release it replaces: additive,
+      # defaulted columns; no drop or rename in the same release as the code change.
+      #
+      # Cron: the action installs the scheduler line and the queue worker below, tagged
+      # `# JOB:<id>`, replacing only this application's own lines in the account crontab.
+      # Each worker run drains the queue and exits within the minute.
+      - name: Deploy to the cPanel account
+        uses: bherila/shared-cpanel-deployment@2c24b93b3056dca98dd78953a487c70b5cbd8971 # v2.9.0
+        with:
+          ssh-host: ${{ secrets.SSH_HOST }}
+          ssh-username: ${{ secrets.SSH_USERNAME }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+          deploy-dir: ${{ vars.DEPLOY_DIR }}
+          site-url: ${{ vars.SITE_URL }}
+          php-version: '8.5'
+          deployment-mode: atomic
+          atomic-layout: stable-directory
+          persistent-paths: storage
+          run-migrations: 'true'
+          retain-releases: 3
+          # maintenance keeps a failed release down rather than serving the old code against
+          # a partly migrated schema. Switch to rollback once every migration is backward
+          # compatible by policy.
+          failure-policy: maintenance
+          operational-audit: true
+          # Only for the first atomic conversion of an existing in-place deployment: the
+          # exact commit currently live. Leave unset for a new site.
+          initial-live-commit: ${{ vars.ATOMIC_INITIAL_LIVE_COMMIT }}
+          # Only to finish an interrupted transaction, named in the failed run's output.
+          recovery-release-id: ${{ vars.ATOMIC_RECOVERY_RELEASE_ID }}
+          # The account-home name of this site's document root (e.g. app.example.test),
+          # kept a symlink to <DEPLOY_DIR>/public. Empty leaves the webroot alone.
+          webroot-symlink: ${{ vars.WEBROOT_SYMLINK }}
+          app-env: production
+          app-debug: 'false'
+          app-url: ${{ vars.SITE_URL }}
+          required-env-keys: |
+            APP_KEY
+            APP_ENV
+            APP_URL
+            DB_CONNECTION
+            DB_HOST
+            DB_DATABASE
+            DB_USERNAME
+            DB_PASSWORD
+            MAIL_MAILER
+            MAIL_FROM_ADDRESS
+            OAUTH_PROVIDER
+            OAUTH_PROVIDER_URL
+            OAUTH_CLIENT_ID
+            OAUTH_CLIENT_SECRET
+          env-assert: |
+            APP_ENV=production
+            APP_DEBUG=false
+          # Waits for the old release's queue worker and scheduled commands to finish
+          # before the database changes.
+          quiesce-script: scripts/deploy/quiesce-workers.sh
+          scheduler-log: storage/logs/scheduler.log
+          extra-cron-lines: |
+            * * * * * cd "$HOME/${{ vars.DEPLOY_DIR }}" && /opt/cpanel/ea-php85/root/usr/bin/php artisan queue:work --stop-when-empty --max-time=50 --tries=3 >> storage/logs/queue.log 2>&1 # JOB:${{ vars.DEPLOY_DIR }}-queue-worker

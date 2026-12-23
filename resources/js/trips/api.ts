@@ -1,0 +1,45 @@
+/** A refused request: `message` is the server's own words, `fields` its first message for each field. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly fields: Record<string, string> = {}) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+function describe(status: number, body: unknown): ApiError {
+  const data = (typeof body === 'object' && body !== null ? body : {}) as { message?: string; errors?: Record<string, string[]> };
+  const fields = Object.fromEntries(Object.entries(data.errors ?? {}).map(([name, messages]) => [name, messages[0] ?? '']));
+  if (status === 401 || status === 419) return new ApiError('You were signed out. Reload the page and sign in again.', status);
+  if (status === 429) return new ApiError('That was too many in a short time. Wait a little and try again.', status);
+  if (status >= 500) return new ApiError('Something went wrong on our side. Try again.', status);
+
+  return new ApiError(data.message || 'That did not work. Try again.', status, fields);
+}
+
+export async function send<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  } catch {
+    throw new ApiError('You seem to be offline. Check your connection and try again.', 0);
+  }
+  const text = await response.text();
+  let data: unknown = null;
+  try {
+    data = text === '' ? null : JSON.parse(text);
+  } catch {
+    // An HTML error page: the status decides the message.
+  }
+  if (!response.ok) throw describe(response.status, data);
+
+  return data as T;
+}

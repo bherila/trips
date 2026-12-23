@@ -1,0 +1,38 @@
+name: Cloudflare ranges
+
+# With BHERILA_AUTH_TRUSTED_PROXIES=true (a site behind Cloudflare), the application trusts
+# X-Forwarded-For only from Cloudflare's published ranges, as shipped with the auth package.
+# A stale list fails quietly: visitors arriving through a new edge share that edge's
+# rate-limit buckets. Compare weekly and fail loudly when Cloudflare revises its ranges,
+# then update the auth package.
+on:
+  schedule:
+    - cron: '35 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Compare with Cloudflare's published ranges
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          php artisan bherila-auth:check-cloudflare-ranges

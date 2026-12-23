@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Domain\Plans;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Validation\ValidationException;
+
+/** Turns a date, an optional time and a time zone into the stored columns, UTC copy included. */
+final class PlanTimes
+{
+    /**
+     * @param  array<string, mixed>  $input  start_date, start_time?, start_zone, end_date?, end_time?, end_zone?
+     * @return array<string, mixed>
+     */
+    public static function columns(array $input): array
+    {
+        $startZone = (string) $input['start_zone'];
+        [$startLocal, $startHasTime, $startUtc] = self::moment((string) $input['start_date'], $input['start_time'] ?? null, $startZone);
+        $columns = [
+            'starts_local' => $startLocal, 'start_has_time' => $startHasTime, 'start_zone' => $startZone, 'starts_at' => $startUtc,
+            'ends_local' => null, 'end_has_time' => false, 'end_zone' => null, 'ends_at' => null,
+        ];
+        if (! isset($input['end_date'])) {
+            return $columns;
+        }
+
+        $endZone = (string) ($input['end_zone'] ?? $startZone);
+        [$endLocal, $endHasTime, $endUtc] = self::moment((string) $input['end_date'], $input['end_time'] ?? null, $endZone);
+        $tooEarly = $startHasTime && $endHasTime ? $endUtc < $startUtc : substr($endLocal, 0, 10) < substr($startLocal, 0, 10);
+        // A flight across the date line lands on an earlier date, so only full times can order it.
+        if ($tooEarly) {
+            throw ValidationException::withMessages(['end_date' => 'The end is before the start.']);
+        }
+
+        return ['ends_local' => $endLocal, 'end_has_time' => $endHasTime, 'end_zone' => $endZone, 'ends_at' => $endUtc] + $columns;
+    }
+
+    /** @return array{string, bool, string} */
+    private static function moment(string $date, mixed $time, string $zone): array
+    {
+        $hasTime = is_string($time) && $time !== '';
+        $local = $date.' '.($hasTime ? $time : '00:00').':00';
+        $utc = CarbonImmutable::createFromFormat('Y-m-d H:i:s', $local, $zone);
+        if ($utc === null) {
+            throw ValidationException::withMessages(['start_date' => 'That date or time is not valid.']);
+        }
+
+        return [$local, $hasTime, $utc->utc()->format('Y-m-d H:i:s')];
+    }
+}

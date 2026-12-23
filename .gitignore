@@ -1,8 +1,54 @@
-node_modules/
-dist/
-.wrangler/
-.dev.vars
-.dev.vars.*
-!.dev.vars.example
+# Real secrets never belong in this repo — see "Secrets" in README.md.
+# The store is a private secret store with no git remote; .env.example carries
+# placeholders only. These patterns exist so a stray copy cannot be staged.
+.env
+.env.*
+*.env
+*.env.local
+*.pem
+*.key
+*.p12
+*.pfx
+auth.json
+
+# Tracked, placeholder-only, and deliberately re-included: the broad patterns above
+# would otherwise silently drop them if either file were ever deleted and recreated.
+!.env.example
+!.env.testing
+
 *.log
 .DS_Store
+package-lock.json
+.env.backup
+.env.production
+.phpactor.json
+.phpunit.result.cache
+/.codex
+/.cursor/
+/.fleet
+/.idea
+/.nova
+/.phpunit.cache
+/.vscode
+/.zed
+/auth.json
+/node_modules
+/public/build
+/public/fonts-manifest.dev.json
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/vendor
+# Transient: scripts/cloud/vendor-bundle.sh moves the old vendor/ aside here
+# while swapping in a new one, and removes it on exit.
+/vendor.replaced.*
+# Transient: the same script downloads and unpacks the bundle here, as a
+# sibling of vendor/ so the final move is an atomic rename rather than a
+# cross-filesystem copy. Removed on exit.
+/.vendor-bundle-stage.*
+_ide_helper.php
+Homestead.json
+Homestead.yaml
+Thumbs.db
+training_data
