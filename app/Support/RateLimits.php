@@ -39,6 +39,9 @@ final class RateLimits
 
     public const API_WRITES_PER_MINUTE = 60;
 
+    /** Saves of several plans at once, which count as writes too: at most 200 plans a minute. */
+    public const API_PLAN_LISTS_PER_MINUTE = 10;
+
     public const OPENAPI_PER_MINUTE = 60;
 
     /** AI apps registering themselves, and tokens issued or renewed, from one address. */
@@ -85,7 +88,10 @@ final class RateLimits
             ? Limit::none()
             : Limit::perMinute(self::API_PER_MINUTE)->by(self::actor($request)));
         RateLimiter::for('mcp', fn (Request $request): Limit => Limit::perMinute(self::API_PER_MINUTE)->by(self::actor($request)));
-        RateLimiter::for('api-writes', fn (Request $request): Limit => Limit::perMinute(self::API_WRITES_PER_MINUTE)->by(self::actor($request)));
+        RateLimiter::for('api-writes', fn (Request $request): array => [
+            Limit::perMinute(self::API_WRITES_PER_MINUTE)->by(self::actor($request)),
+            ...($request->routeIs('api.v1.plans.save') ? [Limit::perMinute(self::API_PLAN_LISTS_PER_MINUTE)->by('plans:'.self::actor($request))] : []),
+        ]);
         RateLimiter::for('openapi', fn (Request $request): Limit => Limit::perMinute(self::OPENAPI_PER_MINUTE)->by('ip:'.$request->ip()));
         RateLimiter::for('oauth-token', fn (Request $request): Limit => Limit::perMinute(self::OAUTH_TOKEN_PER_MINUTE)->by('ip:'.$request->ip()));
         RateLimiter::for('oauth-register', fn (Request $request): Limit => Limit::perHour(self::OAUTH_REGISTER_PER_HOUR)->by('ip:'.$request->ip()));
