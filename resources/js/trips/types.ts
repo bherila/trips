@@ -12,11 +12,12 @@ export interface TripFields {
   show_prices: boolean;
 }
 
-/** Where to forward confirmations, and which AI key reads them. */
-export interface MailProps { address: string; source: 'own' | 'shared' | null; provider: string | null }
+/** Where to forward confirmations, and which AI key reads what this person forwards. */
+export interface MailProps { address: string; source: 'own' | 'shared' | null }
 
 export type PageProps =
   | { page: 'index'; myName: string; myTrips: OwnTrip[] }
+  | { page: 'settings'; providers: Record<string, string> }
   | { page: 'trip'; id: string; base: string; title: string; trip: TripFields; mail: MailProps | null; isOwner: boolean; companions: Person[] }
   | { page: 'merged'; id: string; base: string; title: string; isOwner: boolean; companions: Person[]; myTrips: OwnTrip[] };
 

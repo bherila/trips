@@ -5,8 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A person's own key for an AI provider. It reads the emails forwarded to trips they own, and
- * never leaves the server again.
+ * A person's own key for an AI provider. It reads the emails they forward or approve, on any trip,
+ * and is never sent back to a browser.
  *
  * @property int $user_id
  * @property string $provider

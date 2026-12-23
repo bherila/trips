@@ -207,7 +207,7 @@ final class ForwardedEmailTest extends TestCase
         self::assertStringContainsString('4 bookings could not be added.', (string) $this->email()->note);
     }
 
-    public function test_the_owners_key_comes_first_and_the_sites_stops_at_its_budget(): void
+    public function test_a_persons_own_key_comes_first_and_the_sites_stops_at_its_budget(): void
     {
         config(['trip_mail.ai.monthly_budget_usd' => 0.001]);
         $this->modelFinds([]);
@@ -219,7 +219,7 @@ final class ForwardedEmailTest extends TestCase
 
         $this->actingAs($this->owner)->putJson('/ai-key', ['provider' => 'anthropic', 'key' => 'my-own-key-0123456789'])->assertOk();
         self::assertStringNotContainsString('my-own-key', (string) DB::table('ai_keys')->value('key'));
-        $this->get("/trips/{$this->trip->id}")->assertOk()->assertDontSee('my-own-key');
+        $this->get('/settings')->assertOk()->assertSee('Claude (Anthropic) key saved')->assertDontSee('my-own-key');
         $this->postJson("/emails/{$this->email()->id}/read")->assertOk();
         self::assertSame(EmailStatus::Nothing, $this->email()->status);
         Http::assertSent(fn ($request): bool => $request->hasHeader('x-api-key', 'my-own-key-0123456789'));
@@ -227,6 +227,24 @@ final class ForwardedEmailTest extends TestCase
 
         $this->deleteJson('/ai-key')->assertNoContent();
         self::assertSame(0, AiKey::query()->count());
+    }
+
+    public function test_each_person_uses_their_own_key_and_never_someone_elses(): void
+    {
+        config(['trip_mail.ai.key' => null]);
+        $this->modelFinds([self::FLIGHT]);
+        AiKey::query()->create(['user_id' => $this->owner->id, 'provider' => 'anthropic', 'key' => 'owners-key-0123456789']);
+        $editor = $this->person('Editor');
+        $this->share($this->trip, $editor, Role::Editor);
+
+        $this->deliver(from: 'editor@example.test');
+        Http::assertNothingSent();
+        self::assertStringContainsString('Editor has no AI key yet.', (string) $this->email()->note);
+        $this->actingAs($editor)->get('/settings')->assertOk()->assertSee('No key saved');
+
+        $this->actingAs($this->owner)->postJson("/emails/{$this->email()->id}/read")->assertOk();
+        Http::assertSent(fn ($request): bool => $request->hasHeader('x-api-key', 'owners-key-0123456789'));
+        $this->assertDatabaseCount('plans', 1);
     }
 
     public function test_a_pdf_is_read_and_other_files_are_not(): void

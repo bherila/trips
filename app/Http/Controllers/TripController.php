@@ -11,7 +11,6 @@ use App\Domain\Mail\TripAddress;
 use App\Domain\Merged\MergedView;
 use App\Domain\Trips\TripTimeline;
 use App\Http\Requests\TripRequest;
-use App\Models\AiKey;
 use App\Models\Comment;
 use App\Models\ForwardedEmail;
 use App\Models\Membership;
@@ -91,7 +90,7 @@ final class TripController extends Controller
             'comments' => $viewer->direct ? self::comments($trip, $user) : [],
             'props' => [
                 'page' => 'trip',
-                'mail' => $viewer->canEdit() ? self::mail($trip, $viewer->isOwner()) : null,
+                'mail' => $viewer->canEdit() ? self::mail($trip, $user) : null,
                 'id' => $trip->id,
                 'base' => '/trips/'.$trip->id,
                 'title' => $trip->title,
@@ -128,15 +127,14 @@ final class TripController extends Controller
         return response()->noContent();
     }
 
-    /** @return array{address: string, source: string|null, provider: string|null}|null */
-    private static function mail(Trip $trip, bool $isOwner): ?array
+    /** @return array{address: string, source: string|null}|null */
+    private static function mail(Trip $trip, User $user): ?array
     {
         $address = TripAddress::of($trip);
 
         return $address === null ? null : [
             'address' => $address,
-            'source' => EmailReader::source($trip),
-            'provider' => $isOwner ? AiKey::query()->whereKey($trip->created_by_id)->value('provider') : null,
+            'source' => EmailReader::source($user),
         ];
     }
 

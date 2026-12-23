@@ -74,18 +74,27 @@ test('a comment shows at once, and its text comes back if it was not saved', asy
   expect(screen.getByRole('alert')).toBeInTheDocument();
 });
 
-test('the owner adds an AI key, which is never kept on the page', async () => {
-  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="mail">Forward emails</button></div>');
-  render(<PageActions initial={{ ...props, mail: { address: 'trip-abc@trips.example.test', source: null, provider: null } }} />);
-  fireEvent.click(screen.getByText('Forward emails'));
-  expect(await screen.findByLabelText('This trip’s address')).toHaveValue('trip-abc@trips.example.test');
-
+test('a person saves their own AI key in settings', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="ai-key">Add key</button></div>');
+  render(<PageActions initial={{ page: 'settings', providers: { anthropic: 'Claude', gemini: 'Gemini' } }} />);
+  fireEvent.click(screen.getByText('Add key'));
+  fireEvent.change(await screen.findByLabelText('AI service'), { target: { value: 'gemini' } });
   fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'my-own-key-0123456789' } });
   fetchMock.mockResolvedValueOnce(answer(200, { ok: true }));
-  fetchMock.mockResolvedValueOnce(answer(200, '<title>Christmas</title><div id="live">Saved</div>'));
+  fetchMock.mockResolvedValueOnce(answer(200, '<title>Settings</title><div id="live">Gemini key saved</div>'));
   fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
 
-  await screen.findByText('Saved');
+  await screen.findByText('Gemini key saved');
   expect(fetchMock.mock.calls[0][0]).toBe('/ai-key');
-  await waitFor(() => expect(screen.getByLabelText('API key')).toHaveValue(''));
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ provider: 'gemini', key: 'my-own-key-0123456789' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('the trip shows its address and points to settings for the key', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="mail">Forward emails</button></div>');
+  render(<PageActions initial={{ ...props, mail: { address: 'trip-abc@trips.example.test', source: null } }} />);
+  fireEvent.click(screen.getByText('Forward emails'));
+  expect(await screen.findByLabelText('This trip’s address')).toHaveValue('trip-abc@trips.example.test');
+  expect(screen.getByRole('link', { name: 'Add it in Settings' })).toHaveAttribute('href', '/settings');
+  expect(screen.queryByLabelText('API key')).toBeNull();
 });

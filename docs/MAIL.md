@@ -47,8 +47,8 @@ confirmation forwarded there is read by a model and its bookings become plans.
 2. `ReceiveEmail` files one row per message and trip. If the `From` address belongs to someone who
    can edit the trip, `ReadForwardedEmail` is queued. Anything else is held until an editor
    approves it.
-3. `EmailReader` sends the text and up to three PDFs to the model: with the trip owner's own key if
-   they added one, else with `TRIP_MAIL_AI_KEY` while the month's spending is under its budget.
+3. `EmailReader` sends the text and up to three PDFs to the model: with the key of the
+   person who forwarded or approved the email (each person saves their own in Settings), else with `TRIP_MAIL_AI_KEY` while the month's spending is under its budget.
 4. `SaveBookings` checks each booking with the plan form's rules, then adds it or updates the plan
    it matches. Cancellations are reported, never applied. An editor can undo the whole email.
 

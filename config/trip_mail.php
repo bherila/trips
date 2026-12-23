@@ -22,7 +22,7 @@ return [
             'meta' => env('TRIP_MAIL_META_MODEL', 'muse-spark-1.3'),
         ],
 
-        // Optional: a key for trips whose owner has none, up to a monthly budget in US dollars.
+        // Optional: a key for people who have not added their own, up to a monthly budget in US dollars.
         'provider' => env('TRIP_MAIL_AI_PROVIDER', 'anthropic'),
         'key' => env('TRIP_MAIL_AI_KEY'),
         'monthly_budget_usd' => (float) env('TRIP_MAIL_AI_MONTHLY_BUDGET_USD', 5),

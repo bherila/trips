@@ -6,6 +6,7 @@ use App\Domain\Plans\PlanKind;
 use App\Models\AiKey;
 use App\Models\ForwardedEmail;
 use App\Models\Trip;
+use App\Models\User;
 use Bherila\GenAiLaravel\Clients\AnthropicClient;
 use Bherila\GenAiLaravel\Clients\GeminiClient;
 use Bherila\GenAiLaravel\Clients\MetaClient;
@@ -52,7 +53,8 @@ final class EmailReader
     public function read(ForwardedEmail $email, Trip $trip): array
     {
         $content = $email->content ?? throw new CannotRead('The email is no longer here. Forward it again.');
-        [$client, $shared] = $this->client($trip);
+        $reader = $email->actor ?? throw new CannotRead('The person who sent it no longer has an account.');
+        [$client, $shared] = $this->client($reader);
 
         $request = GenAiRequest::with($client)->system(self::SYSTEM);
         foreach ($content['attachments'] as $file) {
@@ -68,7 +70,7 @@ final class EmailReader
                 'email' => ['subject' => $email->subject, 'sent' => $content['sent_at'], 'text' => $content['text']],
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))->tools(self::tools())->generate();
         } catch (GenAiAuthenticationException) {
-            throw new CannotRead($shared ? 'The site\'s AI key was refused.' : 'The trip owner\'s AI key was refused. They can replace it under Forward emails.');
+            throw new CannotRead($shared ? 'The site\'s AI key was refused.' : $reader->name.'\'s AI key was refused. They can replace it in Settings.');
         }
         if ($shared) {
             AiSpend::record($response->usage);
@@ -82,29 +84,29 @@ final class EmailReader
         return array_values(array_filter($bookings, is_array(...)));
     }
 
-    /** Which key reads this trip's emails: 'own' (its owner's), 'shared' (the site's) or null. */
-    public static function source(Trip $trip): ?string
+    /** Which key reads the emails this person forwards or approves: 'own', 'shared' (the site's) or null. */
+    public static function source(User $user): ?string
     {
         return match (true) {
-            AiKey::query()->whereKey($trip->created_by_id)->exists() => 'own',
+            AiKey::query()->whereKey($user->id)->exists() => 'own',
             (string) config('trip_mail.ai.key') !== '' && AiSpend::underBudget() => 'shared',
             default => null,
         };
     }
 
     /** @return array{GenAiClient, bool} the client, and whether it uses the site's key */
-    private function client(Trip $trip): array
+    private function client(User $user): array
     {
-        $source = self::source($trip) ?? throw new CannotRead('No AI key is set up. The trip\'s owner can add one under Forward emails.');
+        $source = self::source($user) ?? throw new CannotRead($user->name.' has no AI key yet. Anyone who can edit this trip can add their own in Settings, then try again.');
         if ($source === 'shared') {
             return [self::make((string) config('trip_mail.ai.provider'), (string) config('trip_mail.ai.key')), true];
         }
         try {
-            $own = AiKey::query()->findOrFail($trip->created_by_id);
+            $own = AiKey::query()->findOrFail($user->id);
 
             return [self::make($own->provider, $own->key), false];
         } catch (DecryptException) {
-            throw new CannotRead('The trip owner\'s AI key can no longer be read. They can add it again under Forward emails.');
+            throw new CannotRead($user->name.'\'s AI key can no longer be read. They can add it again in Settings.');
         }
     }
 

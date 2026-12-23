@@ -65,6 +65,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/emails/{email}/read', [ForwardedEmailController::class, 'read'])->middleware('throttle:email-reads')->name('emails.read');
     Route::post('/emails/{email}/undo', [ForwardedEmailController::class, 'undo'])->name('emails.undo');
     Route::delete('/emails/{email}', [ForwardedEmailController::class, 'dismiss'])->name('emails.dismiss');
+    Route::get('/settings', [AiKeyController::class, 'show'])->name('settings');
     Route::put('/ai-key', [AiKeyController::class, 'update'])->name('ai-key.update');
     Route::delete('/ai-key', [AiKeyController::class, 'destroy'])->name('ai-key.destroy');
     Route::put('/members/{membership}', [MemberController::class, 'update'])->name('members.update');
