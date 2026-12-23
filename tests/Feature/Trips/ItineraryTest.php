@@ -22,6 +22,7 @@ final class ItineraryTest extends TestCase
         $names = array_column($view['lanes'], 'name');
         self::assertEqualsCanonicalizing(['Benjamin', 'Katherine', 'Mary'], $names);
         self::assertSame('Everyone is together from Wednesday, Dec 23 to Sunday, Dec 27.', $view['together']);
+        self::assertSame('From SFO, Dec 23 to 27', collect($view['lanes'])->firstWhere('name', 'Benjamin')['detail'] ?? null);
         self::assertSame(['Sun, Dec 20', 'Mon to Tue', 'Wed, Dec 23', 'Thu, Dec 24', 'Fri, Dec 25', 'Sat, Dec 26', 'Sun, Dec 27'], array_column($view['blocks'], 'label'));
 
         $rows = collect($view['blocks'])->flatMap(fn (array $b): array => $b['rows'])->keyBy('plan.title');

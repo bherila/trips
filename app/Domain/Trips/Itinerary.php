@@ -156,9 +156,10 @@ final class Itinerary
         ];
     }
 
+    /** The days they are there, as far as their flights or own dates say. */
     private static function laneDetail(Lane $lane): string
     {
-        $dates = self::range($lane->startsOn, $lane->endsOn);
+        $dates = self::range(Carbon::parse($lane->arrivesOn()), Carbon::parse($lane->leavesOn()));
         $from = $lane->arrival?->start_place;
 
         return $from === null ? $dates : "From {$from}, {$dates}";
