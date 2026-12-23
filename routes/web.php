@@ -6,6 +6,7 @@ use App\Http\Controllers\CommentController;
 use App\Http\Controllers\ForwardedEmailController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\PlanController;
+use App\Http\Controllers\SharedAiKeyController;
 use App\Http\Controllers\TravelerController;
 use App\Http\Controllers\TripController;
 use App\Http\Middleware\RequireConfiguredSignIn;
@@ -60,6 +61,8 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/settings', [AiKeyController::class, 'show'])->name('settings');
     Route::put('/ai-key', [AiKeyController::class, 'update'])->name('ai-key.update');
     Route::delete('/ai-key', [AiKeyController::class, 'destroy'])->name('ai-key.destroy');
+    Route::put('/shared-ai-key', [SharedAiKeyController::class, 'update'])->name('shared-ai-key.update');
+    Route::delete('/shared-ai-key', [SharedAiKeyController::class, 'destroy'])->name('shared-ai-key.destroy');
     Route::put('/members/{membership}', [MemberController::class, 'update'])->name('members.update');
     Route::post('/members/{membership}/send-again', [MemberController::class, 'sendAgain'])->middleware('throttle:invitations')->name('members.send-again');
     Route::delete('/members/{membership}', [MemberController::class, 'destroy'])->name('members.destroy');

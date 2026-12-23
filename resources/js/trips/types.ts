@@ -10,12 +10,15 @@ export interface TripFields {
   show_prices: boolean;
 }
 
-/** Where to forward confirmations, and whether this person has an AI key to read them with. */
-export interface MailProps { address: string; has_key: boolean }
+/** Where to forward confirmations, and whose AI key reads this person's (App\Domain\Mail\AiSource). */
+export interface MailProps { address: string; source: 'own' | 'shared' | 'limit' | 'none' }
+
+/** The AI key for everyone, for an administrator. The key itself never comes back. */
+export interface SharedAiKey { provider: string; daily_limit_cents: number }
 
 export type PageProps =
   | { page: 'index'; myName: string }
-  | { page: 'settings'; providers: Record<string, string> }
+  | { page: 'settings'; providers: Record<string, string>; shared: SharedAiKey | null }
   | TripProps;
 
 export interface TripProps {

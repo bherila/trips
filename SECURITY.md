@@ -66,6 +66,12 @@ removes any that no longer hold.
   form input and saved with the rights of the person who sent or approved the email.
 - **The webhook's bearer token stays secret.** Whoever holds it can post mail as anyone, to trips
   whose address they know.
+- **The identity provider says who is an administrator.** `SiteAdmin` asks it on each use, and takes no
+  answer as a no; the provider answers only for clients it lists for that. An administrator can change
+  the AI key for everyone and its daily limit, and gets no access to anyone's trips.
+- **The daily limit is an estimate.** It is checked before each email and counted afterwards from the
+  tokens the AI service reports, so emails read at the same moment can pass it. The hard limit is the
+  one set on the key at the AI service.
 - **The AI provider sees forwarded emails.** Keys people add are encrypted with `APP_KEY` and never
   sent back to a browser.
 

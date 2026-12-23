@@ -3,22 +3,15 @@
 namespace App\Domain\Mail;
 
 use App\Domain\Plans\PlanKind;
-use App\Models\AiKey;
 use App\Models\ForwardedEmail;
 use App\Models\Trip;
 use App\Models\User;
-use Bherila\GenAiLaravel\Clients\GenAiClientFactory;
-use Bherila\GenAiLaravel\Contracts\GenAiClient;
-use Bherila\GenAiLaravel\Credentials\AnthropicCredentials;
-use Bherila\GenAiLaravel\Credentials\GeminiCredentials;
-use Bherila\GenAiLaravel\Credentials\MetaCredentials;
 use Bherila\GenAiLaravel\Exceptions\GenAiAuthenticationException;
 use Bherila\GenAiLaravel\GenAiRequest;
 use Bherila\GenAiLaravel\Schema;
 use Bherila\GenAiLaravel\ToolChoice;
 use Bherila\GenAiLaravel\ToolConfig;
 use Bherila\GenAiLaravel\ToolDefinition;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -54,7 +47,8 @@ final class EmailReader
     {
         $content = $email->content ?? throw new CannotRead('The email is no longer here. Forward it again.');
 
-        $request = GenAiRequest::with($this->client($reader))->system(self::SYSTEM);
+        $key = ReaderKey::of($reader);
+        $request = GenAiRequest::with($key->client)->system(self::SYSTEM);
         foreach ($content['attachments'] as $file) {
             $pdf = $this->download($file['token']);
             if ($pdf !== null) {
@@ -68,7 +62,10 @@ final class EmailReader
                 'email' => ['subject' => $email->subject, 'sent' => $content['sent_at'], 'text' => $content['text']],
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))->tools(self::tools())->generate();
         } catch (GenAiAuthenticationException) {
-            throw new CannotRead($reader->name.'\'s AI key was refused. They can replace it in Settings.');
+            throw $key->refused();
+        }
+        if ($key->isShared()) {
+            AiSpend::record($reader, $key->client, $response->usage);
         }
 
         $bookings = $response->toolCallByName(self::TOOL)['input']['bookings'] ?? null;
@@ -77,24 +74,6 @@ final class EmailReader
         }
 
         return array_values(array_filter($bookings, is_array(...)));
-    }
-
-    /** The person's own key. Nobody else's is ever used for them. */
-    private function client(User $user): GenAiClient
-    {
-        try {
-            $own = AiKey::query()->find($user->id) ?? throw new CannotRead($user->name.' has no AI key yet. Anyone who can edit this trip can add their own in Settings, then try again.');
-            $credentials = match ($own->provider) {
-                'anthropic' => new AnthropicCredentials(apiKey: $own->key),
-                'gemini' => new GeminiCredentials(apiKey: $own->key),
-                'meta' => new MetaCredentials(apiKey: $own->key),
-                default => throw new CannotRead($user->name.'\'s AI key is for a service this site does not know.'),
-            };
-        } catch (DecryptException) {
-            throw new CannotRead($user->name.'\'s AI key can no longer be read. They can add it again in Settings.');
-        }
-
-        return GenAiClientFactory::make(credentials: $credentials);
     }
 
     /** Null when the provider no longer has it: the email's text may still be enough. */

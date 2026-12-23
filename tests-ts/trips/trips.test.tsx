@@ -110,7 +110,7 @@ test('a comment shows at once, and its text comes back if it was not saved', asy
 
 test('a person saves their own AI key in settings', async () => {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="ai-key">Add key</button></div>');
-  render(<PageActions initial={{ page: 'settings', providers: { anthropic: 'Claude', gemini: 'Gemini' } }} />);
+  render(<PageActions initial={{ page: 'settings', providers: { anthropic: 'Claude', gemini: 'Gemini' }, shared: null }} />);
   fireEvent.click(screen.getByText('Add key'));
   fireEvent.change(await screen.findByLabelText('AI service'), { target: { value: 'gemini' } });
   fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'my-own-key-0123456789' } });
@@ -126,9 +126,28 @@ test('a person saves their own AI key in settings', async () => {
 
 test('the trip shows its address and points to settings for the key', async () => {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="mail">Forward emails</button></div>');
-  render(<PageActions initial={{ ...props, mail: { address: 'trip-abc@trips.example.test', has_key: false } }} />);
+  render(<PageActions initial={{ ...props, mail: { address: 'trip-abc@trips.example.test', source: 'none' } }} />);
   fireEvent.click(screen.getByText('Forward emails'));
   expect(await screen.findByLabelText('This trip’s address')).toHaveValue('trip-abc@trips.example.test');
   expect(screen.getByRole('link', { name: 'Add it in Settings' })).toHaveAttribute('href', '/settings');
   expect(screen.queryByLabelText('API key')).toBeNull();
+});
+
+test('an administrator changes the daily limit without typing the key again', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="shared-ai-key">Change</button></div>');
+  render(<PageActions initial={{ page: 'settings', providers: { anthropic: 'Claude' }, shared: { provider: 'anthropic', daily_limit_cents: 25 } }} />);
+  fireEvent.click(screen.getByText('Change'));
+  const limit = await screen.findByLabelText('Daily limit for each person, in US dollars');
+  expect(limit).toHaveValue('0.25');
+  fireEvent.change(limit, { target: { value: 'a dollar' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Enter an amount such as 0.25.')).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fireEvent.change(limit, { target: { value: '1.50' } });
+  fetchMock.mockResolvedValueOnce(answer(200, { ok: true }));
+  fetchMock.mockResolvedValueOnce(answer(200, '<title>Settings</title><div id="live">Saved</div>'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText('Saved');
+  expect(sentBody(0)).toEqual({ provider: 'anthropic', key: null, daily_limit_cents: 150 });
 });

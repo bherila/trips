@@ -7,15 +7,16 @@ import { refreshLive } from './live';
 import { MailDialog } from './MailDialog';
 import { PeopleDialog } from './PeopleDialog';
 import { PlanDialog } from './PlanDialog';
+import { SharedAiKeyDialog } from './SharedAiKeyDialog';
 import { TripDialog } from './TripDialog';
 import type { PageProps, Plan } from './types';
 
 type Open =
-  | { is: 'new-trip' | 'edit-trip' | 'people' | 'mail' | 'ai-key' }
+  | { is: 'new-trip' | 'edit-trip' | 'people' | 'mail' | 'ai-key' | 'shared-ai-key' }
   | { is: 'plan'; plan: Plan | null; date: string }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
-const SIMPLE = ['new-trip', 'edit-trip', 'people', 'mail', 'ai-key'] as const;
+const SIMPLE = ['new-trip', 'edit-trip', 'people', 'mail', 'ai-key', 'shared-ai-key'] as const;
 
 interface PageActionsProps { initial: PageProps }
 
@@ -46,6 +47,8 @@ export function PageActions({ initial }: PageActionsProps) {
       else if (action === 'edit-plan' && plan) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, date });
       else if (action === 'remove-ai-key') {
         setOpen({ is: 'confirm', title: 'Remove your AI key?', description: 'It is deleted from this site. You can add it again.', submit: 'Remove', url: '/ai-key', leave: false });
+      } else if (action === 'remove-shared-ai-key') {
+        setOpen({ is: 'confirm', title: 'Remove the AI key for everyone?', description: 'People without their own key can no longer have emails read.', submit: 'Remove', url: '/shared-ai-key', leave: false });
       } else if (action === 'offer-ride' || action === 'no-ride-needed' || action === 'email') {
         const label = button.textContent;
         button.disabled = true;
@@ -99,6 +102,7 @@ export function PageActions({ initial }: PageActionsProps) {
       {open?.is === 'people' && trip && <PeopleDialog base={base} isOwner={trip.isOwner} canEdit={trip.canEdit} onClose={close} onChanged={() => { void refresh(); }} />}
       {open?.is === 'mail' && trip?.mail && <MailDialog base={base} mail={trip.mail} onClose={close} onChanged={refresh} />}
       {open?.is === 'ai-key' && props.page === 'settings' && <AiKeyDialog providers={props.providers} onClose={close} onSaved={saved} />}
+      {open?.is === 'shared-ai-key' && props.page === 'settings' && <SharedAiKeyDialog providers={props.providers} saved={props.shared} onClose={close} onSaved={saved} />}
       {open?.is === 'plan' && trip && (
         <PlanDialog
           plan={open.plan}

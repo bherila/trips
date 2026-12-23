@@ -16,11 +16,35 @@
       @else
         <div class="min-w-0">
           <div class="font-medium">No key saved</div>
-          <div class="text-sm">Emails you forward cannot be read until you add one.</div>
+          <div class="text-sm">{{ match ($source) {
+              App\Domain\Mail\AiSource::Shared => "Emails you forward are read with this site’s key, up to {$dailyLimit} a day. You have used {$spentToday} today.",
+              App\Domain\Mail\AiSource::LimitReached => "You have used today’s allowance of this site’s key ({$dailyLimit}). Try again tomorrow, or add your own key.",
+              default => 'Emails you forward cannot be read until you add one.',
+          } }}</div>
         </div>
         <button type="button" class="btn btn-primary" data-action="ai-key">Add key</button>
       @endif
     </div>
+
+    @if ($isAdmin)
+      <h2 class="mt-8 mb-3 text-lg font-medium">AI key for everyone</h2>
+      <p class="max-w-prose">It reads the emails of people who have not added their own key. You see this because you are an administrator.</p>
+      <div class="gap-note max-w-prose">
+        @if ($sharedProvider !== null)
+          <div class="min-w-0">
+            <div class="font-medium">{{ $sharedProvider }} key saved</div>
+            <div class="text-sm">Each person can spend up to {{ $dailyLimit }} a day. Everyone together this month: {{ $spentThisMonth }}.</div>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" class="btn" data-action="shared-ai-key">Change</button>
+            <button type="button" class="btn" data-action="remove-shared-ai-key">Remove</button>
+          </div>
+        @else
+          <div class="min-w-0 font-medium">No key saved</div>
+          <button type="button" class="btn" data-action="shared-ai-key">Add key</button>
+        @endif
+      </div>
+    @endif
   </div>
   @include('trips._app')
 @endsection
