@@ -204,6 +204,17 @@ final class ForwardedEmailTest extends TestCase
         self::assertSame([['Katherine'], ['Junior'], []], [$names('United 1234'), $names('United 9'), $names('Hotel')]);
     }
 
+    public function test_a_childs_booking_does_not_replace_the_parents_on_the_same_flight(): void
+    {
+        $this->travels($this->trip, 'Junior');
+        $parents = $this->plan($this->trip, PlanKind::Flight, 'United 1234', '2026-12-23 08:00', null, 'America/Los_Angeles', ['start_place' => 'SFO', 'end_place' => 'EWR'], [$this->trip->travelers()->firstOrFail()]);
+        $this->modelFinds([['travelers' => ['Junior']] + self::FLIGHT]);
+        $this->deliver();
+
+        self::assertNull($parents->refresh()->confirmation);
+        self::assertSame(['Junior'], Plan::query()->whereKeyNot($parents->id)->sole()->travelers->pluck('name')->all());
+    }
+
     public function test_a_cancellation_is_reported_and_deletes_nothing(): void
     {
         $this->plan($this->trip, PlanKind::Flight, 'United 1234', '2026-12-23 08:00', null, 'America/Los_Angeles', ['start_place' => 'SFO', 'end_place' => 'EWR', 'confirmation' => 'ABC123']);

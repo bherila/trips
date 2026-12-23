@@ -50,7 +50,8 @@ final class SaveBookings
 
                     continue;
                 }
-                $plan = self::match($data, $plans, $viewer->traveler()?->id);
+                $named = self::travelers($booking, $trip);
+                $plan = self::match($data, $plans, $named['travelers'] ?? array_filter([$viewer->traveler()?->id]));
                 if (($booking['cancelled'] ?? false) === true) {
                     $cancelled[] = $plan->title ?? $data['title'];
 
@@ -59,7 +60,7 @@ final class SaveBookings
 
                 try {
                     if ($plan === null) {
-                        $changes[] = self::change($this->save->create($actor, $trip, $data + self::travelers($booking, $trip)), $viewer, null);
+                        $changes[] = self::change($this->save->create($actor, $trip, $data + $named), $viewer, null);
                         $added[] = $data['title'];
                     } else {
                         // One booking per plan: two rooms under one number stay two plans.
@@ -173,12 +174,13 @@ final class SaveBookings
     /**
      * The plan this booking is already on the trip as: the same confirmation number (and route, for
      * each leg of a flight or train), or, when either has no number, the same thing on the same day
-     * for the person who sent it: two travelers on one flight can have a booking each.
+     * for the same person: two travelers on one flight can have a booking each.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, Plan>  $plans
+     * @param  array<string>  $for  the travelers it names, or else the one who sent it
      */
-    private static function match(array $data, array $plans, ?string $me): ?Plan
+    private static function match(array $data, array $plans, array $for): ?Plan
     {
         $kind = PlanKind::from($data['kind']);
         $number = self::key($data['confirmation']);
@@ -198,7 +200,7 @@ final class SaveBookings
                     return $plan;
                 }
                 $loose ??= $plan;
-            } elseif ($sameDay && ($me === null || $plan->travelers->isEmpty() || $plan->travelers->contains('id', $me)) && (self::key($plan->title) === self::key($data['title']) || ($kind->isTravel() && $sameRoute && self::key($data['start_place']) !== ''))) {
+            } elseif ($sameDay && ($for === [] || $plan->travelers->isEmpty() || $plan->travelers->whereIn('id', $for)->isNotEmpty()) && (self::key($plan->title) === self::key($data['title']) || ($kind->isTravel() && $sameRoute && self::key($data['start_place']) !== ''))) {
                 $loose ??= $plan;
             }
         }
