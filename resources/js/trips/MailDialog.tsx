@@ -30,7 +30,7 @@ export function MailDialog({ base, mail, onClose, onChanged }: MailDialogProps) 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Forward emails</DialogTitle>
-          <DialogDescription>Forward a flight, hotel, car or ticket confirmation to this address. AI reads it and adds the plans, usually within a few minutes. You can undo it.</DialogDescription>
+          <DialogDescription>Forward a flight, hotel, car or ticket confirmation to this address. AI reads it and adds the plans, usually within a minute. You can undo it.</DialogDescription>
         </DialogHeader>
         <div className='flex items-end gap-2'>
           <TextField className='min-w-0 grow' label='This trip’s address' readOnly value={mail.address} onFocus={(event) => event.target.select()} />
@@ -38,10 +38,8 @@ export function MailDialog({ base, mail, onClose, onChanged }: MailDialogProps) 
         </div>
         <p className='text-sm'>Send from the email address you sign in with. Mail from anyone who cannot edit this trip waits here until one of you approves it. If the address gets around, <button type='button' className='underline' disabled={busy} onClick={() => { setCopied(false); void change(() => send('POST', `${base}/mail-address`)); }}>make a new one</button>; the old one stops working.</p>
         <p className='text-sm'>
-          {mail.source === 'own' && 'Emails you forward are read with your own AI key.'}
-          {mail.source === 'shared' && 'Emails you forward are read with this site’s AI key.'}
-          {mail.source === null && <strong className='font-medium'>Emails you forward cannot be read until you add your AI key.</strong>}
-          {' '}<a className='underline' href='/settings'>{mail.source === null ? 'Add it in Settings' : 'Change this in Settings'}</a>
+          {mail.has_key ? 'Emails you forward are read with your own AI key.' : <strong className='font-medium'>Emails you forward cannot be read until you add your AI key.</strong>}
+          {' '}<a className='underline' href='/settings'>{mail.has_key ? 'Change it in Settings' : 'Add it in Settings'}</a>
         </p>
         {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
       </DialogContent>

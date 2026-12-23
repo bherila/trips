@@ -16,7 +16,7 @@
       @else
         <div class="min-w-0">
           <div class="font-medium">No key saved</div>
-          <div class="text-sm">{{ $source === 'shared' ? 'Emails you forward are read with this site’s key.' : 'Emails you forward cannot be read until you add one.' }}</div>
+          <div class="text-sm">Emails you forward cannot be read until you add one.</div>
         </div>
         <button type="button" class="btn btn-primary" data-action="ai-key">Add key</button>
       @endif

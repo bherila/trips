@@ -74,7 +74,9 @@ export function PageActions({ initial }: PageActionsProps) {
       } else if (action === 'remove-ai-key') {
         setOpen({ is: 'confirm', title: 'Remove your AI key?', description: 'It is deleted from this site. You can add it again.', submit: 'Remove', url: '/ai-key', leave: false });
       } else if (action === 'offer-ride' || action === 'no-ride-needed' || action === 'email') {
+        const label = button.textContent;
         button.disabled = true;
+        if (url.endsWith('/read')) button.textContent = 'Reading…';
         try {
           if (action === 'offer-ride') await send('POST', `${base}/rides`, { plan_id: planId, edge });
           else if (action === 'email') await send(method === 'DELETE' ? 'DELETE' : 'POST', url);
@@ -82,6 +84,7 @@ export function PageActions({ initial }: PageActionsProps) {
           await refresh();
         } catch (problem) {
           button.disabled = false;
+          button.textContent = label;
           setNotice(problem instanceof Error ? problem.message : 'That did not work. Try again.');
         }
       }

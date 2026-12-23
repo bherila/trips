@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Domain\Mail\EmailReader;
 use App\Http\Requests\AiKeyRequest;
 use App\Models\AiKey;
 use App\Models\User;
@@ -22,7 +21,6 @@ final class AiKeyController extends Controller
 
         return view('settings', [
             'provider' => $provider === null ? null : (self::PROVIDERS[$provider] ?? $provider),
-            'source' => EmailReader::source($user),
             'props' => ['page' => 'settings', 'providers' => self::PROVIDERS],
         ]);
     }

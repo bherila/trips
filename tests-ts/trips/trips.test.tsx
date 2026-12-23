@@ -92,7 +92,7 @@ test('a person saves their own AI key in settings', async () => {
 
 test('the trip shows its address and points to settings for the key', async () => {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="mail">Forward emails</button></div>');
-  render(<PageActions initial={{ ...props, mail: { address: 'trip-abc@trips.example.test', source: null } }} />);
+  render(<PageActions initial={{ ...props, mail: { address: 'trip-abc@trips.example.test', has_key: false } }} />);
   fireEvent.click(screen.getByText('Forward emails'));
   expect(await screen.findByLabelText('This trip’s address')).toHaveValue('trip-abc@trips.example.test');
   expect(screen.getByRole('link', { name: 'Add it in Settings' })).toHaveAttribute('href', '/settings');

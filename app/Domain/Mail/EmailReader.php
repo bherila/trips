@@ -7,10 +7,11 @@ use App\Models\AiKey;
 use App\Models\ForwardedEmail;
 use App\Models\Trip;
 use App\Models\User;
-use Bherila\GenAiLaravel\Clients\AnthropicClient;
-use Bherila\GenAiLaravel\Clients\GeminiClient;
-use Bherila\GenAiLaravel\Clients\MetaClient;
+use Bherila\GenAiLaravel\Clients\GenAiClientFactory;
 use Bherila\GenAiLaravel\Contracts\GenAiClient;
+use Bherila\GenAiLaravel\Credentials\AnthropicCredentials;
+use Bherila\GenAiLaravel\Credentials\GeminiCredentials;
+use Bherila\GenAiLaravel\Credentials\MetaCredentials;
 use Bherila\GenAiLaravel\Exceptions\GenAiAuthenticationException;
 use Bherila\GenAiLaravel\GenAiRequest;
 use Bherila\GenAiLaravel\Schema;
@@ -27,8 +28,6 @@ use Illuminate\Support\Facades\Http;
 final class EmailReader
 {
     private const TOOL = 'report_bookings';
-
-    private const TIMEOUT = 100;
 
     private const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
@@ -50,13 +49,11 @@ final class EmailReader
      *
      * @throws CannotRead
      */
-    public function read(ForwardedEmail $email, Trip $trip): array
+    public function read(ForwardedEmail $email, Trip $trip, User $reader): array
     {
         $content = $email->content ?? throw new CannotRead('The email is no longer here. Forward it again.');
-        $reader = $email->actor ?? throw new CannotRead('The person who sent it no longer has an account.');
-        [$client, $shared] = $this->client($reader);
 
-        $request = GenAiRequest::with($client)->system(self::SYSTEM);
+        $request = GenAiRequest::with($this->client($reader))->system(self::SYSTEM);
         foreach ($content['attachments'] as $file) {
             $pdf = $this->download($file['token']);
             if ($pdf !== null) {
@@ -70,10 +67,7 @@ final class EmailReader
                 'email' => ['subject' => $email->subject, 'sent' => $content['sent_at'], 'text' => $content['text']],
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))->tools(self::tools())->generate();
         } catch (GenAiAuthenticationException) {
-            throw new CannotRead($shared ? 'The site\'s AI key was refused.' : $reader->name.'\'s AI key was refused. They can replace it in Settings.');
-        }
-        if ($shared) {
-            AiSpend::record($response->usage);
+            throw new CannotRead($reader->name.'\'s AI key was refused. They can replace it in Settings.');
         }
 
         $bookings = $response->toolCallByName(self::TOOL)['input']['bookings'] ?? null;
@@ -84,49 +78,29 @@ final class EmailReader
         return array_values(array_filter($bookings, is_array(...)));
     }
 
-    /** Which key reads the emails this person forwards or approves: 'own', 'shared' (the site's) or null. */
-    public static function source(User $user): ?string
+    /** The person's own key. Nobody else's is ever used for them. */
+    private function client(User $user): GenAiClient
     {
-        return match (true) {
-            AiKey::query()->whereKey($user->id)->exists() => 'own',
-            (string) config('trip_mail.ai.key') !== '' && AiSpend::underBudget() => 'shared',
-            default => null,
-        };
-    }
-
-    /** @return array{GenAiClient, bool} the client, and whether it uses the site's key */
-    private function client(User $user): array
-    {
-        $source = self::source($user) ?? throw new CannotRead($user->name.' has no AI key yet. Anyone who can edit this trip can add their own in Settings, then try again.');
-        if ($source === 'shared') {
-            return [self::make((string) config('trip_mail.ai.provider'), (string) config('trip_mail.ai.key')), true];
-        }
         try {
-            $own = AiKey::query()->findOrFail($user->id);
-
-            return [self::make($own->provider, $own->key), false];
+            $own = AiKey::query()->find($user->id) ?? throw new CannotRead($user->name.' has no AI key yet. Anyone who can edit this trip can add their own in Settings, then try again.');
+            $credentials = match ($own->provider) {
+                'anthropic' => new AnthropicCredentials(apiKey: $own->key),
+                'gemini' => new GeminiCredentials(apiKey: $own->key),
+                'meta' => new MetaCredentials(apiKey: $own->key),
+                default => throw new CannotRead($user->name.'\'s AI key is for a service this site does not know.'),
+            };
         } catch (DecryptException) {
             throw new CannotRead($user->name.'\'s AI key can no longer be read. They can add it again in Settings.');
         }
-    }
 
-    private static function make(string $provider, string $key): GenAiClient
-    {
-        $model = (string) config('trip_mail.ai.models.'.$provider);
-
-        return match ($provider) {
-            'anthropic' => new AnthropicClient(apiKey: $key, model: $model, maxTokens: 16_000, timeout: self::TIMEOUT),
-            'gemini' => new GeminiClient(apiKey: $key, model: $model, timeout: self::TIMEOUT),
-            'meta' => new MetaClient(apiKey: $key, model: $model, timeout: self::TIMEOUT),
-            default => throw new CannotRead('The AI key is for a provider this site does not know.'),
-        };
+        return GenAiClientFactory::make(credentials: $credentials);
     }
 
     /** Null when the provider no longer has it: the email's text may still be enough. */
     private function download(string $token): ?string
     {
         $response = Http::withHeaders(['api-key' => (string) config('services.brevo.key')])
-            ->timeout(30)->retry(2, 500, throw: false)
+            ->timeout(15)->retry(2, 500, throw: false)
             ->get('https://api.brevo.com/v3/inbound/attachments/'.rawurlencode($token));
         $body = $response->body();
 

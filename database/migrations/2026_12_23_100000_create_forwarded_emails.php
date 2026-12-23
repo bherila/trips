@@ -42,18 +42,11 @@ return new class extends Migration
             $table->text('key');
             $table->timestamps();
         });
-
-        Schema::create('ai_spend', function (Blueprint $table): void {
-            $table->char('month', 7)->primary();
-            $table->unsignedBigInteger('cost_micros')->default(0);
-            $table->unsignedInteger('requests')->default(0);
-            $table->timestamps();
-        });
     }
 
     public function down(): void
     {
-        foreach (['ai_spend', 'ai_keys', 'forwarded_emails'] as $table) {
+        foreach (['ai_keys', 'forwarded_emails'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::table('trips', function (Blueprint $table): void {

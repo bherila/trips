@@ -7,6 +7,7 @@ use App\Domain\Mail\EmailStatus;
 use App\Domain\Mail\ReceiveEmail;
 use App\Domain\Mail\TripAddress;
 use App\Domain\Plans\PlanKind;
+use App\Jobs\ReadForwardedEmail;
 use App\Models\AiKey;
 use App\Models\ForwardedEmail;
 use App\Models\Plan;
@@ -19,7 +20,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
-use RuntimeException;
 use Tests\TestCase;
 
 final class ForwardedEmailTest extends TestCase
@@ -40,10 +40,11 @@ final class ForwardedEmailTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['trip_mail.domain' => 'trips.example.test', 'trip_mail.brevo.token' => 'secret', 'trip_mail.ai.key' => 'site-key', 'services.brevo.key' => 'brevo-key']);
+        config(['trip_mail.domain' => 'trips.example.test', 'trip_mail.brevo.token' => 'secret', 'services.brevo.key' => 'brevo-key']);
         Http::preventStrayRequests();
         $this->owner = $this->person('Benjamin');
         $this->trip = $this->trip($this->owner);
+        AiKey::query()->create(['user_id' => $this->owner->id, 'provider' => 'anthropic', 'key' => 'owners-key-0123456789']);
     }
 
     /** @param list<array<string, mixed>> $bookings */
@@ -93,7 +94,6 @@ final class ForwardedEmailTest extends TestCase
         self::assertSame('2026-12-23 16:00', $plan->starts_at->format('Y-m-d H:i'));
         self::assertSame(EmailStatus::Done, $this->email()->status);
         self::assertNull($this->email()->content);
-        self::assertSame(1500, (int) DB::table('ai_spend')->value('cost_micros'));
         $this->actingAs($this->owner)->get("/trips/{$this->trip->id}")->assertOk()->assertSee('Added United 1234.');
 
         // The provider delivering it again changes nothing.
@@ -101,17 +101,21 @@ final class ForwardedEmailTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_an_email_that_could_not_be_queued_is_taken_when_it_comes_again(): void
+    public function test_when_the_ai_service_is_down_the_queue_tries_again_later(): void
     {
-        $this->modelFinds([self::FLIGHT]);
-        $queue = Queue::getFacadeRoot();
-        Queue::shouldReceive('connection')->andThrow(new RuntimeException('down'));
-        $this->deliver()->assertStatus(429)->assertHeader('Retry-After', '600');
-        $this->assertDatabaseCount('forwarded_emails', 0);
-
-        Queue::swap($queue);
+        Queue::fake();
+        Http::fake(['api.anthropic.com/*' => Http::response('down', 500)]);
         $this->deliver()->assertOk()->assertJson(['filed' => 1]);
-        $this->assertDatabaseCount('plans', 1);
+        self::assertSame(EmailStatus::Reading, $this->email()->status);
+        Queue::assertPushed(ReadForwardedEmail::class, 1);
+
+        (new ReadForwardedEmail($this->email()->id))->failed(null);
+        self::assertSame(EmailStatus::Failed, $this->email()->status);
+
+        // Someone who clicks gets the answer at once.
+        $this->actingAs($this->owner)->postJson("/emails/{$this->email()->id}/read")->assertOk();
+        self::assertSame(EmailStatus::Failed, $this->email()->status);
+        Queue::assertPushed(ReadForwardedEmail::class, 1);
     }
 
     public function test_mail_for_another_application_is_ignored(): void
@@ -207,33 +211,27 @@ final class ForwardedEmailTest extends TestCase
         self::assertStringContainsString('4 bookings could not be added.', (string) $this->email()->note);
     }
 
-    public function test_a_persons_own_key_comes_first_and_the_sites_stops_at_its_budget(): void
+    public function test_a_saved_key_is_encrypted_and_never_shown_again(): void
     {
-        config(['trip_mail.ai.monthly_budget_usd' => 0.001]);
-        $this->modelFinds([]);
-        $this->deliver('m1');
-        $this->deliver('m2');
-        self::assertSame(EmailStatus::Failed, $this->email()->status);
-        self::assertNotNull($this->email()->content);
-        Http::assertSentCount(1);
-
-        $this->actingAs($this->owner)->putJson('/ai-key', ['provider' => 'anthropic', 'key' => 'my-own-key-0123456789'])->assertOk();
+        $this->actingAs($this->owner)->putJson('/ai-key', ['provider' => 'gemini', 'key' => 'my-own-key-0123456789'])->assertOk();
         self::assertStringNotContainsString('my-own-key', (string) DB::table('ai_keys')->value('key'));
-        $this->get('/settings')->assertOk()->assertSee('Claude (Anthropic) key saved')->assertDontSee('my-own-key');
-        $this->postJson("/emails/{$this->email()->id}/read")->assertOk();
-        self::assertSame(EmailStatus::Nothing, $this->email()->status);
-        Http::assertSent(fn ($request): bool => $request->hasHeader('x-api-key', 'my-own-key-0123456789'));
-        self::assertSame(1, (int) DB::table('ai_spend')->value('requests'));
-
+        $this->get('/settings')->assertOk()->assertSee('Gemini (Google) key saved')->assertDontSee('my-own-key');
+        $this->putJson('/ai-key', ['provider' => 'other', 'key' => 'short'])->assertJsonValidationErrors(['provider', 'key']);
         $this->deleteJson('/ai-key')->assertNoContent();
         self::assertSame(0, AiKey::query()->count());
     }
 
+    public function test_a_refused_key_is_explained_and_the_email_is_kept(): void
+    {
+        Http::fake(['api.anthropic.com/*' => Http::response(['type' => 'error', 'error' => ['type' => 'authentication_error', 'message' => 'invalid x-api-key']], 401)]);
+        $this->deliver();
+        self::assertSame('Benjamin\'s AI key was refused. They can replace it in Settings.', $this->email()->note);
+        self::assertNotNull($this->email()->content);
+    }
+
     public function test_each_person_uses_their_own_key_and_never_someone_elses(): void
     {
-        config(['trip_mail.ai.key' => null]);
         $this->modelFinds([self::FLIGHT]);
-        AiKey::query()->create(['user_id' => $this->owner->id, 'provider' => 'anthropic', 'key' => 'owners-key-0123456789']);
         $editor = $this->person('Editor');
         $this->share($this->trip, $editor, Role::Editor);
 

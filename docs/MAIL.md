@@ -45,10 +45,11 @@ confirmation forwarded there is read by a model and its bookings become plans.
    `Authorization: Bearer <TRIP_MAIL_BREVO_TOKEN>`. Mail for no trip is ignored and not stored. The
    provider retries only on 429, so that is the answer when a message could not be stored.
 2. `ReceiveEmail` files one row per message and trip. If the `From` address belongs to someone who
-   can edit the trip, `ReadForwardedEmail` is queued. Anything else is held until an editor
-   approves it.
-3. `EmailReader` sends the text and up to three PDFs to the model: with the key of the
-   person who forwarded or approved the email (each person saves their own in Settings), else with `TRIP_MAIL_AI_KEY` while the month's spending is under its budget.
+   can edit the trip, it is read right after the webhook is answered; the queue only tries again
+   when that fails. Anything else is held until an editor approves it, and is read in that request.
+3. `EmailReader` sends the text and up to three PDFs to the model through `bherila/genai-laravel`,
+   with the key of the person who forwarded or approved the email. Each person saves their own in
+   Settings; without one, the email waits and says so.
 4. `SaveBookings` checks each booking with the plan form's rules, then adds it or updates the plan
    it matches. Cancellations are reported, never applied. An editor can undo the whole email.
 

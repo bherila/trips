@@ -12,8 +12,8 @@ export interface TripFields {
   show_prices: boolean;
 }
 
-/** Where to forward confirmations, and which AI key reads what this person forwards. */
-export interface MailProps { address: string; source: 'own' | 'shared' | null }
+/** Where to forward confirmations, and whether this person has an AI key to read them with. */
+export interface MailProps { address: string; has_key: boolean }
 
 export type PageProps =
   | { page: 'index'; myName: string; myTrips: OwnTrip[] }

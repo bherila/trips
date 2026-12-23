@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Domain\Access\Viewer;
 use App\Domain\Mail\EmailStatus;
+use App\Domain\Mail\ReadEmail;
 use App\Domain\Mail\SaveBookings;
 use App\Domain\Mail\TripAddress;
-use App\Jobs\ReadForwardedEmail;
 use App\Models\ForwardedEmail;
 use App\Models\Trip;
 use App\Models\User;
@@ -18,16 +18,21 @@ use Illuminate\Support\Facades\DB;
 final class ForwardedEmailController extends Controller
 {
     /** Read an email from someone else, or try one again. Its plans are saved as this person's. */
-    public function read(ForwardedEmail $email, #[CurrentUser] User $user): JsonResponse
+    public function read(ForwardedEmail $email, ReadEmail $read, #[CurrentUser] User $user): JsonResponse
     {
         Viewer::ofEmail($user, $email)->mustEdit();
-        DB::transaction(function () use ($email, $user): void {
+        $mine = DB::transaction(function () use ($email, $user): bool {
             $email = ForwardedEmail::query()->lockForUpdate()->findOrFail($email->id);
-            if ($email->canBeRead()) {
+            $free = $email->canBeRead();
+            if ($free) {
                 $email->fill(['status' => EmailStatus::Reading, 'actor_id' => $user->id, 'note' => null])->touch();
-                ReadForwardedEmail::dispatch($email->id)->afterCommit();
             }
+
+            return $free;
         });
+        if ($mine) {
+            $read->orFail($email->id);
+        }
 
         return response()->json(['ok' => true]);
     }
