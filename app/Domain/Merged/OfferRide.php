@@ -5,11 +5,11 @@ namespace App\Domain\Merged;
 use App\Domain\Access\Role;
 use App\Domain\Access\Viewer;
 use App\Domain\Plans\PlanKind;
+use App\Domain\Plans\PlanTimes;
 use App\Models\MergedTrip;
 use App\Models\Plan;
 use App\Models\Trip;
 use App\Models\User;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -48,14 +48,11 @@ final class OfferRide
             $moment = $arrives ? ($travel->ends_at ?? $travel->starts_at) : $travel->starts_at;
             $zone = $arrives ? ($travel->end_zone ?? $travel->start_zone) : $travel->start_zone;
             $minutes = $arrives ? self::AFTER_ARRIVAL_MINUTES : -self::BEFORE_DEPARTURE_MINUTES;
-            $start = $moment->copy()->addMinutes($minutes);
             $place = $arrives ? $travel->end_place : $travel->start_place;
-            $ride = Plan::query()->create([
+            $ride = new Plan([
                 'trip_id' => $mine->id,
                 'kind' => PlanKind::Ride,
                 'title' => $mine->traveler.($arrives ? ' picks up ' : ' drives ').$passenger->traveler.($arrives || $place === null ? '' : ' to '.$place),
-                'starts_at' => $start,
-                'starts_local' => Carbon::parse($start->copy()->setTimezone($zone)->format('Y-m-d H:i:s')),
                 'start_has_time' => true,
                 'end_has_time' => false,
                 'start_zone' => $zone,
@@ -66,6 +63,8 @@ final class OfferRide
                 'follows_minutes' => $minutes,
                 'created_by_id' => $driver->id,
             ]);
+            PlanTimes::startAt($ride, $moment->copy()->addMinutes($minutes));
+            $ride->save();
             $ride->travelers()->sync([$passenger->id]);
 
             return $ride->load('travelers');

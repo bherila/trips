@@ -7,7 +7,6 @@ use App\Models\MergedTrip;
 use App\Models\Plan;
 use App\Models\Trip;
 use App\Models\User;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -64,21 +63,9 @@ final class SavePlan
                 continue;
             }
             foreach (Plan::query()->where('follows_plan_id', $plan->id)->where('follows_edge', $edge)->lockForUpdate()->get() as $ride) {
-                self::startAt($ride, $moment->copy()->addMinutes($ride->follows_minutes ?? 0));
+                PlanTimes::startAt($ride, $moment->copy()->addMinutes($ride->follows_minutes ?? 0));
                 $ride->save();
             }
-        }
-    }
-
-    private static function startAt(Plan $ride, Carbon $start): void
-    {
-        $length = $ride->ends_at === null ? null : $ride->starts_at->diffInSeconds($ride->ends_at);
-        $ride->starts_at = $start;
-        $ride->starts_local = Carbon::parse($start->copy()->setTimezone($ride->start_zone)->format('Y-m-d H:i:s'));
-        if ($length !== null) {
-            $end = $start->copy()->addSeconds((int) $length);
-            $ride->ends_at = $end;
-            $ride->ends_local = Carbon::parse($end->copy()->setTimezone($ride->end_zone ?? $ride->start_zone)->format('Y-m-d H:i:s'));
         }
     }
 

@@ -2,10 +2,16 @@
 
 namespace App\Domain\Plans;
 
+use App\Models\Plan;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
-/** Turns a date, an optional time and a time zone into the stored columns, UTC copy included. */
+/**
+ * Turns a date, an optional time and a time zone into the stored columns, UTC copy included.
+ * Nothing else writes those columns.
+ */
 final class PlanTimes
 {
     /**
@@ -33,6 +39,25 @@ final class PlanTimes
         }
 
         return ['ends_local' => $endLocal, 'end_has_time' => $endHasTime, 'end_zone' => $endZone, 'ends_at' => $endUtc] + $columns;
+    }
+
+    /** Moves a plan to start at a moment, keeping its zones and its length. */
+    public static function startAt(Plan $plan, CarbonInterface $start): void
+    {
+        $length = $plan->ends_at === null ? null : (int) $plan->starts_at->diffInSeconds($plan->ends_at);
+        [$plan->starts_at, $plan->starts_local] = self::copies($start, $plan->start_zone);
+        if ($length !== null) {
+            [$plan->ends_at, $plan->ends_local] = self::copies($start->copy()->addSeconds($length), $plan->end_zone ?? $plan->start_zone);
+        }
+    }
+
+    /** @return array{Carbon, Carbon} the moment in UTC, and its wall-clock time in a zone */
+    private static function copies(CarbonInterface $moment, string $zone): array
+    {
+        return [
+            Carbon::instance($moment)->utc(),
+            Carbon::parse($moment->copy()->setTimezone($zone)->format('Y-m-d H:i:s')),
+        ];
     }
 
     /** @return array{string, bool, string} */
