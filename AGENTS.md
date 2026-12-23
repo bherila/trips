@@ -4,6 +4,8 @@ Validation contract: @TESTING.AGENTS.md
 
 For AI coding agents working in this Laravel + React/TypeScript/Vite starter template.
 
+The site says "group trip". The code says `merged` (`MergedTrip`, `/merged`).
+
 ## Operating principle
 
 Make the smallest coherent change that solves the problem. Include adjacent low-risk fixes only when directly relevant. Inspect related files before editing, parallelize independent reads and checks, and run targeted validation during iteration. Avoid unrelated refactors, dependency changes, broad formatting churn, and production builds unless the task requires them.

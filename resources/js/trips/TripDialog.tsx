@@ -40,7 +40,7 @@ export function TripDialog({ trip, id, myName, isOwner, onClose, onSaved, onDele
       extra={id !== null && isOwner && <button type='button' className='btn sm:mr-auto' onClick={onDelete}>Delete trip</button>}
     >
       <TextField label='Trip name' required maxLength={120} placeholder='Christmas in New Jersey' {...text('title')} />
-      <TextField label='Traveler' required maxLength={80} hint='The name on this trip’s column when you merge it.' {...text('traveler')} />
+      <TextField label='Traveler' required maxLength={80} hint='The name on this trip’s column in a group trip.' {...text('traveler')} />
       <TextField label='Destination' maxLength={120} {...text('destination')} />
       <div className='grid grid-cols-2 gap-3'>
         <TextField label='First day' type='date' required {...text('starts_on')} />
@@ -76,8 +76,8 @@ export function MergedDialog({ id, title: before, isOwner, myTrips, onClose, onS
 
   return (
     <FormDialog
-      title={id === null ? 'Merge trips' : 'Rename'}
-      {...(id === null ? { description: 'Line up several people’s trips. Share it afterwards so the others can add theirs.' } : {})}
+      title={id === null ? 'New group trip' : 'Rename'}
+      {...(id === null ? { description: 'See several people’s trips side by side. Each trip stays separate. Share it afterwards so the others can add theirs.' } : {})}
       submit={id === null ? 'Create' : 'Save'}
       onClose={onClose}
       onSubmit={save}

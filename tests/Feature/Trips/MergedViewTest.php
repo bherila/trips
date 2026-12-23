@@ -82,6 +82,29 @@ final class MergedViewTest extends TestCase
         self::assertNull($ride->refresh()->follows_plan_id);
     }
 
+    /** The same rule wherever a trip leaves: taken out, or its last merged trip deleted. */
+    public function test_a_ride_keeps_only_people_who_still_share_a_merged_trip(): void
+    {
+        $c = $this->christmas();
+        $this->actingAs($c['mary'])->postJson("/merged/{$c['merged']->id}/rides", ['plan_id' => $c['flight']->id, 'edge' => 'end'])->assertCreated();
+        $ride = Plan::query()->where('follows_plan_id', $c['flight']->id)->firstOrFail();
+        $pickup = Plan::query()->where('title', 'Mary picks up Katherine')->firstOrFail();
+        $second = $this->merge($c['mary'], $c['trips']['mary'], $c['trips']['katherine']);
+        $riders = fn (Plan $p): array => $p->travelers()->pluck('trips.id')->all();
+
+        $this->actingAs($c['benjamin'])->deleteJson("/merged/{$c['merged']->id}/trips/{$c['trips']['katherine']->id}")->assertNoContent();
+        self::assertSame([$c['trips']['katherine']->id], $riders($pickup), 'Another merged trip still has them both.');
+        $this->deleteJson("/merged/{$c['merged']->id}/trips/{$c['trips']['benjamin']->id}")->assertNoContent();
+        self::assertSame([], $riders($ride));
+        self::assertNull($ride->refresh()->follows_plan_id);
+        // The driver can still change it.
+        $this->actingAs($c['mary'])->putJson("/plans/{$ride->id}", $this->planInput(['kind' => 'ride', 'title' => 'Airport run']))->assertOk();
+
+        $this->deleteJson("/merged/{$second->id}")->assertNoContent();
+        self::assertSame([], $riders($pickup));
+        self::assertTrue($pickup->exists());
+    }
+
     public function test_a_ride_needs_an_arrival_time_and_a_trip_of_ones_own(): void
     {
         $c = $this->christmas();
@@ -103,6 +126,40 @@ final class MergedViewTest extends TestCase
         Plan::query()->where('title', 'Home')->delete();
         $this->plan($c['trips']['katherine'], PlanKind::Flight, 'Home', '2026-12-23 20:00', '2026-12-23 23:00');
         self::assertSame('Everyone is together on Wednesday, Dec 23.', MergedView::build($c['mary'], $c['merged']->fresh() ?? $c['merged'])['together']);
+    }
+
+    public function test_a_date_without_a_time_is_the_whole_day_not_midnight(): void
+    {
+        $c = $this->christmas();
+        $home = Plan::query()->where('title', 'United 1235')->firstOrFail();
+        $home->update(['start_has_time' => false, 'starts_local' => '2026-12-27 00:00:00', 'starts_at' => '2026-12-27 05:00:00']);
+        $this->plan($c['merged'], PlanKind::Event, 'Brunch', '2026-12-27 11:00');
+        $this->plan($c['trips']['katherine'], PlanKind::Flight, 'Late', '2026-12-27 08:00', '2026-12-27 10:00');
+        Plan::query()->where('title', 'United 567')->delete();
+        $view = MergedView::build($c['mary'], $c['merged']);
+
+        $brunch = collect($view['blocks'])->flatMap(fn (array $b): array => $b['rows'])->firstWhere('plan.title', 'Brunch');
+        self::assertTrue(array_combine(array_column($view['lanes'], 'name'), $brunch['here'] ?? [])['Benjamin']);
+
+        // Any ride that day will do, and only that day.
+        $toEwr = 'Benjamin has no ride to EWR on Sunday, Dec 27.';
+        $ride = $this->plan($c['trips']['benjamin'], PlanKind::Ride, 'Taxi', '2026-12-26 20:00');
+        self::assertContains($toEwr, array_column(MergedView::build($c['mary'], $c['merged'])['gaps'], 'message'));
+        $ride->delete();
+        $this->plan($c['trips']['benjamin'], PlanKind::Ride, 'Taxi', '2026-12-27 14:00');
+        self::assertNotContains($toEwr, array_column(MergedView::build($c['mary'], $c['merged'])['gaps'], 'message'));
+    }
+
+    public function test_a_rental_car_counts_only_while_it_is_held(): void
+    {
+        $c = $this->christmas();
+        // The flight home is at 17:00 on the 27th.
+        foreach (['2026-12-26 18:00' => true, '2026-12-27 14:00' => false, '2026-12-26' => true, '2026-12-27' => false] as $return => $missing) {
+            $car = $this->plan($c['trips']['benjamin'], PlanKind::Car, 'Rental', '2026-12-23 17:00', $return);
+            $gaps = array_column(MergedView::build($c['mary'], $c['merged'])['gaps'], 'message');
+            self::assertSame($missing, in_array('Benjamin has no ride to EWR on Sunday, Dec 27.', $gaps, true), "Returned {$return}");
+            $car->delete();
+        }
     }
 
     public function test_a_connection_is_one_journey(): void

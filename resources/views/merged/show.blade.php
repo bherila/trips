@@ -41,6 +41,18 @@
 
     @if ($view['lanes'] === [])
       <p class="mt-8">No trips here yet. Add your trip, then share this so the others can add theirs.</p>
+      @foreach ($view['blocks'] as $block)
+        @if ($block['rows'] !== [])
+          <section class="mt-8">
+            <h2 class="text-lg font-medium">{{ $block['label'] }}</h2>
+            <ul class="mt-3 space-y-3">
+              @foreach ($block['rows'] as $row)
+                <li class="plan-card">@include('plans._details', ['plan' => $row['plan']])</li>
+              @endforeach
+            </ul>
+          </section>
+        @endif
+      @endforeach
     @else
       <div class="merged-grid mt-6" data-lanes="{{ count($view['lanes']) }}">
         <div class="lane-heads">

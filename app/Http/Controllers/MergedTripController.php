@@ -90,7 +90,7 @@ final class MergedTripController extends Controller
         DB::transaction(function () use ($merged, $trip): void {
             MergedTrip::query()->whereKey($merged->id)->lockForUpdate()->first();
             if ($merged->trips()->count() >= MergedTrip::MAX_TRIPS) {
-                throw ValidationException::withMessages(['trip_id' => 'A merged trip can line up '.MergedTrip::MAX_TRIPS.' trips.']);
+                throw ValidationException::withMessages(['trip_id' => 'A group trip can line up '.MergedTrip::MAX_TRIPS.' trips.']);
             }
             $merged->trips()->syncWithoutDetaching([$trip->id]);
         });

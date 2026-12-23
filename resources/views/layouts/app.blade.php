@@ -4,6 +4,8 @@
     @viteReactRefresh
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    {{-- The site has its own dark colours; this keeps the Dark Reader extension off. --}}
+    <meta name="darkreader-lock">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@hasSection('title')@yield('title') · @endif{{ config('app.name') }}</title>
     <meta name="color-scheme" content="dark light">

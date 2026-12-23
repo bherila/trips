@@ -8,7 +8,7 @@
         <h1 class="text-2xl font-semibold tracking-tight">{{ $trip->title }}</h1>
         <p class="mt-1">{{ implode(' · ', array_filter([$trip->traveler, $trip->destination, $dates])) }}</p>
         @foreach ($merged as $item)
-          <a class="mr-3 text-sm" href="{{ route('merged.show', $item['id']) }}" data-prefetch>See it merged in {{ $item['title'] }}</a>
+          <a class="mr-3 text-sm" href="{{ route('merged.show', $item['id']) }}" data-prefetch>See the group trip: {{ $item['title'] }}</a>
         @endforeach
       </div>
       <div class="flex flex-wrap gap-2">

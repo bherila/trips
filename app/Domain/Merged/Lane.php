@@ -14,6 +14,9 @@ final readonly class Lane
     /** Two flights or trains less than this far apart are one journey with a connection. */
     private const CONNECTION_HOURS = 8;
 
+    /** A ride, or the return of a rental car, this long before leaving is for the way there. */
+    private const BEFORE_DEPARTURE_HOURS = 12;
+
     private function __construct(
         public Trip $trip,
         public ?Plan $arrival,
@@ -49,21 +52,37 @@ final readonly class Lane
         return $toStart <= $toEnd ? new self($trip, $travel[$in], null) : new self($trip, null, $travel[0]);
     }
 
-    public function from(): ?Carbon
+    /** The moment of arrival, or null when only its date is known: midnight is then a placeholder. */
+    public function arrivesAt(): ?Carbon
     {
-        return $this->arrival === null ? null : $this->arrival->ends_at ?? $this->arrival->starts_at;
+        return match (true) {
+            $this->arrival === null => null,
+            $this->arrival->ends_at === null => $this->arrival->start_has_time ? $this->arrival->starts_at : null,
+            default => $this->arrival->end_has_time ? $this->arrival->ends_at : null,
+        };
     }
 
-    public function until(): ?Carbon
+    public function arrivesOn(): ?string
     {
-        return $this->departure?->starts_at;
+        return ($this->arrival->ends_local ?? $this->arrival?->starts_local)?->format('Y-m-d');
+    }
+
+    /** The moment of departure, or null when only its date is known. */
+    public function leavesAt(): ?Carbon
+    {
+        return $this->departure?->start_has_time ? $this->departure->starts_at : null;
+    }
+
+    public function leavesOn(): ?string
+    {
+        return $this->departure?->starts_local->format('Y-m-d');
     }
 
     /** Whether this traveler is there at a moment, given the local date it falls on. */
     public function isHere(Carbon $at, string $localDate): bool
     {
-        return ($this->from() === null || $at >= $this->from())
-            && ($this->until() === null || $at < $this->until())
+        return ($this->arrivesAt() !== null ? $at >= $this->arrivesAt() : $localDate >= ($this->arrivesOn() ?? $localDate))
+            && ($this->leavesAt() !== null ? $at < $this->leavesAt() : $localDate <= ($this->leavesOn() ?? $localDate))
             && $localDate >= $this->trip->starts_on->format('Y-m-d')
             && $localDate <= $this->trip->ends_on->format('Y-m-d');
     }
@@ -81,21 +100,39 @@ final readonly class Lane
                 || ($p->merged_trip_id !== null && $p->travelers->isEmpty())));
         $missing = [];
 
-        $from = $this->from();
-        if ($this->arrival !== null && $from !== null && ! $this->arrival->ride_not_needed
-            && ! $ground->contains(fn (Plan $p): bool => $p->starts_at->between($from->copy()->subHours(2), $from->copy()->addHours(8)))) {
+        if ($this->arrival !== null && ! $this->arrival->ride_not_needed
+            && ! $ground->contains(fn (Plan $p): bool => self::startsNear($p, $this->arrivesAt(), $this->arrivesOn(), 2, 8))) {
             $missing[] = ['plan' => $this->arrival, 'edge' => 'end'];
         }
 
-        $until = $this->until();
-        if ($this->departure !== null && $until !== null && ! $this->departure->ride_not_needed
-            && ! $ground->contains(fn (Plan $p): bool => $p->starts_at->between($until->copy()->subHours(12), $until)
-                // A rental car still held that day gets its driver to the airport.
-                || ($p->kind === PlanKind::Car && $p->starts_at <= $until && $p->ends_at !== null && $p->ends_at >= $until->copy()->subHours(24)))) {
+        if ($this->departure !== null && ! $this->departure->ride_not_needed
+            && ! $ground->contains(fn (Plan $p): bool => self::startsNear($p, $this->leavesAt(), $this->leavesOn(), self::BEFORE_DEPARTURE_HOURS, 0)
+                || $this->hasCarToLeave($p))) {
             $missing[] = ['plan' => $this->departure, 'edge' => 'start'];
         }
 
         return $missing;
+    }
+
+    /** Hours either side of the moment, or the same day when either time is unknown. */
+    private static function startsNear(Plan $ride, ?Carbon $moment, ?string $date, int $before, int $after): bool
+    {
+        return $moment !== null && $ride->start_has_time
+            ? $ride->starts_at->between($moment->copy()->subHours($before), $moment->copy()->addHours($after))
+            : $ride->starts_local->format('Y-m-d') === $date;
+    }
+
+    /** A rental car still held when it is time to go gets its driver there. */
+    private function hasCarToLeave(Plan $car): bool
+    {
+        if ($car->kind !== PlanKind::Car || $car->ends_at === null || $car->starts_local->format('Y-m-d') > $this->leavesOn()) {
+            return false;
+        }
+        $leaves = $this->leavesAt();
+
+        return $leaves !== null && $car->end_has_time
+            ? $car->ends_at >= $leaves->copy()->subHours(self::BEFORE_DEPARTURE_HOURS)
+            : $car->ends_local?->format('Y-m-d') >= $this->leavesOn();
     }
 
     private static function connects(Plan $first, Plan $next): bool
