@@ -216,7 +216,10 @@ final class MergedView
         }
         $first = max(array_map(fn (Lane $l): string => $l->arrival === null ? $l->trip->starts_on->format('Y-m-d') : ($l->arrival->ends_local ?? $l->arrival->starts_local)->format('Y-m-d'), $lanes));
         $last = min(array_map(fn (Lane $l): string => ($l->departure->starts_local ?? $l->trip->ends_on)->format('Y-m-d'), $lanes));
-        if ($first > $last) {
+        // The dates may touch although someone left before the last one arrived.
+        $lastIn = max(array_map(fn (Lane $l): ?Carbon => $l->from(), $lanes));
+        $firstOut = min(array_filter(array_map(fn (Lane $l): ?Carbon => $l->until(), $lanes)) ?: [null]);
+        if ($first > $last || ($lastIn !== null && $firstOut !== null && $lastIn >= $firstOut)) {
             return null;
         }
 

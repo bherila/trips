@@ -95,6 +95,16 @@ final class MergedViewTest extends TestCase
         $this->actingAs($friend)->postJson($url, ['plan_id' => $c['flight']->id, 'edge' => 'start'])->assertJsonValidationErrors(['plan' => 'your own trip']);
     }
 
+    public function test_people_whose_visits_only_share_a_date_are_not_together(): void
+    {
+        $c = $this->christmas();
+        $this->plan($c['trips']['katherine'], PlanKind::Flight, 'Home', '2026-12-23 09:00', '2026-12-23 11:30');
+        self::assertNull(MergedView::build($c['mary'], $c['merged'])['together']);
+        Plan::query()->where('title', 'Home')->delete();
+        $this->plan($c['trips']['katherine'], PlanKind::Flight, 'Home', '2026-12-23 20:00', '2026-12-23 23:00');
+        self::assertSame('Everyone is together on Wednesday, Dec 23.', MergedView::build($c['mary'], $c['merged']->fresh() ?? $c['merged'])['together']);
+    }
+
     public function test_a_connection_is_one_journey(): void
     {
         $c = $this->christmas();
