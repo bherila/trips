@@ -23,7 +23,7 @@ final class SharedWithYouMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: "{$this->inviter} shared \"{$this->title}\" with you");
+        return new Envelope(subject: OneLine::of("{$this->inviter} shared \"{$this->title}\" with you"));
     }
 
     public function content(): Content

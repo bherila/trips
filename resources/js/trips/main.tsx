@@ -13,7 +13,7 @@ if (app?.dataset.props) {
 const comments = document.getElementById('comments');
 if (comments?.dataset.comments) {
   createRoot(comments).render(
-    <Comments base={comments.dataset.base ?? ''} isOwner={comments.dataset.owner === 'true'} initial={JSON.parse(comments.dataset.comments) as Comment[]} />,
+    <Comments base={comments.dataset.base ?? ''} isOwner={comments.dataset.owner === 'true'} emails={comments.dataset.emails === 'true'} initial={JSON.parse(comments.dataset.comments) as Comment[]} />,
   );
 }
 

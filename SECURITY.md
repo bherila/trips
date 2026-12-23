@@ -66,6 +66,12 @@ removes any that no longer hold.
   form input and saved with the rights of the person who sent or approved the email.
 - **The webhook's bearer token stays secret.** Whoever holds it can post mail as anyone, to trips
   whose address they know.
+- **A reply address is a secret too.** It is random (130 bits), belongs to one person on one trip, and is
+  sent only to them. Someone who learns it, for example from a forwarded email, and also writes that
+  person's address as `From`, can post comments as them on that trip: up to 30 an hour, visible to
+  everyone on it, and deletable. It ends when the person leaves the trip.
+- **A "stop these emails" link works for whoever holds it.** It is signed with `APP_KEY`, needs no sign-in
+  and does not expire. It can only turn off one person's comment emails for one trip.
 - **The identity provider says who is an administrator.** `SiteAdmin` asks it on each use, and takes no
   answer as a no; the provider answers only for clients it lists for that. An administrator can change
   the AI key for everyone and its daily limit, and gets no access to anyone's trips.

@@ -1,17 +1,19 @@
 import * as React from 'react';
 
 import { send } from './api';
+import { CheckField } from './form';
 import type { Comment } from './types';
 
 const when = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-interface CommentsProps { base: string; isOwner: boolean; initial: Comment[] }
+interface CommentsProps { base: string; isOwner: boolean; emails: boolean; initial: Comment[] }
 
-export function Comments({ base, isOwner, initial }: CommentsProps) {
+export function Comments({ base, isOwner, emails, initial }: CommentsProps) {
   const [comments, setComments] = React.useState(initial);
   const [body, setBody] = React.useState('');
   const [sending, setSending] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [emailMe, setEmailMe] = React.useState(emails);
   const id = React.useId();
 
   const post = async (event: React.FormEvent) => {
@@ -43,6 +45,17 @@ export function Comments({ base, isOwner, initial }: CommentsProps) {
     }
   };
 
+  const changeEmails = async (on: boolean) => {
+    setEmailMe(on);
+    setError(null);
+    try {
+      await send('PUT', `${base}/comment-emails`, { on });
+    } catch (problem) {
+      setEmailMe(!on);
+      setError(problem instanceof Error ? problem.message : 'That was not saved. Try again.');
+    }
+  };
+
   return (
     <>
       <h2 className='text-lg font-medium'>Comments</h2>
@@ -65,6 +78,9 @@ export function Comments({ base, isOwner, initial }: CommentsProps) {
         {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
         <button type='submit' className='btn mt-2' disabled={sending !== null || body.trim() === ''}>Comment</button>
       </form>
+      <div className='mt-4 w-fit'>
+        <CheckField label='Email me about new comments' checked={emailMe} onChange={(event) => { void changeEmails(event.target.checked); }} />
+      </div>
     </>
   );
 }

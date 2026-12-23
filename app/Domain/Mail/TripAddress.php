@@ -11,16 +11,9 @@ final class TripAddress
 
     private const LENGTH = 12;
 
-    private const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
-
     public static function newToken(): string
     {
-        $token = '';
-        for ($i = 0; $i < self::LENGTH; $i++) {
-            $token .= self::ALPHABET[random_int(0, 31)];
-        }
-
-        return $token;
+        return MailToken::random(self::LENGTH);
     }
 
     public static function domain(): ?string
@@ -43,18 +36,6 @@ final class TripAddress
      */
     public static function tokensIn(array $addresses): array
     {
-        $domain = self::domain();
-        if ($domain === null) {
-            return [];
-        }
-        $pattern = '/^'.self::PREFIX.'(['.self::ALPHABET.']{'.self::LENGTH.'})@'.preg_quote($domain, '/').'$/';
-        $tokens = [];
-        foreach ($addresses as $address) {
-            if (preg_match($pattern, strtolower(trim($address, " \t<>")), $match) === 1) {
-                $tokens[$match[1]] = $match[1];
-            }
-        }
-
-        return array_values($tokens);
+        return MailToken::in($addresses, self::PREFIX, self::LENGTH);
     }
 }

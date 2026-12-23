@@ -3,6 +3,7 @@
 use App\Http\Controllers\AiKeyController;
 use App\Http\Controllers\Auth\OAuthLoginController;
 use App\Http\Controllers\CommentController;
+use App\Http\Controllers\CommentEmailsController;
 use App\Http\Controllers\ForwardedEmailController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\PlanController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\SharedAiKeyController;
 use App\Http\Controllers\TravelerController;
 use App\Http\Controllers\TripController;
 use App\Http\Middleware\RequireConfiguredSignIn;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 // Home page
@@ -34,6 +36,14 @@ Route::post('/logout', [OAuthLoginController::class, 'logout'])
     ->middleware('throttle:sign-out')
     ->name('logout');
 
+// "Stop these emails", from an email about a comment. The signature stands in for signing in, and a
+// mail program's one-click button (RFC 8058) sends the POST without a CSRF token.
+Route::middleware('signed:relative')->whereNumber('member')->group(function (): void {
+    Route::get('/comment-emails/{member}/stop', [CommentEmailsController::class, 'ask'])->name('comment-emails.stop');
+    Route::post('/comment-emails/{member}/stop', [CommentEmailsController::class, 'stop'])
+        ->withoutMiddleware(PreventRequestForgery::class);
+});
+
 // Pages are GET and answer HTML; every write answers JSON. App\Domain\Access\Viewer decides
 // access in each action, so nothing here depends on route order or a policy.
 Route::middleware('auth')->group(function (): void {
@@ -46,6 +56,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/trips/{trip}/members', [MemberController::class, 'index'])->name('trips.members.index');
     Route::post('/trips/{trip}/members', [MemberController::class, 'store'])->middleware('throttle:invitations')->name('trips.members.store');
     Route::post('/trips/{trip}/comments', [CommentController::class, 'store'])->middleware('throttle:comments')->name('trips.comments.store');
+    Route::put('/trips/{trip}/comment-emails', [CommentEmailsController::class, 'update'])->name('trips.comment-emails');
     Route::post('/trips/{trip}/rides', [PlanController::class, 'offerRide'])->name('trips.rides.store');
     Route::post('/trips/{trip}/travelers', [TravelerController::class, 'store'])->name('trips.travelers.store');
     Route::put('/travelers/{traveler}', [TravelerController::class, 'update'])->name('travelers.update');

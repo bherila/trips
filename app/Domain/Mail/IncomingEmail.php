@@ -37,22 +37,20 @@ final readonly class IncomingEmail
      */
     public static function fromBrevo(array $item): ?self
     {
-        $tokens = TripAddress::tokensIn([...self::addresses($item, 'Recipients'), ...self::addresses($item, 'To'), ...self::addresses($item, 'Cc')]);
+        $tokens = TripAddress::tokensIn(BrevoItem::recipients($item));
         if ($tokens === []) {
             return null;
         }
-        $uuid = is_array($item['Uuid'] ?? null) ? implode(',', array_filter($item['Uuid'], is_string(...))) : '';
-        $id = self::text($item, 'MessageId', 998) ?: ($uuid ?: (string) json_encode($item));
-        $subject = trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', self::text($item, 'Subject', 255)));
+        $subject = trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', BrevoItem::text($item, 'Subject', 255)));
 
         return new self(
-            id: hash('sha256', $id),
+            id: BrevoItem::id($item),
             tokens: $tokens,
-            from: strtolower(self::addresses($item, 'From')[0] ?? ''),
+            from: BrevoItem::from($item),
             subject: $subject === '' ? 'No subject' : $subject,
-            sentAt: self::text($item, 'SentAtDate', 100),
+            sentAt: BrevoItem::text($item, 'SentAtDate', 100),
             // Not ExtractedMarkdownMessage: it leaves out the quoted part, which here is the confirmation.
-            text: self::body(self::text($item, 'RawTextBody', 500_000), self::text($item, 'RawHtmlBody', 2_000_000)),
+            text: self::body(BrevoItem::text($item, 'RawTextBody', 500_000), BrevoItem::text($item, 'RawHtmlBody', 2_000_000)),
             attachments: self::attachments($item),
         );
     }
@@ -85,9 +83,9 @@ final readonly class IncomingEmail
             if (! is_array($file) || count($found) >= self::MAX_ATTACHMENTS) {
                 continue;
             }
-            $name = self::text($file, 'Name', 200);
-            $token = self::text($file, 'DownloadToken', 4000);
-            $pdf = str_starts_with(strtolower(self::text($file, 'ContentType', 200)), 'application/pdf') || str_ends_with(strtolower($name), '.pdf');
+            $name = BrevoItem::text($file, 'Name', 200);
+            $token = BrevoItem::text($file, 'DownloadToken', 4000);
+            $pdf = str_starts_with(strtolower(BrevoItem::text($file, 'ContentType', 200)), 'application/pdf') || str_ends_with(strtolower($name), '.pdf');
             $bytes = $file['ContentLength'] ?? 0;
             if ($pdf && $token !== '' && is_numeric($bytes) && (int) $bytes <= self::MAX_ATTACHMENT_BYTES) {
                 $found[] = ['name' => $name === '' ? 'attachment.pdf' : $name, 'token' => $token];
@@ -95,32 +93,5 @@ final readonly class IncomingEmail
         }
 
         return $found;
-    }
-
-    /**
-     * @param  array<mixed>  $item
-     * @return list<string>
-     */
-    private static function addresses(array $item, string $field): array
-    {
-        $value = $item[$field] ?? [];
-        $value = is_array($value) && array_is_list($value) ? array_slice($value, 0, 100) : [$value];
-        $found = [];
-        foreach ($value as $entry) {
-            $address = is_array($entry) ? ($entry['Address'] ?? null) : $entry;
-            if (is_string($address) && trim($address) !== '') {
-                $found[] = mb_substr(mb_scrub(trim($address)), 0, 320);
-            }
-        }
-
-        return $found;
-    }
-
-    /** @param array<mixed> $item */
-    private static function text(array $item, string $field, int $max): string
-    {
-        $value = $item[$field] ?? null;
-
-        return is_string($value) ? mb_substr(mb_scrub($value), 0, $max) : '';
     }
 }

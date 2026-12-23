@@ -26,6 +26,8 @@ Make the smallest coherent change that solves the problem. Include adjacent low-
 
 - **Access is decided in one place.** Every read and write goes through `App\Domain\Access\Viewer`. A stranger gets a 404, a member who may not do something gets a 403.
 - **Private details are removed in one place.** Confirmation numbers and prices leave the database only through `App\Domain\Plans\PlanPresenter`. Views, JSON, mail, API and MCP output use its arrays, never a `Plan` model.
+- **Comments are posted in one place**, `App\Domain\Trips\PostComment`, which also tells the others by email.
+- **Text people typed goes into a mail header only through `App\Mail\OneLine`.**
 - **Times are local to a place.** A plan stores the wall-clock time and the time zone; `starts_at` and `ends_at` are UTC copies for sorting, always written by `PlanTimes`.
 - **Pages are Blade; React is for interaction.** Render content on the server. React islands (`resources/js/trips`) handle dialogs and comments, then refresh the `#live` region.
 - The CSP blocks `style="…"`. The side-by-side grid uses the classes at the end of `resources/css/app.css`.

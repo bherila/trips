@@ -32,7 +32,7 @@ final class AccessTest extends TestCase
         // Valid input for every action, so none is saved by its validation.
         $input = $this->planInput([
             'traveler' => 'X', 'starts_on' => '2026-12-20', 'ends_on' => '2026-12-21', 'email' => 'x@example.test', 'role' => 'viewer', 'body' => 'Hello',
-            'name' => 'X', 'plan_id' => $c['flight']->id, 'edge' => 'end',
+            'name' => 'X', 'plan_id' => $c['flight']->id, 'edge' => 'end', 'on' => false,
         ]);
 
         $checked = 0;
@@ -47,7 +47,7 @@ final class AccessTest extends TestCase
             $this->json($method, '/'.$url)->assertNotFound();
             $checked++;
         }
-        self::assertGreaterThanOrEqual(21, $checked);
+        self::assertGreaterThanOrEqual(22, $checked);
         self::assertSame(7, Plan::query()->count());
     }
 
