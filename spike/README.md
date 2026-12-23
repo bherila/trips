@@ -11,6 +11,26 @@ A throwaway Worker that answers two questions before the app is built.
 2. **Does the mail provider deliver inbound email to a Worker?** `POST /inbound` records only the
    shape of each delivery, never addresses, subjects or bodies.
 
+## Results (2026-12-22)
+
+CPU milliseconds for a family-sized view (5 trips, 60 plans): median, with the highest in brackets.
+Samples are few and the log stream dropped some, so read these as rough.
+
+| Route | First request | Later requests |
+|---|---|---|
+| REST | 5 (9) | 2 (7) |
+| MCP, ordinary tool | 14 to 23 (23) | 3 to 5 (26) |
+| MCP, ordinary tool, warmed at startup | 10 (14) | 4 (14) |
+| GraphQL, stored query, warmed | 8 (12) | 6 (18) |
+| GraphQL, free-form query, warmed | 12 (14) | 11 (23) |
+| GraphQL through MCP, warmed | 23 (31) | 18 (24) |
+
+Requests over 10 ms were not refused during the test, but the documented limit is 10 ms. GraphQL
+does not fit the free plan. REST pages do. MCP is over or at the limit even without GraphQL.
+
+Inbound email works on the mail provider's free plan: a message with a PDF arrived in under a
+minute, with a token for downloading the attachment.
+
 Not covered: the real sign-in service, the agent OAuth library and its KV reads. They add CPU time
 to MCP requests, so read the MCP numbers as a lower bound.
 

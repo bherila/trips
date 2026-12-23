@@ -9,6 +9,7 @@ export function client(base, secret, viewer = 'p0', tag = '') {
     stored: (id) => post('/graphql', { stored: 'merged', variables: { id } }),
     adhoc: (id) => post('/graphql', { query: AD_HOC, variables: { id } }),
     mcp: (id) => post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'query', arguments: { query: AD_HOC, variables: { id } } } }),
+    tool: (id) => post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'merged_get', arguments: { id } } }),
     raw: post,
     inbound: () => fetch(`${base}/inbound`, { headers: { Authorization: auth } }),
   }

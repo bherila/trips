@@ -18,6 +18,7 @@ for (const view of [rest, stored.data.merged, adhoc.data.merged]) {
   assert.ok(view.trips[0].plans.every((plan) => plan.confirmation !== null))
   assert.ok(view.trips.slice(1).flatMap((trip) => trip.plans).concat(view.shared).every((plan) => plan.confirmation === null && plan.price === null))
 }
+assert.deepEqual(JSON.parse((await (await api.tool('m-small')).json()).result.content[0].text), rest)
 // Someone with no trip in the view sees nothing.
 assert.equal(await (await client(base, secret, 'p11').rest('m-small')).json(), null)
 assert.ok((await (await api.raw('/graphql', { query: '{' + 'a{'.repeat(20) + 'b' + '}'.repeat(21) })).json()).errors)

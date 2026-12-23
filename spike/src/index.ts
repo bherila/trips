@@ -2,13 +2,13 @@ import { env as startEnv } from 'cloudflare:workers'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker'
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { z } from 'zod'
 import { loadMerged } from './data'
 import { SDL, query, warm } from './graphql'
 
 interface Env { DB: D1Database, SPIKE_SECRET?: string, INBOUND_TOKEN?: string, WARM: string, BUILD: string }
 
-if ((startEnv as unknown as Env).WARM === '1') warm()
 
 const encoder = new TextEncoder()
 const text = (body: string, status = 200): Response => new Response(body, { status, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } })
@@ -31,6 +31,8 @@ function mcp(env: Env, viewer: string): McpServer {
   server.registerTool('schema', { description: 'The GraphQL schema.', annotations: { readOnlyHint: true } }, () => ({ content: [{ type: 'text', text: SDL }] }))
   server.registerTool('query', { description: 'Run a read-only GraphQL query.', inputSchema: { query: z.string().max(4000), variables: z.record(z.string(), z.unknown()).optional() }, annotations: { readOnlyHint: true } },
     async (input) => ({ content: [{ type: 'text', text: JSON.stringify(await query(env.DB, viewer, input)) }] }))
+  server.registerTool('merged_get', { description: 'One merged view.', inputSchema: { id: z.string().max(60) }, annotations: { readOnlyHint: true } },
+    async ({ id }) => ({ content: [{ type: 'text', text: JSON.stringify(await loadMerged(env.DB, viewer, id)) }] }))
   return server
 }
 
@@ -61,6 +63,32 @@ async function inbound(request: Request, env: Env): Promise<Response> {
   return json({ ok: true })
 }
 
+async function serveMcp(request: Request, env: Env, viewer: string): Promise<Response> {
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+  await mcp(env, viewer).connect(transport)
+  return transport.handleRequest(request)
+}
+
+/**
+ * Two MCP calls while the Worker starts, over a stub transport because the real one makes random
+ * ids, which Cloudflare refuses at startup. Neither call touches a binding.
+ */
+async function warmMcp(env: Env): Promise<void> {
+  for (const params of [{ name: 'schema', arguments: {} }, { name: 'merged_get', arguments: { id: 1 } }]) {
+    const server = mcp(env, 'warm')
+    const answered = new Promise<void>((resolve) => {
+      const transport: Transport = { start: async () => {}, close: async () => {}, send: async () => resolve() }
+      void server.connect(transport).then(() => transport.onmessage?.({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }))
+    })
+    await answered
+  }
+}
+
+if ((startEnv as unknown as Env).WARM === '1') {
+  warm()
+  await warmMcp(startEnv as unknown as Env)
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
     const path = new URL(request.url).pathname
@@ -71,11 +99,7 @@ export default {
     if (path === '/inbound') return json((await env.DB.prepare('SELECT * FROM inbound ORDER BY id DESC LIMIT 10').all()).results)
     if (path === '/rest/merged') return json(await loadMerged(env.DB, viewer, new URL(request.url).searchParams.get('id') ?? ''))
     if (path === '/graphql' && request.method === 'POST') return json(await query(env.DB, viewer, await request.json()))
-    if (path === '/mcp' && request.method === 'POST') {
-      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
-      await mcp(env, viewer).connect(transport)
-      return transport.handleRequest(request)
-    }
+    if (path === '/mcp' && request.method === 'POST') return serveMcp(request, env, viewer)
     return text('Not found', 404)
   },
 } satisfies ExportedHandler<Env>
