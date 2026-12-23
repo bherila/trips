@@ -64,8 +64,6 @@
   --popover: 0 0% 100%;
   --popover-foreground: 264 8% 12%;
   --color-border: hsl(var(--border));
-  --shared: 264 8% 12%;
-  --shared-foreground: 0 0% 100%;
 }
 
 .dark {
@@ -90,8 +88,6 @@
   --popover: 264 7% 13%;
   --popover-foreground: 40 10% 94%;
   --color-border: hsl(var(--border));
-  --shared: 40 10% 90%;
-  --shared-foreground: 264 8% 12%;
 }
 
 /* Apply globally so individual pages/components don't repeat classes */
@@ -210,10 +206,6 @@
   .plan-who {
     @apply font-medium;
     color: var(--tone-ink);
-  }
-  .plan-everyone {
-    background: hsl(var(--shared));
-    color: hsl(var(--shared-foreground));
   }
   .plan-everyone .plan-who {
     color: inherit;
@@ -337,8 +329,6 @@
     --muted-foreground: 0 0% 30%;
     --border: 0 0% 75%;
     --primary: 0 0% 0%;
-    --shared: 0 0% 100%;
-    --shared-foreground: 0 0% 0%;
   }
   .tone-1, .dark .tone-1 { --tone: #e8ecfc; --tone-ink: #1f318f; }
   .tone-2, .dark .tone-2 { --tone: #fdf1e8; --tone-ink: #8a4007; }
@@ -373,9 +363,6 @@
   .plan-card {
     border: 1px solid hsl(var(--border));
     padding-right: 0.75rem;
-  }
-  .lane-row .plan-everyone {
-    border-color: #000;
   }
   .lane-head,
   .lane-cell,
