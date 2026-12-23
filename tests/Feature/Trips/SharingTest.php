@@ -190,6 +190,9 @@ final class SharingTest extends TestCase
 
         $post(['start_zone' => 'Mars/Base'])->assertJsonValidationErrors('start_zone');
         $post(['end_date' => '2026-12-24', 'end_time' => '17:00'])->assertJsonValidationErrors('end_date');
+        // 2:30 does not exist when the clocks go forward.
+        $post(['start_date' => '2027-03-14', 'start_time' => '02:30'])->assertJsonValidationErrors('start_time');
+        $post(['start_date' => '2027-03-13', 'end_date' => '2027-03-14', 'end_time' => '02:30'])->assertJsonValidationErrors('end_time');
         $post(['price_cents' => 100])->assertJsonValidationErrors('currency');
         $post(['kind' => 'ride', 'travelers' => [$other->id]])->assertJsonValidationErrors('travelers');
         // Across the date line a flight lands, by the clock, before it leaves.

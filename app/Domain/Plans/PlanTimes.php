@@ -15,7 +15,7 @@ final class PlanTimes
     public static function columns(array $input): array
     {
         $startZone = (string) $input['start_zone'];
-        [$startLocal, $startHasTime, $startUtc] = self::moment((string) $input['start_date'], $input['start_time'] ?? null, $startZone);
+        [$startLocal, $startHasTime, $startUtc] = self::moment('start', (string) $input['start_date'], $input['start_time'] ?? null, $startZone);
         $columns = [
             'starts_local' => $startLocal, 'start_has_time' => $startHasTime, 'start_zone' => $startZone, 'starts_at' => $startUtc,
             'ends_local' => null, 'end_has_time' => false, 'end_zone' => null, 'ends_at' => null,
@@ -25,7 +25,7 @@ final class PlanTimes
         }
 
         $endZone = (string) ($input['end_zone'] ?? $startZone);
-        [$endLocal, $endHasTime, $endUtc] = self::moment((string) $input['end_date'], $input['end_time'] ?? null, $endZone);
+        [$endLocal, $endHasTime, $endUtc] = self::moment('end', (string) $input['end_date'], $input['end_time'] ?? null, $endZone);
         $tooEarly = $startHasTime && $endHasTime ? $endUtc < $startUtc : substr($endLocal, 0, 10) < substr($startLocal, 0, 10);
         // A flight across the date line lands on an earlier date, so only full times can order it.
         if ($tooEarly) {
@@ -36,13 +36,18 @@ final class PlanTimes
     }
 
     /** @return array{string, bool, string} */
-    private static function moment(string $date, mixed $time, string $zone): array
+    private static function moment(string $edge, string $date, mixed $time, string $zone): array
     {
         $hasTime = is_string($time) && $time !== '';
         $local = $date.' '.($hasTime ? $time : '00:00').':00';
         $utc = CarbonImmutable::createFromFormat('Y-m-d H:i:s', $local, $zone);
         if ($utc === null) {
-            throw ValidationException::withMessages(['start_date' => 'That date or time is not valid.']);
+            throw ValidationException::withMessages([$edge.'_date' => 'That date or time is not valid.']);
+        }
+        // PHP moves a time the clocks skip in spring to one that exists. Midnight of a date with no
+        // time may be skipped too, and is only a placeholder.
+        if ($hasTime && $utc->format('Y-m-d H:i:s') !== $local) {
+            throw ValidationException::withMessages([$edge.'_time' => 'The clocks skip that time on this date. Choose another.']);
         }
 
         return [$local, $hasTime, $utc->utc()->format('Y-m-d H:i:s')];
