@@ -41,6 +41,8 @@ final class AccessTest extends TestCase
             $method = $route->methods()[0];
             $url = (string) preg_replace_callback('/\{(\w+)\}/', fn (array $m): string => (string) $ids[$m[1]], $route->uri());
             $this->actingAs($this->stranger())->json($method, '/'.$url, $method === 'GET' ? [] : $input)->assertNotFound();
+            // Nor does a complaint about the input say that it exists.
+            $this->json($method, '/'.$url)->assertNotFound();
             $checked++;
         }
         self::assertGreaterThanOrEqual(22, $checked);

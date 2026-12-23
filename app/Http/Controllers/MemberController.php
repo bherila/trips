@@ -6,6 +6,8 @@ use App\Domain\Access\InvitationStatus;
 use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
 use App\Domain\Access\Viewer;
+use App\Http\Requests\ChangeRoleRequest;
+use App\Http\Requests\InviteRequest;
 use App\Jobs\AdmitInvitedPerson;
 use App\Mail\SharedWithYouMail;
 use App\Models\Membership;
@@ -14,7 +16,6 @@ use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Mail;
 
@@ -32,20 +33,20 @@ final class MemberController extends Controller
         return $this->index($merged, $user);
     }
 
-    public function tripStore(Request $request, Trip $trip, #[CurrentUser] User $user): JsonResponse
+    public function tripStore(InviteRequest $request, Trip $trip, #[CurrentUser] User $user): JsonResponse
     {
         return $this->store($request, $trip, $user);
     }
 
-    public function mergedStore(Request $request, MergedTrip $merged, #[CurrentUser] User $user): JsonResponse
+    public function mergedStore(InviteRequest $request, MergedTrip $merged, #[CurrentUser] User $user): JsonResponse
     {
         return $this->store($request, $merged, $user);
     }
 
-    public function update(Request $request, Membership $membership, #[CurrentUser] User $user): JsonResponse
+    public function update(ChangeRoleRequest $request, Membership $membership, #[CurrentUser] User $user): JsonResponse
     {
         $viewer = Viewer::of($user, $membership->shareable())->mustOwn();
-        $data = $request->validate(['role' => ['required', 'in:editor,viewer']]);
+        $data = $request->validated();
         $membership = $this->sharing->changeRole($user, $membership, Role::from($data['role']));
 
         return response()->json(self::present($membership->load('user'), $viewer));
@@ -79,13 +80,10 @@ final class MemberController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
-    private function store(Request $request, Trip|MergedTrip $subject, User $user): JsonResponse
+    private function store(InviteRequest $request, Trip|MergedTrip $subject, User $user): JsonResponse
     {
         $viewer = Viewer::of($user, $subject)->mustOwn();
-        $data = $request->validate([
-            'email' => ['required', 'string', 'email', 'max:254'],
-            'role' => ['required', 'in:editor,viewer'],
-        ]);
+        $data = $request->validated();
         $membership = $this->sharing->invite($user, $subject, $data['email'], Role::from($data['role']));
         if ($membership->user_id === null) {
             // The identity provider emails the sign-up link; a second email from here would only confuse.

@@ -2,9 +2,7 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Foundation\Http\FormRequest;
-
-final class TripRequest extends FormRequest
+final class TripRequest extends SubjectRequest
 {
     /** @return array<string, mixed> */
     public function rules(): array

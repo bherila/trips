@@ -4,11 +4,10 @@ namespace App\Http\Requests;
 
 use App\Domain\Plans\PlanKind;
 use App\Models\MergedTrip;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/** The whole plan, on create and on update. Access is decided in the action (App\Domain\Access\Viewer). */
-final class PlanRequest extends FormRequest
+/** The whole plan, on create and on update. What the person may change is decided in the action. */
+final class PlanRequest extends SubjectRequest
 {
     /** @return array<string, mixed> */
     public function rules(): array

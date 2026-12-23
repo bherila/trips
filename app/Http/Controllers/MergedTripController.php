@@ -6,26 +6,24 @@ use App\Domain\Access\Sharing;
 use App\Domain\Access\Viewer;
 use App\Domain\Merged\MergedView;
 use App\Domain\Merged\OfferRide;
+use App\Http\Requests\AddTripRequest;
+use App\Http\Requests\MergedTripRequest;
+use App\Http\Requests\OfferRideRequest;
 use App\Models\MergedTrip;
 use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class MergedTripController extends Controller
 {
-    public function store(Request $request, Sharing $sharing, #[CurrentUser] User $user): JsonResponse
+    public function store(MergedTripRequest $request, Sharing $sharing, #[CurrentUser] User $user): JsonResponse
     {
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:120'],
-            'trips' => ['sometimes', 'array', 'max:'.MergedTrip::MAX_TRIPS],
-            'trips.*' => ['string', 'ulid', 'distinct'],
-        ]);
+        $data = $request->validated();
         $merged = DB::transaction(function () use ($data, $sharing, $user): MergedTrip {
             $merged = MergedTrip::query()->create(['title' => $data['title'], 'created_by_id' => $user->id]);
             $sharing->addOwner($merged, $user);
@@ -65,10 +63,10 @@ final class MergedTripController extends Controller
         ]);
     }
 
-    public function update(Request $request, MergedTrip $merged, #[CurrentUser] User $user): JsonResponse
+    public function update(MergedTripRequest $request, MergedTrip $merged, #[CurrentUser] User $user): JsonResponse
     {
         Viewer::of($user, $merged)->mustEdit();
-        $merged->update($request->validate(['title' => ['required', 'string', 'max:120']]));
+        $merged->update($request->safe()->only('title'));
 
         return response()->json(['ok' => true]);
     }
@@ -82,10 +80,10 @@ final class MergedTripController extends Controller
     }
 
     /** Anyone on the merged trip may add a trip of their own. Nobody can add someone else's. */
-    public function addTrip(Request $request, MergedTrip $merged, #[CurrentUser] User $user): JsonResponse
+    public function addTrip(AddTripRequest $request, MergedTrip $merged, #[CurrentUser] User $user): JsonResponse
     {
         Viewer::of($user, $merged)->mustSee();
-        $data = $request->validate(['trip_id' => ['required', 'string', 'ulid']]);
+        $data = $request->validated();
         $trip = Trip::query()->whereKey($data['trip_id'])->firstOrFail();
         Viewer::of($user, $trip)->mustOwn();
 
@@ -113,10 +111,10 @@ final class MergedTripController extends Controller
         return response()->noContent();
     }
 
-    public function offerRide(Request $request, MergedTrip $merged, OfferRide $offer, #[CurrentUser] User $user): JsonResponse
+    public function offerRide(OfferRideRequest $request, MergedTrip $merged, OfferRide $offer, #[CurrentUser] User $user): JsonResponse
     {
         Viewer::of($user, $merged)->mustSee();
-        $data = $request->validate(['plan_id' => ['required', 'string', 'ulid'], 'edge' => ['required', 'in:start,end']]);
+        $data = $request->validated();
         $offer->handle($user, $merged, $data['plan_id'], $data['edge'] === 'end' ? 'end' : 'start');
 
         return response()->json(['ok' => true], 201);
