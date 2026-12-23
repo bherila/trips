@@ -1,0 +1,109 @@
+import * as React from 'react';
+
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+
+import { ApiError } from './api';
+
+const control = 'w-full min-h-9 rounded-md border border-input bg-card px-3 py-1.5 text-base text-foreground sm:text-sm focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive';
+
+interface FieldProps { label: string; error?: string | undefined; hint?: string | undefined; className?: string | undefined }
+
+interface ControlProps { id: string; className: string; 'aria-invalid': boolean; 'aria-describedby': string | undefined }
+
+interface FieldWrapperProps extends FieldProps { children: (props: ControlProps) => React.ReactNode }
+
+/** A labelled control with its error. The child gets the id and the ARIA attributes. */
+function Field({ label, error, hint, className, children }: FieldWrapperProps) {
+  const id = React.useId();
+  const note = error ?? hint;
+
+  return (
+    <div className={className}>
+      <label htmlFor={id} className='mb-1 block text-sm font-medium'>{label}</label>
+      {children({ id, className: control, 'aria-invalid': error !== undefined, 'aria-describedby': note ? `${id}-note` : undefined })}
+      {note && <div id={`${id}-note`} className={`mt-1 text-sm ${error ? 'text-destructive' : 'text-muted-foreground'}`}>{note}</div>}
+    </div>
+  );
+}
+
+interface TextFieldProps extends FieldProps, Omit<React.ComponentProps<'input'>, 'className'> {}
+
+export function TextField({ label, error, hint, className, ...input }: TextFieldProps) {
+  return <Field label={label} error={error} hint={hint} className={className}>{(props) => <input {...input} {...props} />}</Field>;
+}
+
+interface SelectFieldProps extends FieldProps, Omit<React.ComponentProps<'select'>, 'className'> {}
+
+export function SelectField({ label, error, hint, className, ...select }: SelectFieldProps) {
+  return <Field label={label} error={error} hint={hint} className={className}>{(props) => <select {...select} {...props} />}</Field>;
+}
+
+interface TextAreaFieldProps extends FieldProps, Omit<React.ComponentProps<'textarea'>, 'className'> {}
+
+export function TextAreaField({ label, error, hint, className, ...area }: TextAreaFieldProps) {
+  return <Field label={label} error={error} hint={hint} className={className}>{(props) => <textarea rows={3} {...area} {...props} />}</Field>;
+}
+
+interface CheckFieldProps extends React.ComponentProps<'input'> { label: string }
+
+export function CheckField({ label, ...input }: CheckFieldProps) {
+  return (
+    <label className='flex min-h-9 items-center gap-2 text-sm'>
+      <input type='checkbox' className='size-4 accent-primary' {...input} />
+      {label}
+    </label>
+  );
+}
+
+interface FormDialogProps {
+  title: string;
+  description?: string;
+  submit: string;
+  destructive?: boolean;
+  onClose: () => void;
+  onSubmit: () => Promise<void>;
+  /** The server's message for each field, so the form can show it in place. */
+  onErrors?: (fields: Record<string, string>) => void;
+  extra?: React.ReactNode;
+  children?: React.ReactNode;
+}
+
+/** A dialog around one form. It stays open, with what was typed, until the server accepts. */
+export function FormDialog({ title, description, submit, destructive, onClose, onSubmit, onErrors, extra, children }: FormDialogProps) {
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const handle = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    onErrors?.({});
+    try {
+      await onSubmit();
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'That did not work. Try again.');
+      if (problem instanceof ApiError) onErrors?.(problem.fields);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        <form onSubmit={(event) => { void handle(event); }} className='space-y-4'>
+          {children}
+          {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
+          <DialogFooter>
+            {extra}
+            <button type='button' className='btn' onClick={onClose} disabled={busy}>Cancel</button>
+            <button type='submit' className={destructive ? 'btn border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90' : 'btn btn-primary'} disabled={busy}>{submit}</button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

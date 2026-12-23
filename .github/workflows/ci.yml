@@ -1,0 +1,216 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          token: ''
+          filters: |
+            frontend:
+              - '**/*.ts'
+              - '**/*.tsx'
+              - '**/*.js'
+              - '**/*.jsx'
+              - '**/*.css'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'patches/**'
+              - 'scripts/dependencies/**'
+              - 'tsconfig*.json'
+              - 'vite.config.*'
+              - 'jest.config.*'
+              - '.oxlintrc.json'
+              - 'resources/**'
+              - 'tests-ts/**'
+              - '.github/workflows/**'
+            backend:
+              - '**/*.php'
+              - 'composer.json'
+              - 'composer.lock'
+              - '.env.example'
+              - 'phpunit.xml'
+              - 'app/**'
+              - 'bootstrap/**'
+              - 'config/**'
+              - 'database/**'
+              - 'routes/**'
+              - 'tests/**'
+              # tests/Unit/Deployment/CloudVendorProvenanceTest.php guards these.
+              - 'scripts/cloud/**'
+              - 'scripts/*.sh'
+              - 'README.md'
+              - '.env.testing'
+              - '.claude/settings.json'
+              - '.github/workflows/**'
+
+  # Frontend and backend were one sequential job ("Changed-area checks"): shared
+  # setup, then the frontend trio, then the backend gate, all in series. Split,
+  # each half sheds the toolchain it does not use and the two overlap, so a PR
+  # touching both areas finishes in roughly the time the slower half alone takes.
+  #
+  # This trade is only right when runner minutes are free. On a public repo the
+  # duplicated checkout and setup cost nothing and latency is the only target; on
+  # a private repo, per-job minute rounding means every extra job bills a whole
+  # minute, and a suite this short is usually better left as one job.
+  frontend:
+    name: Frontend checks
+    needs: changes
+    # Deliberately also runs for backend-only changes: `pnpm run build` is the
+    # guard against a PHP change breaking the bundle (route or type generation
+    # feeding TypeScript). Only the type-check/lint/test trio is frontend-only.
+    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Verify candidate identity
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        timeout-minutes: 4
+        run: pnpm install --frozen-lockfile
+
+      # Vite loads .env itself; no PHP takes part in `vite build`, so this job
+      # needs neither the PHP toolchain nor `artisan key:generate`.
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Build frontend assets
+        run: pnpm run build
+
+      - name: Verify dependency security contracts
+        if: needs.changes.outputs.frontend == 'true'
+        run: pnpm run test:dependency-security
+
+      - name: Frontend checks
+        if: needs.changes.outputs.frontend == 'true'
+        timeout-minutes: 5
+        run: |
+          pnpm exec concurrently --kill-others-on-fail --names "tsc,lint,jest" \
+            "pnpm run type-check" \
+            "pnpm run lint" \
+            "pnpm run test"
+
+  backend:
+    name: Backend checks
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.5 is both the supported floor and what deploy.yml ships.
+        # Add the next minor here when it is released, to test ahead of the deploy.
+        php: ['8.5']
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Verify candidate identity
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, curl, libxml, mbstring, zip, pdo, sqlite, pdo_sqlite, bcmath, intl, gd, exif, iconv
+          coverage: none
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      # Scoped to the runner architecture: a cache restored across architectures
+      # would hold the wrong compiled artefacts. If a second Composer-using job
+      # is ever added, give it its own key too -- concurrent jobs sharing one key
+      # race to create it, and the loser logs `Failed to save: Unable to reserve
+      # cache` while neither ever restores.
+      - name: Cache Composer dependencies
+        uses: actions/cache@v6
+        with:
+          path: vendor
+          key: composer-${{ runner.os }}-${{ runner.arch }}-php${{ matrix.php }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-${{ runner.arch }}-php${{ matrix.php }}-
+
+      - name: Install dependencies
+        timeout-minutes: 4
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Prepare Laravel environment
+        run: cp .env.example .env && php artisan key:generate --no-interaction --force
+
+      - name: Backend checks
+        timeout-minutes: 8
+        run: |
+          ./vendor/bin/pint --test
+          composer analyse --no-interaction
+          composer test
+
+  result:
+    name: CI result
+    needs: [changes, frontend, backend]
+    if: always()
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Check result
+        run: |
+          if [[ "${{ needs.changes.result }}" == "failure" || "${{ needs.changes.result }}" == "cancelled" ]]; then
+            exit 1
+          fi
+          if [[ "${{ needs.frontend.result }}" == "failure" || "${{ needs.frontend.result }}" == "cancelled" ]]; then
+            exit 1
+          fi
+          if [[ "${{ needs.backend.result }}" == "failure" || "${{ needs.backend.result }}" == "cancelled" ]]; then
+            exit 1
+          fi
+          echo "Required checks passed or no code paths changed."

@@ -1,0 +1,193 @@
+name: Deploy to Production
+
+# Off until the repository opts in: the deploy job runs only when the DEPLOY_ENABLED
+# repository variable is 'true', so the template itself never deploys. Setup, required
+# secrets and variables: .github/workflows/README.md.
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: dom, curl, libxml, mbstring, zip, pdo, sqlite, pdo_sqlite, bcmath, intl, gd, exif, iconv
+          coverage: none
+
+      - name: Install Composer (with dev)
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Build frontend and run tests
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm run test
+
+      - name: Run PHP tests
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction --force
+          composer test
+
+  deploy:
+    runs-on: ubuntu-24.04-arm
+    needs: test
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+    environment: prod
+    timeout-minutes: 30
+    # One deploy at a time, and a queued one is never cancelled: an interrupted atomic
+    # transaction needs manual recovery (ATOMIC_RECOVERY_RELEASE_ID below).
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+      queue: max
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify the deploy variables are set
+        env:
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          [ -n "$DEPLOY_DIR" ] || { echo "::error::Set the DEPLOY_DIR repository variable to this site's Laravel directory under the account home (e.g. 'example-laravel'), never a webroot."; exit 1; }
+          case $SITE_URL in
+            https://*) ;;
+            *) echo "::error::Set the SITE_URL repository variable to this site's public https URL (e.g. 'https://app.example.test')."; exit 1 ;;
+          esac
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+
+      - name: Install Composer (no dev)
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Build frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+
+      # The shared Laravel deploy action (its README lists every input and what each guard
+      # refuses), pinned to a commit because this job holds the production deploy key.
+      #
+      # Production is a dedicated account on a plain Linux host (`host-profile: linux`):
+      # nginx in front of the account's own PHP-FPM pool, the system PHP CLI, and the
+      # host's own crontab running the scheduler and queue worker. Nothing touches
+      # public/.htaccess. Layout and setup: .github/workflows/README.md.
+      #
+      # Atomic, stable-directory releases: the application path stays a real directory, the
+      # candidate is uploaded and migrated beside it, and `storage` (logs, uploads, sessions,
+      # framework cache) is shared by every release, so runtime state survives activation.
+      #
+      # Migrations run before the new release is selected, and a rollback restores only
+      # code, so each migration must be safe under the release it replaces: additive,
+      # defaulted columns; no drop or rename in the same release as the code change.
+      - name: Deploy to the Linux host
+        uses: bherila/shared-cpanel-deployment@2c24b93b3056dca98dd78953a487c70b5cbd8971 # v2.9.0
+        with:
+          host-profile: linux
+          ssh-host: ${{ secrets.SSH_HOST }}
+          ssh-username: ${{ secrets.SSH_USERNAME }}
+          # A key for this application's account alone.
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+          deploy-dir: ${{ vars.DEPLOY_DIR }}
+          site-url: ${{ vars.SITE_URL }}
+          # nginx answers on 443 with a self-signed origin certificate behind the CDN. The
+          # action's health check connects to it over the host's loopback, keeping the site's
+          # name as Host and TLS SNI, and skips certificate verification for that request only.
+          origin-url: https://127.0.0.1
+          # php-binary defaults to /usr/bin/php for host-profile linux.
+          php-version: '8.5'
+          # The vhost passes only index.php to PHP-FPM, so the action's temporary PHP probe
+          # under public/ cannot run; the preflight, audits and /up check prove the runtime.
+          verify-web-php: 'false'
+          artisan-memory-limit: 2G
+          deployment-mode: atomic
+          atomic-layout: stable-directory
+          persistent-paths: storage
+          run-migrations: 'true'
+          retain-releases: 3
+          # maintenance keeps a failed release down rather than serving the old code against
+          # a partly migrated schema. Switch to rollback once every migration is backward
+          # compatible by policy.
+          failure-policy: maintenance
+          operational-audit: true
+          # Only for the first atomic conversion of an existing in-place deployment: the
+          # exact commit currently live. Leave unset for a new site.
+          initial-live-commit: ${{ vars.ATOMIC_INITIAL_LIVE_COMMIT }}
+          # Only to finish an interrupted transaction, named in the failed run's output.
+          recovery-release-id: ${{ vars.ATOMIC_RECOVERY_RELEASE_ID }}
+          # A server-owned file under the account home (e.g. .config/<app>/deployment.env) installed
+          # as each release's .env. Required for a fresh atomic install, which has no previous
+          # release to copy .env from. Empty keeps copying the selected release's .env.
+          env-source: ${{ vars.DEPLOY_ENV_SOURCE }}
+          app-env: production
+          app-debug: 'false'
+          app-url: ${{ vars.SITE_URL }}
+          required-env-keys: |
+            APP_KEY
+            APP_ENV
+            APP_URL
+            DB_CONNECTION
+            DB_HOST
+            DB_DATABASE
+            DB_USERNAME
+            DB_PASSWORD
+            MAIL_MAILER
+            MAIL_FROM_ADDRESS
+            OAUTH_PROVIDER
+            OAUTH_PROVIDER_URL
+            OAUTH_CLIENT_ID
+            OAUTH_CLIENT_SECRET
+          # The database is on the host itself: refuse to migrate against anything else.
+          env-assert: |
+            APP_ENV=production
+            APP_DEBUG=false
+            DB_HOST=127.0.0.1
+          # Waits for the old release's queue worker and scheduled commands to finish
+          # before the database changes.
+          quiesce-script: scripts/deploy/quiesce-workers.sh
+          # nginx runs as its own user and reads the account's files only through ACLs. A
+          # release renamed into the stable path carries none, so nginx could not stat
+          # public/index.php and every request would fail; this grants them while the
+          # release is still in maintenance.
+          post-activate-script: scripts/deploy/grant-web-server-read.sh
+          # Cron: the host's crontab owns the scheduler and queue worker lines, which call a
+          # wrapper that does nothing unless this marker file exists. The action never writes
+          # the crontab; it removes the marker before quiescing and puts the original back
+          # after a healthy `up`. It never creates an absent marker, so a deploy cannot
+          # enable cron that was turned off on purpose.
+          install-cron: 'false'
+          cron-gate-file: .config/trips/cron-enabled

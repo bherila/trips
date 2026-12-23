@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Models;
+
+use App\Domain\Plans\PlanKind;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * Something on a trip or a merged trip. Show it only through App\Domain\Plans\PlanPresenter,
+ * which removes the confirmation number and price a viewer may not see.
+ *
+ * `starts_local` and `ends_local` are wall-clock times at `start_zone` and `end_zone`;
+ * `starts_at` and `ends_at` are the same moments in UTC, for sorting.
+ *
+ * @property string $id
+ * @property string|null $trip_id
+ * @property string|null $merged_trip_id
+ * @property PlanKind $kind
+ * @property string $title
+ * @property Carbon $starts_local
+ * @property bool $start_has_time
+ * @property string $start_zone
+ * @property Carbon $starts_at
+ * @property Carbon|null $ends_local
+ * @property bool $end_has_time
+ * @property string|null $end_zone
+ * @property Carbon|null $ends_at
+ * @property string|null $start_place
+ * @property string|null $end_place
+ * @property string|null $provider
+ * @property string|null $confirmation
+ * @property int|null $price_cents
+ * @property string|null $currency
+ * @property string|null $notes
+ * @property string|null $follows_plan_id
+ * @property string|null $follows_edge
+ * @property int|null $follows_minutes
+ * @property bool $ride_not_needed
+ * @property-read Trip|null $trip
+ * @property-read MergedTrip|null $mergedTrip
+ * @property-read Collection<int, Trip> $travelers
+ */
+class Plan extends Model
+{
+    use HasUlids;
+
+    protected $fillable = [
+        'trip_id', 'merged_trip_id', 'kind', 'title', 'starts_local', 'start_has_time', 'start_zone', 'starts_at', 'ends_local', 'end_has_time', 'end_zone',
+        'ends_at', 'start_place', 'end_place', 'provider', 'confirmation', 'price_cents', 'currency', 'notes', 'follows_plan_id', 'follows_edge', 'follows_minutes',
+        'ride_not_needed', 'created_by_id',
+    ];
+
+    protected $hidden = ['confirmation', 'price_cents', 'currency'];
+
+    protected $attributes = ['ride_not_needed' => false];
+
+    protected function casts(): array
+    {
+        return [
+            'kind' => PlanKind::class,
+            'starts_local' => 'datetime',
+            'starts_at' => 'datetime',
+            'ends_local' => 'datetime',
+            'ends_at' => 'datetime',
+            'start_has_time' => 'boolean',
+            'end_has_time' => 'boolean',
+            'follows_minutes' => 'integer',
+            'ride_not_needed' => 'boolean',
+            'confirmation' => 'encrypted',
+        ];
+    }
+
+    /** @return BelongsTo<Trip, $this> */
+    public function trip(): BelongsTo
+    {
+        return $this->belongsTo(Trip::class);
+    }
+
+    /** @return BelongsTo<MergedTrip, $this> */
+    public function mergedTrip(): BelongsTo
+    {
+        return $this->belongsTo(MergedTrip::class);
+    }
+
+    /** @return BelongsToMany<Trip, $this> */
+    public function travelers(): BelongsToMany
+    {
+        return $this->belongsToMany(Trip::class, 'plan_travelers');
+    }
+}
