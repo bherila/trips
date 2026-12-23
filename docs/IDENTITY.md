@@ -92,6 +92,12 @@ governs OAuth credentials: `App\Support\UserCredentialOwnerPolicy` binds the pac
 When you disable an account, also call `OAuthCredentialOwners::revokeAll($user)`. A new account
 gets no role: the provider admits whoever it vouches for, so existing is not authority.
 
+### AI apps
+
+The provider signs a person in; this application then issues their AI app its own token
+([AI_CONNECTION.md](AI_CONNECTION.md)). Approving an app needs a sign-in at the provider, not only a
+session here (`tests/Feature/Auth/AgentGrantAssuranceTest.php`).
+
 ## Inviting people who have no account yet
 
 A family list, a shared project or a client portal needs to invite someone by email before

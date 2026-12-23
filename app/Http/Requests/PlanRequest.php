@@ -2,8 +2,12 @@
 
 namespace App\Http\Requests;
 
+use App\Domain\Access\Viewer;
 use App\Domain\Plans\PlanKind;
+use App\Domain\Plans\PlanPresenter;
 use App\Domain\Trips\Travelers;
+use App\Models\Plan;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 /**
@@ -11,8 +15,14 @@ use Illuminate\Validation\Rule;
  * `travelers` is who it is for, and empty means everyone; left out, a new plan gets the usual people
  * (SavePlan) and a saved one keeps its own. App\Domain\Mail\SaveBookings holds bookings read from an email to the same rules.
  */
-final class PlanRequest extends SubjectRequest
+class PlanRequest extends SubjectRequest
 {
+    /** @return array<string, mixed> a saved plan as the form would send it */
+    public static function of(Plan $plan, Viewer $viewer): array
+    {
+        return Arr::only(PlanPresenter::present($plan, $viewer), array_keys((new self)->rules()));
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {

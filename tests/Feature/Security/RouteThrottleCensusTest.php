@@ -82,6 +82,9 @@ final class RouteThrottleCensusTest extends TestCase
         'trips.comments.store' => 'comments',
         'emails.read' => 'email-reads',
         'inbound-mail' => 'inbound-mail',
+        'api.v1.comments.create' => 'comments',
+        'api.v1.mcp' => 'mcp',
+        'passport.token' => 'oauth-token',
     ];
 
     /**

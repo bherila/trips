@@ -49,6 +49,8 @@ export function PageActions({ initial }: PageActionsProps) {
         setOpen({ is: 'confirm', title: 'Remove your AI key?', description: 'It is deleted from this site. You can add it again.', submit: 'Remove', url: '/ai-key', leave: false });
       } else if (action === 'remove-shared-ai-key') {
         setOpen({ is: 'confirm', title: 'Remove the AI key for everyone?', description: 'People without their own key can no longer have emails read.', submit: 'Remove', url: '/shared-ai-key', leave: false });
+      } else if (action === 'disconnect-apps') {
+        setOpen({ is: 'confirm', title: 'Disconnect every AI app?', description: 'They can no longer see or change your trips. You can connect them again.', submit: 'Disconnect', url: '/connected-apps', leave: false });
       } else if (action === 'offer-ride' || action === 'no-ride-needed' || action === 'email') {
         const label = button.textContent;
         button.disabled = true;

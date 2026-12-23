@@ -1,0 +1,61 @@
+# Connecting an AI app
+
+A person can let their own AI app (Claude, ChatGPT, Meta AI or another that speaks MCP) act for them.
+They paste the address shown in Settings, `<APP_URL>/api/v1/mcp`, sign in, and approve what it may do.
+Settings lists the apps that are connected and disconnects them all.
+
+| What | Where |
+| --- | --- |
+| The operations, their scopes, input and output | `App\Api\V1\Operations` |
+| MCP (Streamable HTTP) | `POST /api/v1/mcp` |
+| REST | `/api/v1/*`, described by `GET /api/openapi.json` |
+| Scopes | `App\Api\V1\Scopes` |
+| Tokens | this application's own OAuth server (`bherila/auth-laravel`'s agent preset, on Passport) |
+| Tests | `tests/Feature/Api` |
+
+## Adding an operation
+
+Declare it once in `Operations` and write its handler. The route, the OpenAPI entry and the MCP tool
+come from the declaration. A tool runs its own REST route inside the MCP request
+(`App\Api\V1\Mcp\RunOperation`), so both have the same scopes, validation, rights and limits.
+
+- Handlers are thin: they use the website's Form Requests and domain classes. Input schemas are made
+  from the Form Request's rules (`Schema::fromRules`).
+- Plans leave only through `PlanPresenter`, as everywhere.
+- A new write uses the `api-writes` limit, or its own if it sends mail, calls an AI service or notifies.
+- `comments.create` emails the others on the trip, so it shares the website's `comments` limit.
+- No operation returns a trip's private address or a person's reply address: whoever holds one can post mail.
+- Every operation is a tool. There is no way to run code, and nothing here shares a trip, adds a
+  traveler or deletes a trip.
+- The website does not use this API: it has its own routes and a session, which this API refuses.
+
+## Tokens
+
+- REST and MCP are separate resources. A token for one is refused by the other. An app that does not
+  say which it wants gets MCP when it asks for `mcp:use`, and REST otherwise.
+- A 401 names the endpoint's own metadata document, which is how an app finds the sign-in page.
+- An app registers itself (`POST /oauth/register`). One that has not been used for 30 days is deleted.
+- A refresh token works once. Using one twice ends that connection.
+- Someone who cannot sign in cannot use a token either (`UserCredentialOwnerPolicy`).
+- `routes/console.php` deletes unused apps, old refresh token records and expired tokens each day.
+
+The consent page's Content-Security-Policy admits two more things, on that page only: the approved
+app's callback in `form-action`, because Chromium checks it on the redirect after the form is sent, and
+the hash of the page's own style (`App\Csp\OAuthConsentRedirect`).
+
+## Forwarded emails
+
+`emails_list` names the emails nobody has read yet, `emails_get` gives the text of one, and
+`emails_save_bookings` saves what the app read in it, through the same `SaveBookings` as the site's own
+reader. It can be undone on the trip's page. If saving fails, the email stays as it was. Only people who
+can edit the trip can use these. An email's text always comes with a warning that it is data; see
+[SECURITY.md](../SECURITY.md). PDF attachments are named but not included.
+
+## Setting it up
+
+Passport signs tokens with a key pair, in `PASSPORT_PRIVATE_KEY` and `PASSPORT_PUBLIC_KEY` (PEM, on one
+line with `\n`, in double quotes). `deploy.yml` refuses to deploy without them. Changing them
+disconnects every app. `OAUTH_SERVER_ENABLED=false` turns the sign-in for AI apps off.
+
+A proxy in front of the site must let programs reach `/api/v1/mcp`, `/oauth/*` and `/.well-known/oauth-*`
+without a browser challenge.

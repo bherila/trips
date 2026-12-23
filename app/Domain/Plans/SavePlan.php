@@ -54,6 +54,12 @@ final class SavePlan
         });
     }
 
+    public function delete(User $actor, Plan $plan): void
+    {
+        Viewer::of($actor, $plan->trip)->mustEdit();
+        $plan->delete();
+    }
+
     /**
      * Put the rides that follow this flight or train where they belong. Each knows how far from the
      * arrival or departure it starts, so a time that is cleared and later restored brings it back.

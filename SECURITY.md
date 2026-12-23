@@ -78,6 +78,15 @@ removes any that no longer hold.
 - **The daily limit is an estimate.** It is checked before each email and counted afterwards from the
   tokens the AI service reports, so emails read at the same moment can pass it. The hard limit is the
   one set on the key at the AI service.
+- **A connected AI app acts as the person who approved it**, within the scopes they approved and never
+  beyond their own rights. It sees what they see, and its maker receives it. Settings disconnects it.
+- **An email or comment can try to steer a connected AI app.** This site labels that text as data, but
+  the app decides what to do with it, and it may hold tools for other services. What it could do here is
+  bounded: change trips the person can edit and post comments as them, within the write limits. It
+  cannot share or delete a trip. It gets the text only of emails nobody has read, and is told to ask
+  the person before using one from somebody who cannot edit the trip.
+- **An app names itself.** The consent page shows the address the browser returns to, which is what
+  identifies the app; the name does not.
 - **The AI provider sees forwarded emails.** Keys people add are encrypted with `APP_KEY` and never
   sent back to a browser.
 

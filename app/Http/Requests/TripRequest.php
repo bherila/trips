@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 /** `traveler` counts only when creating: the name of whoever makes the trip, if they are going. */
-final class TripRequest extends SubjectRequest
+class TripRequest extends SubjectRequest
 {
     /** @return array<string, mixed> */
     public function rules(): array

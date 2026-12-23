@@ -20,5 +20,18 @@ class AppPreset implements Preset
     {
         $policy
             ->add(Directive::FRAME_ANCESTORS, Keyword::NONE);
+
+        // Chromium applies form-action to the redirects after the consent POST too.
+        // Only the selected, registered callback of the rendered consent page may receive it.
+        $callbackOrigin = request()->attributes->get(OAuthConsentRedirect::ORIGIN_ATTRIBUTE);
+        if (is_string($callbackOrigin)) {
+            $policy->add(Directive::FORM_ACTION, $callbackOrigin);
+        }
+
+        // The shared consent page has a <style> without a nonce, which would show unstyled.
+        $consentStyle = request()->attributes->get(OAuthConsentRedirect::STYLE_ATTRIBUTE);
+        if (is_string($consentStyle)) {
+            $policy->add(Directive::STYLE, $consentStyle);
+        }
     }
 }

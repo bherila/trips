@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Access\ConnectedApps;
 use App\Domain\Access\SiteAdmin;
 use App\Domain\Mail\AiSpend;
 use App\Domain\Mail\ReaderKey;
@@ -19,7 +20,7 @@ final class AiKeyController extends Controller
 {
     public const PROVIDERS = ['anthropic' => 'Claude (Anthropic)', 'gemini' => 'Gemini (Google)', 'meta' => 'Muse (Meta)'];
 
-    public function show(SiteAdmin $admin, #[CurrentUser] User $user): View
+    public function show(SiteAdmin $admin, ConnectedApps $apps, #[CurrentUser] User $user): View
     {
         $shared = SharedAiKey::current();
         $isAdmin = $admin->allows($user);
@@ -30,6 +31,8 @@ final class AiKeyController extends Controller
             'source' => ReaderKey::source($user),
             'spentToday' => self::dollars(AiSpend::todayMicros($user)),
             'dailyLimit' => $shared === null ? null : self::dollars($shared->daily_limit_cents * 10_000),
+            'connectAddress' => route('api.v1.mcp'),
+            'connectedApps' => $apps->names($user),
             'isAdmin' => $isAdmin,
             'sharedProvider' => $isAdmin && $shared !== null ? (self::PROVIDERS[$shared->provider] ?? $shared->provider) : null,
             'spentThisMonth' => $isAdmin ? self::dollars(AiSpend::monthMicros()) : null,

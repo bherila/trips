@@ -28,6 +28,9 @@ namespace Tests;
  */
 abstract class TestCase extends SafeTestCase
 {
+    /** @var array{private: string, public: string}|null one ephemeral OAuth signing pair per test process */
+    private static ?array $oauthSigningKeys = null;
+
     /**
      * Prepare each feature test.
      */
@@ -40,5 +43,18 @@ abstract class TestCase extends SafeTestCase
         // pass in a job that has already run `pnpm run build`, which silently
         // couples it to the frontend toolchain.
         $this->withoutVite();
+
+        // Passport validates bearer tokens with real keys; generate one pair per process
+        // rather than one per test.
+        if (self::$oauthSigningKeys === null) {
+            $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+            $this->assertNotFalse($key);
+            $this->assertTrue(openssl_pkey_export($key, $privateKey));
+            $this->assertIsString($privateKey);
+            $details = openssl_pkey_get_details($key);
+            $this->assertIsArray($details);
+            self::$oauthSigningKeys = ['private' => $privateKey, 'public' => (string) $details['key']];
+        }
+        config(['passport.private_key' => self::$oauthSigningKeys['private'], 'passport.public_key' => self::$oauthSigningKeys['public']]);
     }
 }
