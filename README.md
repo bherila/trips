@@ -1,12 +1,12 @@
 # Trips
 
-Trip itineraries for families: one trip per traveler, sharing and comments, and a merged view that lines up several people's trips, shows who is in town when, and points out who still needs a ride.
+Trip itineraries for families: one trip per traveler, sharing and comments, and group trips that line up several people's trips, shows who is in town when, and points out who still needs a ride.
 
 ## Features
 
 - Trips with flights, trains, stays, cars, rides and events, in the local time of each place
-- Merged trips across travelers, with shared plans, rides and "no ride yet" warnings
-- Sharing by email with view or edit access; comments on trips and merged trips
+- Group trips across travelers, with shared plans, rides and "no ride yet" warnings
+- Sharing by email with view or edit access; comments on trips and group trips
 - Confirmation numbers and prices hidden from viewers unless the owner shows them
 
 ## Tech Stack

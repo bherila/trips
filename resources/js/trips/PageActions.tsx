@@ -68,7 +68,7 @@ export function PageActions({ initial }: PageActionsProps) {
       else if (action === 'add-plan') setOpen({ is: 'plan', plan: null, date });
       else if (action === 'edit-plan' && plan) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, date });
       else if (action === 'remove-trip') {
-        setOpen({ is: 'confirm', title: `Remove ${name}'s trip?`, description: 'It leaves this merged trip. The trip itself is not deleted.', submit: 'Remove', url: `${base}/trips/${tripId}`, leave: false });
+        setOpen({ is: 'confirm', title: `Remove ${name}'s trip?`, description: 'It leaves this group trip. The trip itself is not deleted.', submit: 'Remove', url: `${base}/trips/${tripId}`, leave: false });
       } else if (action === 'offer-ride' || action === 'no-ride-needed') {
         button.disabled = true;
         try {
@@ -117,7 +117,7 @@ export function PageActions({ initial }: PageActionsProps) {
           myTrips={myTrips}
           onClose={close}
           onSaved={saved}
-          onDelete={() => confirmDelete(title, 'This deletes the merged trip, its shared plans and its comments. Everyone keeps their own trip.')}
+          onDelete={() => confirmDelete(title, 'This deletes the group trip, its shared plans and its comments. Everyone keeps their own trip.')}
         />
       )}
       {open?.is === 'people' && <PeopleDialog base={base} isOwner={isOwner} merged={props.page === 'merged'} onClose={close} onChanged={() => { void refresh(); }} />}

@@ -6,13 +6,13 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-semibold tracking-tight">Trips</h1>
       <div class="flex gap-2">
-        <button type="button" class="btn" data-action="new-merged">Merge trips</button>
+        <button type="button" class="btn" data-action="new-merged">New group trip</button>
         <button type="button" class="btn btn-primary" data-action="new-trip">New trip</button>
       </div>
     </div>
 
     @if ($merged !== [])
-      <h2 class="mt-8 mb-3 text-lg font-medium">Merged trips</h2>
+      <h2 class="mt-8 mb-3 text-lg font-medium">Group trips</h2>
       <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         @foreach ($merged as $item)
           <li>
