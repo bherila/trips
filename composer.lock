@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "31dc16b298d71d2b64c0652fb9916e07",
+    "content-hash": "aaa4b22b773f36d6b6d6a463753a3b9a",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -227,16 +227,16 @@
         },
         {
             "name": "bherila/genai-laravel",
-            "version": "v0.4.2",
+            "version": "v0.4.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/bherila/genai-laravel.git",
-                "reference": "29b3e440d4e18587a677b50082968e720f4282aa"
+                "reference": "735384cdfbaad0b45f305b2f11d67f4db779a99a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/bherila/genai-laravel/zipball/29b3e440d4e18587a677b50082968e720f4282aa",
-                "reference": "29b3e440d4e18587a677b50082968e720f4282aa",
+                "url": "https://api.github.com/repos/bherila/genai-laravel/zipball/735384cdfbaad0b45f305b2f11d67f4db779a99a",
+                "reference": "735384cdfbaad0b45f305b2f11d67f4db779a99a",
                 "shasum": ""
             },
             "require": {
@@ -259,7 +259,7 @@
                 "phpoffice/phpspreadsheet": "^4|^5",
                 "phpoffice/phpword": "^1",
                 "phpstan/phpstan": "^2",
-                "phpunit/phpunit": "^10|^11"
+                "phpunit/phpunit": "^12.5.8|^13"
             },
             "suggest": {
                 "dompdf/dompdf": "Required together with phpoffice/phpword to render DOC / DOCX / ODT / RTF to PDF before sending — preserves formatting and lets providers use their native PDF pipelines (Gemini vision, Anthropic document blocks). Not loaded if absent.",
@@ -307,10 +307,10 @@
             ],
             "support": {
                 "issues": "https://github.com/bherila/genai-laravel/issues",
-                "source": "https://github.com/bherila/genai-laravel/tree/v0.4.2"
+                "source": "https://github.com/bherila/genai-laravel/tree/v0.4.3"
             },
-            "time": "2026-12-21T08:44:34+00:00",
-            "published-time": "2026-12-21T08:47:09+00:00"
+            "time": "2026-12-23T07:44:07+00:00",
+            "published-time": "2026-12-23T07:44:15+00:00"
         },
         {
             "name": "bherila/mcp-laravel-bridge",
