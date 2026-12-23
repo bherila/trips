@@ -111,6 +111,12 @@ final class SaveBookings
         });
     }
 
+    /** @return array<string, mixed> the plan form's rules for the plan itself */
+    private static function rules(): array
+    {
+        return Arr::except((new PlanRequest)->rules(), ['travelers', 'travelers.*']);
+    }
+
     /**
      * The booking as plan input, or null when it cannot be one. An optional field that is wrong is
      * left out rather than losing the booking.
@@ -120,7 +126,7 @@ final class SaveBookings
      */
     private static function clean(array $booking): ?array
     {
-        $rules = Arr::except(PlanRequest::fields(), ['price_cents']);
+        $rules = Arr::except(self::rules(), ['price_cents']);
         $data = [];
         foreach (array_keys($rules) as $field) {
             $value = $booking[$field] ?? null;
@@ -219,7 +225,7 @@ final class SaveBookings
     {
         $shown = PlanPresenter::present($plan, Viewer::ofPlan($actor, $plan));
 
-        return Arr::only($shown, [...array_keys(PlanRequest::fields()), 'travelers']);
+        return Arr::only($shown, [...array_keys(self::rules()), 'travelers']);
     }
 
     /**
