@@ -54,6 +54,12 @@ removes any that no longer hold.
   without it the session cookie is also sent over plain HTTP. Cookies are `http_only` and
   `same_site=lax` by default.
 
+## Saved trips
+
+- **Whoever can use a signed-in browser can read the trips saved in it**, also after the session has ended.
+  Signing out deletes them. Someone removed from a trip keeps their copy until that browser next
+  connects. See [docs/OFFLINE.md](docs/OFFLINE.md).
+
 ## Forwarded email
 
 - **A trip's address is a secret, and `From` is only a hint.** Anyone can write any `From`, and the

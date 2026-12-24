@@ -1,8 +1,8 @@
 import * as React from 'react';
 
-import { send } from './api';
 import { CheckField, FormDialog, MoreFields, SelectField, TextAreaField, TextField } from './form';
 import { airportCode, dayWords, endDate, loadAirports } from './legs';
+import { type PlanBody, tidy } from './offline/changes';
 import type { Plan, PlanKind, Traveler } from './types';
 
 interface Words { name: string; title: string; example: string; start: string; end: string | null; from: string; to: string | null; provider: string | null }
@@ -67,18 +67,18 @@ const usualEnd = (form: Pick<ReturnType<typeof initial>, 'start_date' | 'start_t
 
 interface Props {
   plan: Plan | null;
-  base: string;
   date: string;
   travelers: Traveler[];
   me: string | null;
   /** Where the trip is. This device's zone is only a guess for a trip somewhere else. */
   zone: string | null;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  /** Saves it, or keeps it on this device until there is a connection. */
+  onSave: (body: PlanBody) => Promise<void>;
   onDelete: () => void;
 }
 
-export function PlanDialog({ plan, base, date, travelers, me, zone, onClose, onSaved, onDelete }: Props) {
+export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, onDelete }: Props) {
   const [typed, setTyped] = React.useState(() => {
     const now = initial(plan, date, zone ?? hereZone);
 
@@ -153,8 +153,7 @@ export function PlanDialog({ plan, base, date, travelers, me, zone, onClose, onS
       // With one traveler there is nothing to choose, and the server knows who it is.
       ...(travelers.length > 1 ? { travelers: chosen } : {}),
     };
-    await send(plan ? 'PUT' : 'POST', plan ? `/plans/${plan.id}` : `${base}/plans`, body);
-    await onSaved();
+    await onSave(tidy(body));
   };
 
   const kind = (

@@ -8,6 +8,7 @@ use App\Http\Controllers\ConnectedAppsController;
 use App\Http\Controllers\ForwardedEmailController;
 use App\Http\Controllers\JoinController;
 use App\Http\Controllers\MemberController;
+use App\Http\Controllers\OfflineController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\SharedAiKeyController;
 use App\Http\Controllers\TravelerController;
@@ -53,9 +54,14 @@ Route::middleware('signed:relative')->whereNumber('member')->group(function (): 
         ->withoutMiddleware(PreventRequestForgery::class);
 });
 
+// Without a connection (docs/OFFLINE.md). Neither says anything about anyone.
+Route::get('/sw.js', [OfflineController::class, 'worker'])->name('offline.worker');
+Route::get('/offline', [OfflineController::class, 'page'])->name('offline.page');
+
 // Pages are GET and answer HTML; every write answers JSON. App\Domain\Access\Viewer decides
 // access in each action, so nothing here depends on route order or a policy.
 Route::middleware('auth')->group(function (): void {
+    Route::get('/offline/state', [OfflineController::class, 'state'])->name('offline.state');
     Route::get('/trips', [TripController::class, 'index'])->name('trips.index');
     Route::post('/trips', [TripController::class, 'store'])->name('trips.store');
     Route::get('/trips/{trip}', [TripController::class, 'show'])->name('trips.show');

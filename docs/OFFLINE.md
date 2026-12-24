@@ -1,0 +1,32 @@
+# Without a connection
+
+Trips can be installed (`public/manifest.json`) and works without a connection once someone has signed in and opened it. They can read their trips, add, change and delete plans, and comment. Everything else needs the server: new trips, people, trip details, arranging rides, forwarded email, flight status and maps.
+
+## Reading
+
+- `resources/js/worker.js` is the service worker, served from `/sw.js`. It handles page views only. The server's answer always wins; the copy on the device is shown when there is no answer, when the server fails (5xx), or after four seconds. It marks a copy with `data-kept-at` on `<html>`, and the page says how old it is.
+- `offline/keep.ts` decides what is on the device: the list, every trip in progress or upcoming, past trips that were opened there (40 trips at most), and every built file. It runs when a page opens, at most every ten minutes or after a release.
+- `GET /offline/state` tells the browser who is signed in, gives it a CSRF token, and lists the trips it may keep. Copies of other trips are deleted.
+- After the connection is back, a page that was a copy refreshes itself in place.
+
+## Changing
+
+A change that cannot be sent waits in `localStorage` (`offline/waiting.ts`) and is shown in the itinerary as "Waiting to be sent". It is sent when the connection is back, in the order it was made (`offline/sync.ts`, `offline/send.ts`). Several changes to one plan are one change.
+
+**Nothing is added twice.** The browser chooses the ULID of a new plan. When the answer got lost and it is sent again, `SavePlan` returns the plan that is already there. The browser then sends the same plan as the first time, and what was edited since as a change to it. A comment's id goes into `comments.source_key`.
+
+**Nobody's change is lost silently.** Whoever may change a plan gets its version, a hash of what the form shows (`PlanVersion`). A change sent with an older version is refused with 409 and the plan as it is now. The browser then puts the two together (`offline/changes.ts`):
+
+- Different parts: both are kept, without asking.
+- The same part: the person chooses. Dates, times and time zones are one part, and so are price and currency.
+- They deleted a plan that someone else changed, or changed one that was deleted: they choose too.
+
+A request without a version, such as from the REST and MCP API, is saved as before.
+
+What the server refuses, for example because the person may no longer change the trip, stays on the device with the reason until they try again or discard it.
+
+## What stays on the device
+
+Saved pages contain what the person can see, including confirmation numbers and prices, and are not encrypted beyond what the device does. They stay readable after the session ends, because nobody can sign in without a connection. Signing out deletes them and everything that waits, after a warning. A page that was asked for before that and arrives later is not saved (`generation` in `offline/keep.ts`). So does someone else signing in, for the pages. Someone removed from a trip keeps their copy until that device next connects.
+
+Safari deletes the data of a site that was not used for about a week, but not that of an installed app. An installed app on an iPhone has its own sign-in.

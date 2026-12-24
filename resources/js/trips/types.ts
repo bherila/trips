@@ -94,6 +94,10 @@ export interface Item {
   /** Where to look up whether a flight is on time, near its day. */
   status: string | null;
   ride: Ride | null;
+  /** What the plan says, for the server to notice a change made meanwhile. Null for someone who may not change it. */
+  version: string | null;
+  /** It shows a change that is still on this device (offline/preview.ts). */
+  waiting?: boolean;
   starts_at: string;
   ends_at: string | null;
 }

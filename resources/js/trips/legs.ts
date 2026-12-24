@@ -29,7 +29,7 @@ export function airportCode(place: string): string | null {
 }
 
 /** The moment a clock in a zone shows this date and time. NaN when the zone or the date is not one. */
-function moment(date: string, time: string, zone: string): number {
+export function moment(date: string, time: string, zone: string): number {
   const local = Date.parse(`${date}T${time}Z`);
   try {
     const clock = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
@@ -44,6 +44,11 @@ function moment(date: string, time: string, zone: string): number {
   } catch {
     return Number.NaN;
   }
+}
+
+/** "06:59" → "6:59 AM", as the server writes times. */
+export function clock(time: string): string {
+  return new Date(`2000-01-01T${time}Z`).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).replace(/\s/, ' ');
 }
 
 export function addDays(date: string, days: number): string {

@@ -20,7 +20,7 @@ final class PostComment
 
     /**
      * @param  string  $body  valid under CommentRequest
-     * @param  string|null  $sourceKey  the email it came from; a repeat of it returns the first comment
+     * @param  string|null  $sourceKey  the email it came from, or the browser's id for it; a repeat returns the first comment
      */
     public function handle(User $actor, Trip $trip, string $body, ?string $sourceKey = null): Comment
     {

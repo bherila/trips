@@ -1,0 +1,77 @@
+import { ApiError, send } from '../api';
+import { connection, keptAt } from './connection';
+import { forgetPages, keepTrips, type State } from './keep';
+import { sendWaiting } from './send';
+import { createStore } from './store';
+import { open, waiting, whoIsThis } from './waiting';
+
+/** Goes up when this page has to show what the server says now. */
+export const arrivals = createStore(0);
+
+/** How often to look whether the connection is back, or to try again what waits. */
+const AGAIN = 30_000;
+
+let running: Promise<void> | null = null;
+let again = false;
+let keeping = false;
+
+/** Sends what waits and brings this device up to date. */
+export function sync(): Promise<void> {
+  // Something may have been added after the running one looked.
+  if (running !== null) again = true;
+  else {
+    running = (async () => {
+      do {
+        again = false;
+        await run();
+      } while (again);
+    })().finally(() => { running = null; });
+  }
+
+  return running;
+}
+
+async function run(): Promise<void> {
+  if (!navigator.onLine) return connection.set('offline');
+  let state: State;
+  try {
+    state = await send<State>('GET', '/offline/state', undefined, 10_000);
+  } catch (problem) {
+    const status = problem instanceof ApiError ? problem.status : 0;
+
+    return connection.set(status === 401 ? 'signed-out' : 'offline');
+  }
+  // Someone else signed in from another tab: this page is not theirs.
+  if (state.user !== whoIsThis()) {
+    await forgetPages().catch(() => {});
+
+    return window.location.reload();
+  }
+  document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', state.csrf);
+  connection.set('online');
+
+  const some = await alone(sendWaiting);
+  if (some || keptAt.get() !== null) arrivals.set(arrivals.get() + 1);
+  if (keeping) return;
+  keeping = true;
+  keepTrips(state).catch(() => {}).finally(() => { keeping = false; });
+}
+
+/** In one tab at a time. Without the Web Locks API two tabs may both send, which is harmless. */
+async function alone(work: () => Promise<boolean>): Promise<boolean> {
+  return 'locks' in navigator ? navigator.locks.request('trips-send', work) : work();
+}
+
+/** For pages with a #sync element (trips/_sync.blade.php). */
+export function start({ user = '', worker = '' }: DOMStringMap): void {
+  open(user);
+  if (worker !== '' && 'serviceWorker' in navigator) navigator.serviceWorker.register(worker).catch(() => {});
+  const look = () => { void sync(); };
+  window.addEventListener('online', look);
+  window.addEventListener('offline', () => connection.set('offline'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
+  setInterval(() => {
+    if (!document.hidden && (connection.get() === 'offline' || waiting.get().some(({ problem }) => problem === null))) look();
+  }, AGAIN);
+  look();
+}

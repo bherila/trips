@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Access\Viewer;
 use App\Domain\Trips\PostComment;
-use App\Http\Requests\CommentRequest;
+use App\Http\Requests\NewCommentRequest;
 use App\Models\Comment;
 use App\Models\Trip;
 use App\Models\User;
@@ -15,9 +15,12 @@ use Illuminate\Http\Response;
 
 final class CommentController extends Controller
 {
-    public function store(CommentRequest $request, Trip $trip, PostComment $post, #[CurrentUser] User $user): JsonResponse
+    public function store(NewCommentRequest $request, Trip $trip, PostComment $post, #[CurrentUser] User $user): JsonResponse
     {
-        return response()->json($post->handle($user, $trip, $request->validated()['body'])->present($user), 201);
+        // The browser names a comment, so that sending it twice posts it once.
+        $id = $request->validated('id');
+
+        return response()->json($post->handle($user, $trip, $request->validated('body'), $id === null ? null : hash('sha256', "web:{$trip->id}:{$user->id}:{$id}"))->present($user), 201);
     }
 
     /** Its author, or the trip's owner. */

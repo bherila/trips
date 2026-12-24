@@ -133,6 +133,23 @@
     @apply mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-4;
   }
 
+  /* Without a connection (docs/OFFLINE.md). */
+  .sync-note {
+    @apply mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-4 text-sm text-muted-foreground;
+  }
+  details.sync-note {
+    @apply block;
+  }
+  .sync-problem {
+    @apply border border-destructive;
+  }
+  .plan-waiting {
+    @apply text-xs font-medium opacity-80;
+  }
+  html[data-offline] [data-action]:not([data-action='add-plan'], [data-action='edit-plan'], [data-action='ride'][data-plan]) {
+    @apply opacity-50;
+  }
+
   .plan-card {
     @apply relative min-w-0 rounded-lg bg-card p-3 pr-11 text-sm text-card-foreground;
   }

@@ -1,33 +1,51 @@
 import * as React from 'react';
 
-import { send } from './api';
+import { ApiError, send } from './api';
 import { CheckField } from './form';
+import { connection } from './offline/connection';
+import { useStore } from './offline/store';
+import { sync } from './offline/sync';
+import { drop, newId, onPosted, queue, waiting } from './offline/waiting';
 import type { Comment } from './types';
 
 const when = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-interface CommentsProps { base: string; isOwner: boolean; emails: boolean; initial: Comment[] }
+interface CommentsProps { base: string; /** The trip's. */ title?: string; isOwner: boolean; emails: boolean; initial: Comment[] }
 
-export function Comments({ base, isOwner, emails, initial }: CommentsProps) {
+export function Comments({ base, title = '', isOwner, emails, initial }: CommentsProps) {
   const [comments, setComments] = React.useState(initial);
   const [body, setBody] = React.useState('');
   const [sending, setSending] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [emailMe, setEmailMe] = React.useState(emails);
   const id = React.useId();
+  const trip = base.split('/').pop() ?? '';
+  const later = useStore(waiting).filter((change) => change.trip === trip && change.what.is === 'comment' && change.problem === null);
+
+  const add = React.useCallback((saved: Comment) => setComments((now) => (now.some((one) => one.id === saved.id) ? now : [...now, saved])), []);
+  React.useEffect(() => onPosted((where, comment) => { if (where === trip) add(comment); }), [trip, add]);
 
   const post = async (event: React.FormEvent) => {
     event.preventDefault();
     const text = body.trim();
     if (text === '' || sending !== null) return;
     // Show it at once; put the text back if the server refuses it.
-    setSending(text);
     setBody('');
     setError(null);
+    // Named here, so that one which arrived without an answer is not posted twice.
+    const name = newId();
+    const keep = (tried: boolean) => queue({ id: name, trip, tripTitle: title, names: {}, at: new Date().toISOString(), rev: 0, tried, problem: null, what: { is: 'comment', text } });
+    if (connection.get() !== 'online') return keep(false);
+    setSending(text);
     try {
-      const saved = await send<Comment>('POST', `${base}/comments`, { body: text });
-      setComments((now) => [...now, saved]);
+      add(await send<Comment>('POST', `${base}/comments`, { body: text, id: name }, 20_000));
     } catch (problem) {
+      if (problem instanceof ApiError && [0, 401, 419].includes(problem.status)) {
+        keep(true);
+        setSending(null);
+        void sync();
+        return;
+      }
       // They may have started the next one: keep both.
       setBody((draft) => (draft.trim() === '' ? text : `${text}\n\n${draft}`));
       setError(problem instanceof Error ? problem.message : 'Your comment was not posted. Try again.');
@@ -68,6 +86,13 @@ export function Comments({ base, isOwner, emails, initial }: CommentsProps) {
               <button type='button' className='plan-edit ml-3' onClick={() => { void remove(comment); }}>Delete<span className='sr-only'> comment by {comment.author}</span></button>
             )}
             <div className='whitespace-pre-wrap break-words text-foreground'>{comment.body}</div>
+          </li>
+        ))}
+        {later.map(({ id: key, what, tried }) => what.is === 'comment' && (
+          <li key={key} className='opacity-60'>
+            <span className='text-sm'>Waiting to be sent</span>
+            {!tried && <button type='button' className='plan-edit ml-3' onClick={() => drop(key)}>Delete<span className='sr-only'> your waiting comment</span></button>}
+            <div className='whitespace-pre-wrap break-words'>{what.text}</div>
           </li>
         ))}
         {sending !== null && <li className='whitespace-pre-wrap break-words opacity-60'>{sending}</li>}

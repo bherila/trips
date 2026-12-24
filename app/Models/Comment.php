@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
  * @property string $trip_id
  * @property int|null $author_id
  * @property string $body
- * @property string|null $source_key the email it came from
+ * @property string|null $source_key the email it came from, or the browser's id for it
  * @property Carbon $created_at
  * @property-read Trip $trip
  * @property-read User|null $author

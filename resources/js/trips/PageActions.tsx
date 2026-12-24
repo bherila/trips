@@ -7,20 +7,35 @@ import { FormDialog } from './form';
 import { Itinerary } from './Itinerary';
 import { refreshLive } from './live';
 import { MailDialog } from './MailDialog';
+import { tidy } from './offline/changes';
+import { connection } from './offline/connection';
+import { preview } from './offline/preview';
+import { save } from './offline/send';
+import { useStore } from './offline/store';
+import { arrivals, sync } from './offline/sync';
+import { newId, waiting, type What } from './offline/waiting';
 import { PeopleDialog } from './PeopleDialog';
 import { PlanDialog } from './PlanDialog';
 import { RideDialog } from './RideDialog';
 import { SharedAiKeyDialog } from './SharedAiKeyDialog';
 import { TripDialog } from './TripDialog';
-import type { PageProps, Plan, Ride } from './types';
+import type { ItineraryData, PageProps, Plan, Ride } from './types';
 
 type Open =
   | { is: 'new-trip' | 'edit-trip' | 'people' | 'mail' | 'ai-key' | 'shared-ai-key' }
-  | { is: 'plan'; plan: Plan | null; date: string }
-  | { is: 'ride'; ride: Ride; plan: Plan | null }
+  | { is: 'plan'; plan: Plan | null; version: string | null; date: string }
+  | { is: 'ride'; ride: Ride; plan: Plan | null; version: string | null }
+  | { is: 'delete-plan'; plan: Plan; version: string | null }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
 const SIMPLE = ['new-trip', 'edit-trip', 'people', 'mail', 'ai-key', 'shared-ai-key'] as const;
+
+/** Without a connection, one traveler's plans come from the saved page of the whole trip, so the address decides. */
+function onlyFor(data: ItineraryData): ItineraryData {
+  const asked = new URLSearchParams(window.location.search).get('traveler');
+
+  return data.only === null && data.lanes.some(({ id }) => id === asked) ? { ...data, only: asked } : data;
+}
 
 interface PageActionsProps { initial: PageProps }
 
@@ -33,23 +48,39 @@ export function PageActions({ initial }: PageActionsProps) {
   const base = 'base' in props ? props.base : '';
 
   const refresh = React.useCallback(async () => {
-    const next = await refreshLive();
-    if (next !== null) setProps(JSON.parse(next) as PageProps);
+    try {
+      const next = await refreshLive();
+      if (next !== null) setProps(JSON.parse(next) as PageProps);
+    } catch {
+      // The connection went away. This page stays as it is until it is back.
+      connection.set('offline');
+    }
   }, []);
   const saved = async () => {
     await refresh();
     close();
   };
 
+  // What waited has arrived, or this page was a saved copy: show what the server says now.
+  const arrived = useStore(arrivals);
+  React.useEffect(() => { if (arrived > 0) void refresh(); }, [arrived, refresh]);
+  const changes = useStore(waiting);
+  const online = useStore(connection) === 'online';
+  React.useEffect(() => { if (online) setNotice(null); }, [online]);
+
   React.useEffect(() => {
     const act = async (button: HTMLButtonElement) => {
-      const { action = '', plan, ride, date = '', method, url = '' } = button.dataset;
+      const { action = '', plan, ride, date = '', method, url = '', version: seen } = button.dataset;
+      const version = seen || null;
       const simple = SIMPLE.find((known) => known === action);
       setNotice(null);
-      if (simple) setOpen({ is: simple });
-      else if (action === 'add-plan') setOpen({ is: 'plan', plan: null, date });
-      else if (action === 'ride' && ride) setOpen({ is: 'ride', ride: JSON.parse(ride) as Ride, plan: plan ? JSON.parse(plan) as Plan : null });
-      else if (action === 'edit-plan' && plan) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, date });
+      const offline = connection.get() !== 'online';
+      // A ride is also a plan, and those can be changed without a connection.
+      if (action === 'add-plan') setOpen({ is: 'plan', plan: null, version: null, date });
+      else if (plan && (action === 'edit-plan' || (offline && action === 'ride'))) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, version, date });
+      else if (offline && action !== '') setNotice('That needs a connection. You can still add and change plans, and comment.');
+      else if (simple) setOpen({ is: simple });
+      else if (action === 'ride' && ride) setOpen({ is: 'ride', ride: JSON.parse(ride) as Ride, plan: plan ? JSON.parse(plan) as Plan : null, version });
       else if (action === 'remove-ai-key') {
         setOpen({ is: 'confirm', title: 'Remove your AI key?', description: 'It is deleted from this site. You can add it again.', submit: 'Remove', url: '/ai-key', leave: false });
       } else if (action === 'remove-shared-ai-key') {
@@ -89,11 +120,28 @@ export function PageActions({ initial }: PageActionsProps) {
   }, [refresh]);
 
   const trip = props.page === 'trip' ? props : null;
+  /** Saves a change to a plan, or keeps it on this device. Throws what the server says is wrong with it. */
+  const change = async (id: string, what: What) => {
+    if (trip === null) return;
+    const names = Object.fromEntries(trip.travelers.map((traveler) => [traveler.id, traveler.name]));
+    if (await save({ id, trip: trip.id, tripTitle: trip.title, names, at: new Date().toISOString(), rev: 0, tried: false, problem: null, what })) return saved();
+    close();
+    void sync();
+    if (waiting.get().some((one) => one.id === id && one.problem !== null)) document.getElementById('sync')?.scrollIntoView();
+  };
+  const shown = React.useMemo(() => (trip === null ? null : preview(onlyFor(trip.itinerary), trip.id, changes)), [trip, changes]);
   const days = document.getElementById('itinerary');
 
   return (
     <>
-      {trip && days && createPortal(<Itinerary data={trip.itinerary} base={base} />, days)}
+      {shown && days && createPortal(
+        <>
+          {/* The server says this when it made the page for one traveler. */}
+          {shown.only !== trip?.itinerary.only && <p className='mt-4'>Only {shown.lanes.find(({ id }) => id === shown.only)?.name}'s plans. <a href={base} className='no-print'>Show everyone's</a></p>}
+          <Itinerary data={shown} base={base} />
+        </>,
+        days,
+      )}
       {notice !== null && <div role='alert' className='fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-lg border border-destructive bg-card p-4 text-sm text-foreground'>{notice}</div>}
       {(open?.is === 'new-trip' || open?.is === 'edit-trip') && (
         <TripDialog
@@ -114,17 +162,28 @@ export function PageActions({ initial }: PageActionsProps) {
       {open?.is === 'plan' && trip && (
         <PlanDialog
           plan={open.plan}
-          base={base}
           date={open.date}
           travelers={trip.travelers}
           me={trip.me}
           zone={trip.zone}
           onClose={close}
-          onSaved={saved}
-          onDelete={() => { if (open.plan) setOpen({ is: 'confirm', title: `Delete ${open.plan.title}?`, description: 'It cannot be undone.', submit: 'Delete', url: `/plans/${open.plan.id}`, leave: false }); }}
+          onSave={(body) => (open.plan
+            ? change(open.plan.id, { is: 'edit', before: tidy(open.plan), body, version: open.version, sent: null })
+            : change(newId(), { is: 'add', body, sent: null }))}
+          onDelete={() => { if (open.plan) setOpen({ is: 'delete-plan', plan: open.plan, version: open.version }); }}
         />
       )}
-      {open?.is === 'ride' && <RideDialog ride={open.ride} base={base} me={trip?.me ?? null} onClose={close} onSaved={saved} onDetails={open.plan ? () => setOpen({ is: 'plan', plan: open.plan, date: '' }) : null} />}
+      {open?.is === 'delete-plan' && (
+        <FormDialog
+          title={`Delete ${open.plan.title}?`}
+          description='It cannot be undone.'
+          submit='Delete'
+          destructive
+          onClose={close}
+          onSubmit={() => change(open.plan.id, { is: 'delete', body: tidy(open.plan), version: open.version })}
+        />
+      )}
+      {open?.is === 'ride' && <RideDialog ride={open.ride} base={base} me={trip?.me ?? null} onClose={close} onSaved={saved} onDetails={open.plan ? () => setOpen({ is: 'plan', plan: open.plan, version: open.version, date: '' }) : null} />}
       {open?.is === 'confirm' && (
         <FormDialog
           title={open.title}
