@@ -29,6 +29,8 @@ type Open =
   | { is: 'delete-plan'; plan: Plan; version: string | null }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
+const NONE: string[] = [];
+
 const SIMPLE = ['new-trip', 'edit-trip', 'people', 'calendar', 'mail', 'ai-key', 'shared-ai-key'] as const;
 
 /** Without a connection, one traveler's plans come from the saved page of the whole trip, so the address decides. */
@@ -131,6 +133,7 @@ export function PageActions({ initial }: PageActionsProps) {
     if (waiting.get().some((one) => one.id === id && one.problem !== null)) document.getElementById('sync')?.scrollIntoView();
   };
   const shown = React.useMemo(() => (trip === null ? null : preview(onlyFor(trip.itinerary), trip.id, changes)), [trip, changes]);
+  const plans = React.useMemo(() => shown?.items.map((item) => item.plan) ?? [], [shown]);
   const days = document.getElementById('itinerary');
 
   return (
@@ -167,6 +170,8 @@ export function PageActions({ initial }: PageActionsProps) {
           date={open.date}
           travelers={trip.travelers}
           me={trip.me}
+          plans={plans}
+          recent={trip.airports ?? NONE}
           zone={trip.zone}
           onClose={close}
           onSave={(body) => (open.plan

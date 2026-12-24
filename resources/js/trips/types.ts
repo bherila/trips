@@ -36,6 +36,8 @@ export interface TripProps {
   travelers: Traveler[];
   /** The time zone where the trip is, once a flight there is known. */
   zone: string | null;
+  /** The airports of this person's own flights, the latest first. A page kept before there were any has none. */
+  airports?: string[];
   /** Which traveler the person looking is, if any. */
   me: string | null;
   itinerary: ItineraryData;

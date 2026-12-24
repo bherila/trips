@@ -58,14 +58,15 @@ final class SavePlans
     /** @param array<string, mixed> $item */
     private function one(User $actor, Viewer $viewer, Trip $trip, array $item): Plan
     {
-        $plan = null;
+        $plan = $before = null;
         if (isset($item['id'])) {
             // The same answer for a plan on another trip and for one that does not exist.
             $plan = $trip->plans()->with('travelers')->whereKey($item['id'])->first()
                 ?? throw ValidationException::withMessages(['id' => 'No plan on this trip has this id. Leave the id out to add a new plan.']);
-            $item += PlanRequest::of($plan, $viewer);
+            $before = PlanRequest::of($plan, $viewer);
+            $item += $before;
         }
-        $data = Validator::make($item, (new PlanRequest)->rules())->validate();
+        $data = Airports::checked(Validator::make($item, (new PlanRequest)->rules())->validate(), $before);
 
         return $plan === null ? $this->save->create($actor, $trip, $data) : $this->save->update($actor, $plan, $data);
     }

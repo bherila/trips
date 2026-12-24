@@ -1,7 +1,8 @@
 import * as React from 'react';
 
+import { AirportField, type Suggested } from './AirportField';
 import { CheckField, FormDialog, MoreFields, SelectField, TextAreaField, TextField } from './form';
-import { type Airport, airportCode, airportLabel, dayWords, endDate, findAirports, loadAirportNames, loadAirports, moment } from './legs';
+import { type Airport, airportCode, dayWords, endDate, findAirports, loadAirportNames, loadAirports, moment, tripAirports } from './legs';
 import { type PlanBody, tidy } from './offline/changes';
 import type { Plan, PlanKind, Traveler } from './types';
 
@@ -89,6 +90,9 @@ interface Props {
   date: string;
   travelers: Traveler[];
   me: string | null;
+  /** The trip's plans, and the airports of this person's own flights, to suggest airports from. */
+  plans: Plan[];
+  recent: string[];
   /** Where the trip is. This device's zone is only a guess for a trip somewhere else. */
   zone: string | null;
   onClose: () => void;
@@ -97,7 +101,7 @@ interface Props {
   onDelete: () => void;
 }
 
-export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, onDelete }: Props) {
+export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onClose, onSave, onDelete }: Props) {
   const [typed, setTyped] = React.useState(() => {
     const now = initial(plan, date, zone ?? hereZone);
 
@@ -110,11 +114,24 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
   const [moved, setMoved] = React.useState<Record<Edge, boolean>>({ start: false, end: false });
   const [airports, setAirports] = React.useState<Map<string, string> | null>(null);
   const [names, setNames] = React.useState<Airport[] | null>(null);
-  const looking = typed.kind === 'flight' && (moved.start || moved.end);
+  const looking = typed.kind === 'flight';
   React.useEffect(() => { if (looking) loadAirportNames().then(setNames, () => {}); }, [looking]);
   // Without the list the time zones are only a guess, which the form shows and lets people change.
   React.useEffect(() => { loadAirports().then(setAirports, () => {}); }, []);
 
+  const { start_place: startsIn, end_place: endsIn } = typed;
+  const suggested = React.useMemo<Record<Edge, Suggested[]>>(() => {
+    const flights = plans.filter(({ kind, id }) => kind === 'flight' && id !== plan?.id);
+    // Not the airport at the other end, nor one twice.
+    const at = (edge: Edge) => {
+      const taken = [startsIn, endsIn].map(airportCode);
+      const here = tripAirports(flights, edge).filter((code) => !taken.includes(code)).slice(0, 6);
+
+      return [{ label: 'On this trip', codes: here }, { label: 'From your recent flights', codes: recent.filter((code) => !taken.includes(code) && !here.includes(code)).slice(0, 4) }];
+    };
+
+    return { start: at('start'), end: at('end') };
+  }, [plans, plan, recent, startsIn, endsIn]);
   const words = KINDS[typed.kind];
   const travels = typed.kind === 'flight' || typed.kind === 'train';
   const soon = endsSoon(typed.kind);
@@ -129,18 +146,10 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
   const endsOn = form.end_date ?? (soon ? usual : '');
   const chosen = form.travelers ?? (isPersonal(form.kind) && me !== null ? [me] : []);
 
-  const found: Record<Edge, Airport[]> = {
-    start: form.kind === 'flight' && moved.start && names ? findAirports(names, form.start_place) : [],
-    end: form.kind === 'flight' && moved.end && names ? findAirports(names, form.end_place) : [],
-  };
-
   const set = (name: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     let { value } = event.target;
-    if (name === 'start_place' || name === 'end_place') {
-      const edge = name === 'start_place' ? 'start' : 'end';
-      setMoved((now) => ({ ...now, [edge]: true }));
-      value = found[edge].find((airport) => airportLabel(airport) === value)?.code ?? value;
-    }
+    if (name === 'start_place') setMoved((now) => ({ ...now, start: true }));
+    if (name === 'end_place') setMoved((now) => ({ ...now, end: true }));
     // A time zone someone sets stands until they change the place.
     if (name === 'start_zone') setMoved(typed.kind === 'ride' ? { start: false, end: false } : (now) => ({ ...now, start: false }));
     if (name === 'end_zone') setMoved((now) => ({ ...now, end: false }));
@@ -223,14 +232,26 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
     if (form.kind !== 'flight' || !moved[edge] || names === null || form[`${edge}_place`].trim().length < 3) return {};
     if (theirs !== undefined) return { hint: names.find((airport) => airport.code === code)?.name ?? '' };
 
-    return { hint: found[edge].length > 0 ? 'Choose the airport, so the time zone is right.' : 'No airport found. Check the time zone.' };
+    return { hint: findAirports(names, form[`${edge}_place`]).length > 0 ? 'Choose the airport, so the time zone is right.' : 'No airport found. Check the time zone.' };
   };
-  const placeField = (edge: Edge, label: string, className = '') => (
-    <>
-      <TextField label={label} maxLength={160} className={className} {...(form.kind === 'flight' ? { placeholder: edge === 'start' ? 'SFO or a city' : 'EWR or a city', list: `airports-${edge}`, autoComplete: 'off' } : {})} {...aboutPlace(edge)} {...field(`${edge}_place`)} />
-      {form.kind === 'flight' && <datalist id={`airports-${edge}`}>{found[edge].map((airport) => <option key={airport.code} value={airportLabel(airport)}>{airport.country}</option>)}</datalist>}
-    </>
-  );
+  const placeField = (edge: Edge, label: string, className = '') => (form.kind === 'flight'
+    ? (
+      <AirportField
+        label={label}
+        className={className}
+        placeholder='Code or city'
+        airports={names}
+        suggested={suggested[edge]}
+        value={form[`${edge}_place`]}
+        error={errors[`${edge}_place`]}
+        onValue={(place) => {
+          setMoved((now) => ({ ...now, [edge]: true }));
+          setTyped((now) => ({ ...now, [`${edge}_place`]: place }));
+        }}
+        {...aboutPlace(edge)}
+      />
+    )
+    : <TextField label={label} maxLength={160} className={className} {...aboutPlace(edge)} {...field(`${edge}_place`)} />);
   const from = (className = '') => placeField('start', words.from, className);
   const to = words.to !== null && placeField('end', words.to);
 

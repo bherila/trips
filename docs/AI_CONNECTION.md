@@ -42,6 +42,19 @@ order in one transaction, through `SavePlan`, so a ride still follows its flight
 - It counts as one write, and has its own limit of 10 a minute.
 - There is no way to delete several plans at once: a deletion cannot be undone.
 
+## Flights
+
+A flight that an app adds has to name its airports by code and be in their time zones
+(`App\Domain\Plans\Airports`). Otherwise nothing is saved, and the answer says which field is wrong and
+what the airport's time zone is.
+
+- Codes are saved in capitals. An arrival time zone that was left out is the airport's.
+- Another zone with the same clock at that moment will do, such as America/Toronto for EWR.
+- A change is checked only where it changes the kind, an airport or a time zone, so an older flight can
+  still get a note.
+- An app that does not know the airport leaves it out.
+- `emails_save_bookings` corrects the time zone instead, as the site's own reader does.
+
 ## Tokens
 
 - REST and MCP are separate resources. A token for one is refused by the other. An app that does not
