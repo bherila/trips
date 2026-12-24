@@ -102,8 +102,8 @@ final class SaveBookings
                 if ($plan === null) {
                     continue;
                 }
-                // Only what the plan form had when the email was read: it may have more fields since.
-                if (array_intersect_key(PlanRequest::of($plan, $viewer), $change['after']) != $change['after']) {
+                // An email read before cars had renters does not say that it gave none.
+                if (PlanRequest::of($plan, $viewer) != $change['after'] + ['renters' => []]) {
                     $kept[] = $plan->title;
 
                     continue;

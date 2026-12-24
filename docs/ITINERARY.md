@@ -65,7 +65,7 @@ At the top each column also has where its people come from and their dates, once
 A drive is people on the trip driving themselves from one part of it to another, such as Denver to Aspen. It has its own kind, because a ride is a taxi, a pick-up or public transit, and a rental car is a booking with a pick-up and a return.
 
 - Each car is a drive of its own, for the people in it. Those staying overnight on the way add one drive for each day.
-- It decides who shares a column. It does not decide who is there when: that is from flights, trains and people's own dates.
+- It decides who shares a column. It does not decide who is there when, nor whether someone's only flight is the one home: that is from flights, trains and people's own dates.
 - Nobody needs a ride to or from it. One that starts soon after a flight lands, or before one leaves, is the ride from or to the airport for those in it.
 - Without a name of its own it is called "Drive to" and its destination. From and To suggest the places of the trip's other journeys, so that they are written the same way.
 - An email cannot confirm a drive, so the reader does not look for one.

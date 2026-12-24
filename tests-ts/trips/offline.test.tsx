@@ -49,8 +49,14 @@ describe('combining two changes', () => {
     const car = body({ kind: 'car', renters: ['b', 'm'] });
     expect(combine(car, { ...car, renters: ['m'] }, { ...car, notes: 'Snow tires' })).toEqual({ body: { ...car, renters: ['m'], notes: 'Snow tires' }, clashes: [] });
     expect(combine(car, { ...car, renters: ['m'] }, { ...car, renters: ['b'] }).clashes).toEqual(['Who rents it']);
+    // A page from before cars had renters does not say, and nor does a ride that becomes a car.
     const { renters: _, ...unsaid } = car;
-    expect(changedParts(unsaid, car)).toEqual([]);
+    expect(changedParts(car, unsaid)).toEqual([]);
+    expect(changedParts(unsaid, { ...car, renters: [] })).toEqual([]);
+    expect(combine(unsaid, car, { ...car, renters: [], notes: 'Snow tires' })).toEqual({ body: { ...car, notes: 'Snow tires' }, clashes: [] });
+    expect(combine(unsaid, { ...car, renters: [] }, { ...car, renters: ['m'] }).body.renters).toEqual(['m']);
+    expect(combine(unsaid, car, { ...car, renters: ['m'] }).clashes).toEqual(['Who rents it']);
+    expect(combine(body({ kind: 'ride' }), car, body({ kind: 'ride', notes: 'At noon' })).body).toEqual({ ...car, notes: 'At noon' });
     expect(tidy({ ...car, kind: 'ride' })).not.toHaveProperty('renters');
   });
 

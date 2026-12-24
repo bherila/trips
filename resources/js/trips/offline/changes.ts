@@ -72,15 +72,18 @@ export function tidy(body: PlanBody | Plan): PlanBody {
 
 const pick = (body: PlanBody, part: Part) => JSON.stringify(PARTS[part].map((field) => body[field as keyof PlanBody] ?? null));
 
-/** What only some bodies say. One that leaves it out changes nothing about it. */
-const SOMETIMES: Partial<Record<Part, 'travelers' | 'renters'>> = { 'Who it is for': 'travelers', 'Who rents it': 'renters' };
-
-/** What differs. */
+/**
+ * What differs. A body that does not say who a plan is for, or who rents it, changes nothing about
+ * that. Before a car says who rents it, nobody does.
+ */
 export function changedParts(before: PlanBody, after: PlanBody): Part[] {
-  return (Object.keys(PARTS) as Part[]).filter((part) => {
-    const field = SOMETIMES[part];
+  const from = { ...before, renters: before.renters ?? [] };
 
-    return (field === undefined || (before[field] !== undefined && after[field] !== undefined)) && pick(before, part) !== pick(after, part);
+  return (Object.keys(PARTS) as Part[]).filter((part) => {
+    if (part === 'Who it is for' && (before.travelers === undefined || after.travelers === undefined)) return false;
+    if (part === 'Who rents it' && after.renters === undefined) return false;
+
+    return pick(from, part) !== pick(after, part);
   });
 }
 

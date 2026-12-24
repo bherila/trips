@@ -49,6 +49,17 @@ final class DriveTest extends TestCase
         self::assertSame([], $gaps());
     }
 
+    public function test_a_drive_the_day_before_does_not_turn_a_flight_there_into_the_one_home(): void
+    {
+        $mary = $this->person('Mary');
+        $trip = $this->trip($mary);
+        $trip->update(['starts_on' => null, 'ends_on' => null]);
+        $this->plan($trip, PlanKind::Flight, 'United 1', '2026-12-21 09:00', '2026-12-21 14:00', more: ['start_place' => 'EWR', 'end_place' => 'DEN']);
+        $this->plan($trip, PlanKind::Drive, 'Drive to Newark', '2026-12-20 09:00', '2026-12-20 12:00', more: ['start_place' => 'Boston', 'end_place' => 'Newark']);
+        $lane = $this->itinerary($mary, $trip)['lanes'][0];
+        self::assertSame([false, '2026-12-21'], [$lane['homeward'], $lane['from']['on']]);
+    }
+
     public function test_an_email_cannot_confirm_a_drive(): void
     {
         $kinds = BookingReport::schema()->toArray()['properties']['kind']['enum'];
