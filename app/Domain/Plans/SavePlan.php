@@ -3,11 +3,12 @@
 namespace App\Domain\Plans;
 
 use App\Domain\Access\Viewer;
+use App\Domain\Trips\RideNews;
 use App\Models\Plan;
 use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
 final class SavePlan
@@ -23,8 +24,7 @@ final class SavePlan
     {
         $viewer = Viewer::of($actor, $trip)->mustEdit();
 
-        return DB::transaction(function () use ($viewer, $trip, $data, $id): Plan {
-            Trip::query()->whereKey($trip->id)->lockForUpdate()->first();
+        return RideNews::watch($actor, $trip, function () use ($viewer, $trip, $data, $id): Plan {
             $sent = $id === null ? null : Plan::query()->find($id);
             if ($sent !== null) {
                 return $sent->trip_id === $trip->id ? $sent->load('travelers') : throw ValidationException::withMessages(['id' => 'Choose another id for this plan.']);
@@ -53,8 +53,9 @@ final class SavePlan
     {
         Viewer::of($actor, $plan->trip)->mustEdit();
 
-        return DB::transaction(function () use ($plan, $data, $version): Plan {
+        return RideNews::watch($actor, $plan->trip, function () use ($plan, $data, $version): Plan {
             $plan = self::lockAt($plan, $version);
+            $days = self::days($plan);
             $plan->fill(self::columns($data));
             // Moving a ride by hand unties it: its driver chose a time.
             if ($plan->follows_plan_id !== null && $plan->isDirty('starts_at')) {
@@ -64,7 +65,7 @@ final class SavePlan
             if (isset($data['travelers'])) {
                 $this->syncTravelers($plan, $data['travelers']);
             }
-            $this->moveFollowers($plan);
+            $this->moveFollowers($plan, $days);
 
             return $plan->load('travelers');
         });
@@ -74,7 +75,7 @@ final class SavePlan
     public function delete(User $actor, Plan $plan, ?string $version = null): void
     {
         Viewer::of($actor, $plan->trip)->mustEdit();
-        DB::transaction(fn () => self::lockAt($plan, $version)->delete());
+        RideNews::watch($actor, $plan->trip, fn () => self::lockAt($plan, $version)->delete());
     }
 
     private static function lockAt(Plan $plan, ?string $version): Plan
@@ -86,20 +87,31 @@ final class SavePlan
 
     /**
      * Put the rides that follow this flight or train where they belong. Each knows how far from the
-     * arrival or departure it starts, so a time that is cleared and later restored brings it back.
+     * arrival or departure it starts, so a time that is cleared and later restored brings it back. While
+     * there is no time, a ride moves only when the day does, and then has no time either.
+     *
+     * @param  array{start: string, end: string}  $were  the days before the change
      */
-    private function moveFollowers(Plan $plan): void
+    private function moveFollowers(Plan $plan, array $were): void
     {
         foreach (['start' => [$plan->starts_at, $plan->start_has_time], 'end' => [$plan->ends_at, $plan->end_has_time]] as $edge => [$moment, $hasTime]) {
-            if ($moment === null || ! $hasTime) {
+            $day = self::days($plan)[$edge];
+            $known = $moment !== null && $hasTime;
+            if (! $known && $day === $were[$edge]) {
                 continue;
             }
             foreach (Plan::query()->where('follows_plan_id', $plan->id)->where('follows_edge', $edge)->lockForUpdate()->get() as $ride) {
-                $ride->start_has_time = true;
-                PlanTimes::startAt($ride, $moment->copy()->addMinutes($ride->follows_minutes ?? 0));
+                $ride->start_has_time = $known;
+                PlanTimes::startAt($ride, $known ? $moment->copy()->addMinutes($ride->follows_minutes ?? 0) : CarbonImmutable::parse($day, $ride->start_zone));
                 $ride->save();
             }
         }
+    }
+
+    /** @return array{start: string, end: string} the local days on which it starts and ends */
+    private static function days(Plan $plan): array
+    {
+        return ['start' => $plan->starts_local->format('Y-m-d'), 'end' => ($plan->ends_local ?? $plan->starts_local)->format('Y-m-d')];
     }
 
     /**

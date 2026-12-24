@@ -28,6 +28,8 @@ Make the smallest coherent change that solves the problem. Include adjacent low-
 - **AI apps go through one list.** What they can do is declared in `App\Api\V1\Operations`, which makes the REST routes, the OpenAPI document and the MCP tools. Handlers reuse the website's Form Requests and domain classes. Read [docs/AI_CONNECTION.md](docs/AI_CONNECTION.md) first.
 - **Private details are removed in one place.** Confirmation numbers and prices leave the database only through `App\Domain\Plans\PlanPresenter`. Views, JSON, mail, API and MCP output use its arrays, never a `Plan` model.
 - **Comments are posted in one place**, `App\Domain\Trips\PostComment`, which also tells the others by email.
+- **Rides change only inside `App\Domain\Trips\RideNews::watch`**, which tells the people on them by email. It also locks the trip, so nothing else has to.
+- **A calendar address needs no sign-in.** `App\Domain\Trips\CalendarFeed` never has confirmation numbers, prices or notes. Read [docs/CALENDAR.md](docs/CALENDAR.md) first.
 - **Text people typed goes into a mail header only through `App\Mail\OneLine`.**
 - **Times are local to a place.** A plan stores the wall-clock time and the time zone; `starts_at` and `ends_at` are UTC copies for sorting, always written by `PlanTimes`.
 - **Pages are Blade, except a trip's days.** React islands (`resources/js/trips`) handle dialogs and comments, then refresh the `#live` region. A trip's days are laid out in the browser: the server decides what there is to show and what a person may see, `days.ts` puts it in days and columns, and `Itinerary.tsx` draws it. Read [docs/ITINERARY.md](docs/ITINERARY.md) first, and change it with the rules.

@@ -3,6 +3,7 @@
 namespace App\Domain\Trips;
 
 use App\Domain\Plans\PlanKind;
+use App\Domain\Plans\PlanVersion;
 use App\Models\Plan;
 use App\Models\Traveler;
 use Illuminate\Support\Arr;
@@ -145,6 +146,12 @@ final readonly class Transfer
             self::route($this->by->provider) !== null => 'transit',
             default => 'other',
         };
+    }
+
+    /** Changes with the answer and with the ride, so a newer one is never overwritten unseen. For whoever may change it. */
+    public function version(): string
+    {
+        return substr(hash('sha256', json_encode([$this->by?->id, $this->by === null ? null : PlanVersion::of($this->by), $this->notNeeded()], JSON_THROW_ON_ERROR)), 0, 32);
     }
 
     /** What to call the ride when this person or service provides it. */

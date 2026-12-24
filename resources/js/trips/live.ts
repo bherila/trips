@@ -1,5 +1,10 @@
 import { keptAt } from './offline/connection';
 import { generation, keepPage } from './offline/keep';
+import { createStore } from './offline/store';
+import type { Comment } from './types';
+
+/** The comments as the server last had them, and when this page asked (performance.now()). */
+export const latestComments = createStore<{ comments: Comment[]; asked: number } | null>(null);
 
 /**
  * After a change, fetch this page again: swap the part the server renders, and hand back the data that
@@ -9,6 +14,7 @@ let latest = 0;
 
 export async function refreshLive(): Promise<string | null> {
   const mine = ++latest;
+  const began = performance.now();
   const asked = generation().catch(() => null);
   const response = await fetch(window.location.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
   // Reloading would show the saved copy, which would come here again.
@@ -27,6 +33,8 @@ export async function refreshLive(): Promise<string | null> {
   const current = document.getElementById('live');
   if (next && current) current.replaceWith(document.adoptNode(next));
   document.title = page.title;
+  const comments = page.getElementById('comments')?.dataset.comments;
+  if (comments) latestComments.set({ comments: JSON.parse(comments) as Comment[], asked: began });
 
   return page.getElementById('trip-app')?.getAttribute('data-props') ?? null;
 }

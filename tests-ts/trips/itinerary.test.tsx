@@ -8,7 +8,7 @@ const lane = (name: string, more: Partial<Lane> = {}): Lane => ({ id: name[0]!.t
 const [william, mary, katherine, jack] = [lane('William'), lane('Mary'), lane('Katherine'), lane('Jack')];
 
 /** A plan with its times in UTC. "wm" is for William and Mary; none is for everyone. */
-function item(title: string, who: string, start: string, end: string | null = null, places: [string, string] | null = null, more: Partial<Item['plan']> = {}): Item {
+function item(title: string, who: string, start: string, end: string | null = null, places: [string, string] | null = null, more: Partial<Item['plan']> = {}, flight: string | null = null): Item {
   const [startDate = '', startTime = null] = start.split(' ');
   const [endDate = null, endTime = null] = end?.split(' ') ?? [];
   const at = (date: string, time: string | null) => `${date}T${time ?? '00:00'}:00Z`;
@@ -19,7 +19,7 @@ function item(title: string, who: string, start: string, end: string | null = nu
       start_place: places?.[0] ?? null, end_place: places?.[1] ?? null, provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: who.split(''), follows: false,
       when: startTime ?? '', route: null, price: null, can_edit: true, ...more,
     },
-    leg: null, status: null, ride: null, version: null, starts_at: at(startDate, startTime), ends_at: endDate === null ? null : at(endDate, endTime),
+    leg: null, flight, status: null, ride: null, version: null, starts_at: at(startDate, startTime), ends_at: endDate === null ? null : at(endDate, endTime),
   };
 }
 
@@ -69,6 +69,38 @@ test('people who meet at a connection are together from the next day', () => {
   expect(layOut(trip)[0]!.entries[2]).toMatchObject({ column: 1, span: 2, named: false });
   // The quiet days between keep the old columns, so the names come back with the next plan.
   expect(layOut(trip)[1]).toMatchObject({ label: 'Mon to Wed', detail: 'Dec 21 to 23', regrouped: false });
+});
+
+test('people who booked the same flight separately are together, each with their own card', () => {
+  const at = ['2026-12-20 09:00', '2026-12-20 12:00'] as const;
+  const theirs = (title: string, who: string, more: Partial<Item['plan']> = {}, flight: string | null = 'UA 649', places: [string, string] = ['SFO', 'EWR']) => item(title, who, ...at, places, { id: who, ...more }, flight);
+  const his = theirs('United 649', 'w', { confirmation: 'AAA111' });
+  const hers = theirs('UA649', 'm', { confirmation: 'BBB222', start_time: '09:05' }, 'UA 649', ['San Francisco (SFO)', 'ewr']);
+  const trip = data([william, mary], [his, hers, dinner]);
+  expect(heads(trip)).toEqual(['20 wm', '24 wm']);
+  expect(layOut(trip)[0]!.entries.map(({ who, named, column }) => [who, named, column])).toEqual([['William', true, 1], ['Mary', true, 1]]);
+
+  // Two places for a ride in one column say whose they are.
+  const slots = (['w', 'm'] as const).map((id): RideSlot => ({ plan_id: id, edge: 'end', text: 'Add ride from EWR', open: true, who: id, ride: null, travelers: [id] }));
+  const { container } = render(<Itinerary base='/trips/t1' data={{ ...trip, slots }} />);
+  expect([...container.querySelectorAll('.lane-slot .plan-who-named')].map((who) => who.textContent)).toEqual(['w: ', 'm: ']);
+
+  // Someone with a plan of their own for a flight that is also there for everyone.
+  expect(heads(data([william, mary], [theirs('United 649', ''), hers]))).toEqual(['20 wm']);
+  // A train, or an airline the server does not know.
+  const amtrak = (who: string, title: string, provider: string | null = null) => theirs(title, who, { kind: 'train', provider }, null, ['NYP', 'WAS']);
+  expect(heads(data([william, mary], [amtrak('w', 'Amtrak 171'), amtrak('m', 'Train 171', 'Amtrak')]))).toEqual(['20 wm']);
+
+  const others = [
+    theirs('United 650', 'm', {}, 'UA 650'),
+    theirs('Delta 649', 'm', {}, 'DL 649'),
+    theirs('United 649', 'm', {}, 'UA 649', ['SFO', 'ORD']),
+    theirs('United 649', 'm', { start_date: '2026-12-21' }),
+    theirs('United 649', 'm', { end_place: null }),
+    theirs('Flight home', 'm', {}, null),
+  ];
+  for (const other of others) expect(layOut(data([william, mary], [his, other, dinner])).at(-1)!.columns).toHaveLength(2);
+  expect(layOut(data([william, mary], [theirs('Flight home', 'w', {}, null), theirs('Flight home', 'm', {}, null), dinner])).at(-1)!.columns).toHaveLength(2);
 });
 
 test('a side trip that ends where it began brings someone back', () => {

@@ -30,14 +30,30 @@ final class FlightStatus
     /** @param PlanArray $plan */
     public static function url(array $plan): ?string
     {
-        if ($plan['kind'] !== PlanKind::Flight->value || ! self::isSoon($plan) || preg_match('/^(.*?)\s*#?(\d{1,4})$/', trim($plan['title']), $parts) !== 1) {
+        $flight = self::isSoon($plan) ? self::flight($plan) : null;
+        if ($flight === null) {
+            return null;
+        }
+        [$code, $number] = explode(' ', $flight);
+        $date = Carbon::parse($plan['start_date']);
+
+        return "https://www.flightstats.com/v2/flight-tracker/{$code}/{$number}?".http_build_query(['year' => $date->year, 'month' => $date->month, 'date' => $date->day]);
+    }
+
+    /**
+     * "UA 649", however the title writes it. Null when it does not say, or the airline is not known.
+     *
+     * @param  PlanArray  $plan
+     */
+    public static function flight(array $plan): ?string
+    {
+        if ($plan['kind'] !== PlanKind::Flight->value || preg_match('/^(.*?)\s*#?(\d{1,4})$/', trim($plan['title']), $parts) !== 1) {
             return null;
         }
         // "UA 649", "United 649", or "Flight 649" with the airline in its own field.
         $code = self::code($parts[1]) ?? self::code($plan['provider'] ?? '');
-        $date = Carbon::parse($plan['start_date']);
 
-        return $code === null ? null : "https://www.flightstats.com/v2/flight-tracker/{$code}/".(int) $parts[2].'?'.http_build_query(['year' => $date->year, 'month' => $date->month, 'date' => $date->day]);
+        return $code === null ? null : $code.' '.(int) $parts[2];
     }
 
     private static function code(string $airline): ?string

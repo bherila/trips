@@ -22,7 +22,7 @@ function List({ days }: { days: Day[] }) {
       <ul className='mt-3 space-y-3'>
         {day.entries.map((entry) => (
           <li key={entry.key} className={entry.is === 'slot' ? undefined : 'plan-card'}>
-            {entry.is === 'slot' ? <Slot slot={entry.slot} named={false} /> : <Card entry={entry} />}
+            {entry.is === 'slot' ? <Slot slot={entry.slot} named='never' /> : <Card entry={entry} />}
           </li>
         ))}
       </ul>
@@ -94,7 +94,7 @@ function Row({ entry, columns }: { entry: Entry; columns: Column[] }) {
     <div className='lane-row'>
       <Cells columns={columns} here={entry.here} />
       {entry.is === 'slot' ? (
-        <div className={`lane-slot tone-${tone}`} {...place}><Slot slot={entry.slot} named /></div>
+        <div className={`lane-slot tone-${tone}`} {...place}><Slot slot={entry.slot} named={named ? 'always' : 'narrow'} /></div>
       ) : (
         <div className={`plan-card ${everyone ? 'plan-everyone' : `tone-${tone}`}`} {...place}>
           <div className={named ? 'plan-who plan-who-named' : 'plan-who'}>{everyone ? 'Everyone' : who}</div>
@@ -183,8 +183,9 @@ function LegEnds({ leg, kind }: { leg: Leg; kind: string }) {
 }
 
 /** Where a ride could go, before or after a flight. */
-function Slot({ slot, named }: { slot: RideSlot; named: boolean }) {
-  const text = <span>{named && <span className='plan-who'>{slot.who}: </span>}{slot.text}</span>;
+/** It says whose it is always, only where there are no columns, or never. */
+function Slot({ slot, named }: { slot: RideSlot; named: 'always' | 'narrow' | 'never' }) {
+  const text = <span>{named !== 'never' && <span className={named === 'always' ? 'plan-who plan-who-named' : 'plan-who'}>{slot.who}: </span>}{slot.text}</span>;
   const look = slot.open ? 'ride-slot ride-slot-open' : 'ride-slot';
   if (slot.ride === null) return <div className={look}>{text}</div>;
 

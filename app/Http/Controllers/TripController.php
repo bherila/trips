@@ -75,6 +75,8 @@ final class TripController extends Controller
             'hasMail' => $viewer->canEdit() && TripAddress::domain() !== null,
             'comments' => $trip->comments()->with('author')->latest('id')->limit(self::COMMENTS_SHOWN)->get()->reverse()->map(fn (Comment $c): array => $c->present($user))->values()->all(),
             'commentEmails' => $viewer->membership->comment_emails ?? true,
+            // Only someone who is going has rides.
+            'rideEmails' => $viewer->traveler() === null ? null : ($viewer->membership->ride_emails ?? true),
             'props' => [
                 'page' => 'trip',
                 'mail' => $viewer->canEdit() ? self::mail($trip, $user) : null,

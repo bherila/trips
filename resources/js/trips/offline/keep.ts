@@ -94,7 +94,7 @@ export async function keepTrips(state: State): Promise<void> {
   if (before !== null && before.user !== state.user) await forgetPages();
 
   const pages = await caches.open(PAGES);
-  const kept = (await pages.keys()).map(({ url }) => new URL(url));
+  let kept = (await pages.keys()).map(({ url }) => new URL(url));
   const tripOf = ({ pathname }: URL) => /^\/trips\/([^/]+)$/.exec(pathname)?.[1] ?? null;
   const theirs = new Set(state.trips);
   for (const url of kept) {
@@ -108,16 +108,18 @@ export async function keepTrips(state: State): Promise<void> {
   const wanted = [OFFLINE, '/trips', ...trips.map((trip) => `/trips/${trip}`)];
   // A page over the limit is not refreshed, so after a release its files would be gone.
   for (const url of kept) if (!wanted.includes(url.pathname)) await pages.delete(url.href);
+  // Without the pages just deleted: a trip that was only there for one traveler still has to be fetched.
+  kept = (await pages.keys()).map(({ url }) => new URL(url));
   const have = new Set(kept.map(({ pathname }) => pathname));
   const everything = before === null || before.user !== state.user || before.build !== state.build || Date.now() - before.at > FRESH;
   const files = await caches.open(FILES);
   const built = everything ? await builtFiles() : null;
+  let complete = true;
   if (built !== null) {
     const there = new Set((await files.keys()).map(({ url }) => new URL(url).pathname));
     // Before the pages that need them.
-    await Promise.all(built.filter((file) => !there.has(file)).map((file) => files.add(file).catch(() => {})));
+    await Promise.all(built.filter((file) => !there.has(file)).map((file) => files.add(file).catch(() => { complete = false; })));
   }
-  let complete = true;
   for (const url of wanted) if (everything || !have.has(url)) complete = await fetchPage(url) && complete;
   if (!everything || !complete || built === null) return;
 

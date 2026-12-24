@@ -1,13 +1,13 @@
 import * as React from 'react';
 
-import { send } from './api';
+import { ApiError, send } from './api';
 import { FormDialog, TextField } from './form';
 import type { Ride } from './types';
 
-interface RideDialogProps { ride: Ride; base: string; me: string | null; onClose: () => void; onSaved: () => Promise<void>; onDetails: (() => void) | null }
+interface RideDialogProps { ride: Ride; base: string; me: string | null; onClose: () => void; onSaved: () => Promise<void>; /** The page is behind: someone else changed this ride. */ onStale: () => void; onDetails: (() => void) | null }
 
 /** Who gets someone to their flight, or from it. The answer is one tap: a person, a service, public transit or nobody. */
-export function RideDialog({ ride, base, me, onClose, onSaved, onDetails }: RideDialogProps) {
+export function RideDialog({ ride, base, me, onClose, onSaved, onStale, onDetails }: RideDialogProps) {
   const [picked, setPicked] = React.useState(ride.choice === 'driver' ? ride.driver_id ?? '' : ride.choice === 'open' ? '' : ride.choice);
   const [name, setName] = React.useState(ride.driver_name ?? '');
   const [route, setRoute] = React.useState(ride.route ?? '');
@@ -24,15 +24,23 @@ export function RideDialog({ ride, base, me, onClose, onSaved, onDetails }: Ride
   ];
 
   const save = async () => {
-    await send('PUT', `${base}/rides`, {
+    const answer = {
       plan_id: ride.plan_id,
       edge: ride.edge,
       ride_id: ride.ride_id,
+      version: ride.version,
       choice: driver ? 'driver' : picked,
       driver_id: driver?.id ?? null,
       driver_name: picked === 'other' ? name : null,
       route: picked === 'transit' ? route : null,
-    });
+    };
+    try {
+      await send('PUT', `${base}/rides`, answer);
+    } catch (problem) {
+      // Opened again, it has to show what is there now.
+      if (problem instanceof ApiError && 'plan' in problem.fields) onStale();
+      throw problem;
+    }
     await onSaved();
   };
 

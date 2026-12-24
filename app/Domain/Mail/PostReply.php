@@ -5,6 +5,7 @@ namespace App\Domain\Mail;
 use App\Domain\Trips\PostComment;
 use App\Models\Comment;
 use App\Models\Membership;
+use App\Models\PostedReply;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -29,12 +30,13 @@ final class PostReply
                 continue;
             }
             $key = hash('sha256', $reply->id.'|'.$membership->id);
-            if (Comment::query()->where('source_key', $key)->exists()
+            if (PostedReply::query()->whereKey($key)->exists() || Comment::query()->where('source_key', $key)->exists()
                 || RateLimiter::attempt('comment-replies:'.$person->id, self::PER_HOUR, fn (): bool => true, 3600) === false) {
                 continue;
             }
             try {
                 $posted += $this->post->handle($person, $membership->trip, $reply->text, $key)->wasRecentlyCreated ? 1 : 0;
+                PostedReply::query()->createOrFirst(['source_key' => $key]);
             } catch (ModelNotFoundException) {
                 // They were removed from the trip a moment ago.
             }

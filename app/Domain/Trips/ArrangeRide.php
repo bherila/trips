@@ -9,7 +9,6 @@ use App\Models\Plan;
 use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,9 +28,12 @@ final class ArrangeRide
     {
         Viewer::of($actor, $trip)->mustEdit();
 
-        DB::transaction(function () use ($actor, $trip, $data): void {
+        RideNews::watch($actor, $trip, function () use ($actor, $trip, $data): void {
             $transfer = array_find(Transfer::all(self::lanes($trip)), fn (Transfer $t): bool => $t->plan->id === $data['plan_id'] && $t->edge === $data['edge'] && $t->by?->id === ($data['ride_id'] ?? null))
-                ?? throw ValidationException::withMessages(['plan' => 'That ride has changed since you opened this. Close it and look again.']);
+                ?? throw self::changed();
+            if (isset($data['version']) && ! hash_equals($transfer->version(), $data['version'])) {
+                throw self::changed();
+            }
             if (! $transfer->isSimple()) {
                 throw ValidationException::withMessages(['plan' => 'That ride was changed by hand. Edit it on the itinerary.']);
             }
@@ -54,11 +56,14 @@ final class ArrangeRide
         });
     }
 
-    /** @return array<string, Lane> as they are now, with the trip locked */
+    private static function changed(): ValidationException
+    {
+        return ValidationException::withMessages(['plan' => 'That ride has changed since you opened this. Close it and look again.']);
+    }
+
+    /** @return array<string, Lane> as they are now: RideNews has locked the trip */
     private static function lanes(Trip $trip): array
     {
-        Trip::query()->whereKey($trip->id)->lockForUpdate()->first();
-
         return Lane::all($trip, $trip->plans()->with('travelers')->orderBy('starts_at')->orderBy('id')->get());
     }
 

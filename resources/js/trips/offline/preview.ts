@@ -51,6 +51,8 @@ function show(id: string, body: PlanBody, names: Record<string, string>, old: It
       price: body.price_cents === null ? null : `${(body.price_cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${body.currency}`,
     },
     leg,
+    // Known until something it is taken from changes.
+    flight: old?.plan.kind === body.kind && old.plan.title === body.title && old.plan.provider === body.provider ? old.flight : null,
     status: null,
     // Its plan is on this device, so it opens as a plan and not as a ride.
     ride: null,

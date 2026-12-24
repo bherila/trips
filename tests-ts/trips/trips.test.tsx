@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { Comments } from '@/trips/Comments';
 import { airportCode, dayWords, endDate, loadAirports } from '@/trips/legs';
+import { refreshLive } from '@/trips/live';
 import { PageActions } from '@/trips/PageActions';
 import { toCents } from '@/trips/PlanDialog';
 
@@ -263,14 +264,82 @@ test('comment emails are turned off at once, and back on if that was not saved',
   const box = screen.getByLabelText('Email me about new comments');
   expect(box).toBeChecked();
   fetchMock.mockResolvedValueOnce(answer(200, { ok: true }));
-  await act(async () => { fireEvent.click(box); });
+  await act(async () => {
+    fireEvent.click(box);
+    // Not again before the first is saved: the two could arrive in the wrong order.
+    await Promise.resolve();
+  });
   expect([fetchMock.mock.calls[0][0], sentBody(0)]).toEqual(['/trips/t1/comment-emails', { on: false }]);
   expect(box).not.toBeChecked();
+  expect(box).toBeEnabled();
 
   fetchMock.mockResolvedValueOnce(answer(500, {}));
   await act(async () => { fireEvent.click(box); });
   expect(box).not.toBeChecked();
   expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('an email choice waits for the one before it, and only travelers have one about rides', async () => {
+  const { rerender } = render(<Comments base='/trips/t1' isOwner={false} emails rideEmails initial={[]} />);
+  let finish: (value: unknown) => void = () => undefined;
+  fetchMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const box = screen.getByLabelText('Email me when my rides change');
+  fireEvent.click(box);
+  expect(box).toBeDisabled();
+  await act(async () => { finish(answer(200, { ok: true })); });
+  expect(box).toBeEnabled();
+  expect([fetchMock.mock.calls[0][0], sentBody(0)]).toEqual(['/trips/t1/ride-emails', { on: false }]);
+  rerender(<Comments base='/trips/t1' isOwner={false} emails initial={[]} />);
+  expect(screen.queryByLabelText('Email me when my rides change')).toBeNull();
+});
+
+test('a refresh brings the comments of others, and keeps the draft and what was done here meanwhile', async () => {
+  const comment = (id: number, body: string) => ({ id, author: 'Mary', mine: true, body, at: '2026-12-24T00:00:00Z' });
+  const page = (...comments: object[]) => {
+    const section = document.createElement('section');
+    section.id = 'comments';
+    section.dataset.comments = JSON.stringify(comments);
+
+    return answer(200, `<title>Christmas</title><div id="live"></div>${section.outerHTML}`);
+  };
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"></div>');
+  render(<Comments base='/trips/t1' isOwner emails initial={[comment(1, 'One')]} />);
+  const shown = () => screen.queryAllByRole('listitem').map((item) => item.lastChild?.textContent);
+  const box = screen.getByLabelText('Add a comment');
+  fireEvent.change(box, { target: { value: 'A draft' } });
+  fetchMock.mockResolvedValueOnce(page(comment(1, 'One'), comment(2, 'Two')));
+  await act(async () => { await refreshLive(); });
+  expect(shown()).toEqual(['One', 'Two']);
+  expect(box).toHaveValue('A draft');
+
+  // Posted and deleted after the page was asked for: its answer does not know.
+  let finish: (value: unknown) => void = () => undefined;
+  fetchMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const refreshed = refreshLive();
+  await new Promise((resolve) => { setTimeout(resolve, 5); });
+  fetchMock.mockResolvedValueOnce(answer(201, comment(3, 'A draft'))).mockResolvedValueOnce(answer(204, ''));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Comment' })); });
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /^Delete/ })[0]!); });
+  await act(async () => { finish(page(comment(1, 'One'), comment(2, 'Two'))); await refreshed; });
+  expect(shown()).toEqual(['Two', 'A draft']);
+
+  // Someone deleted it since: the next answer knows better.
+  await new Promise((resolve) => { setTimeout(resolve, 5); });
+  fetchMock.mockResolvedValueOnce(page(comment(2, 'Two')));
+  await act(async () => { await refreshLive(); });
+  expect(shown()).toEqual(['Two']);
+});
+
+test('someone makes a link for their calendar and turns it off', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="calendar">Calendar</button></div>');
+  render(<PageActions initial={props} />);
+  fetchMock.mockResolvedValueOnce(answer(200, { url: null })).mockResolvedValueOnce(answer(200, { url: 'https://trips.example.test/api/calendars/abc.ics' })).mockResolvedValueOnce(answer(200, { url: null }));
+  fireEvent.click(screen.getByText('Calendar'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Make a link' }));
+  expect(await screen.findByRole('link', { name: 'Open in your calendar app' })).toHaveAttribute('href', 'webcal://trips.example.test/api/calendars/abc.ics');
+  fireEvent.click(screen.getByRole('button', { name: 'turn it off' }));
+  await screen.findByRole('button', { name: 'Make a link' });
+  expect(fetchMock.mock.calls.map(([url, { method }]) => `${method} ${url}`)).toEqual(['GET /trips/t1/calendar', 'POST /trips/t1/calendar', 'DELETE /trips/t1/calendar']);
 });
 
 test('a person saves their own AI key in settings', async () => {
@@ -317,7 +386,7 @@ test('an administrator changes the daily limit without typing the key again', as
   expect(sentBody(0)).toEqual({ provider: 'anthropic', key: null, daily_limit_cents: 150 });
 });
 
-const pickup = { plan_id: 'f1', edge: 'end', ride_id: null, title: 'Ride from EWR', detail: 'Benjamin arrives on Wednesday, Dec 23 at 4:25 PM.', choice: 'open', driver_id: null, driver_name: null, route: null, drivers: [{ id: 'm', name: 'Mary' }] };
+const pickup = { plan_id: 'f1', edge: 'end', ride_id: null, version: 'v1', title: 'Ride from EWR', detail: 'Benjamin arrives on Wednesday, Dec 23 at 4:25 PM.', choice: 'open', driver_id: null, driver_name: null, route: null, drivers: [{ id: 'm', name: 'Mary' }] };
 
 function openRide(ride: object, plan?: object) {
   const button = document.createElement('button');
@@ -346,7 +415,7 @@ test('a place for a ride asks who is driving, and someone else needs a name', as
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await screen.findByText('Mary picks up Benjamin');
   expect(fetchMock.mock.calls[0].slice(0, 1)).toEqual(['/trips/t1/rides']);
-  expect(sentBody(0)).toEqual({ plan_id: 'f1', edge: 'end', ride_id: null, choice: 'driver', driver_id: 'm', driver_name: null, route: null });
+  expect(sentBody(0)).toEqual({ plan_id: 'f1', edge: 'end', ride_id: null, version: 'v1', choice: 'driver', driver_id: 'm', driver_name: null, route: null });
 });
 
 test('public transit says which line', async () => {
@@ -361,10 +430,13 @@ test('"no ride needed" can be changed, and a ride opens its details', async () =
   openRide({ ...pickup, choice: 'none' });
   expect(await screen.findByLabelText('No ride needed')).toBeChecked();
   fetchMock.mockResolvedValueOnce(answer(422, { message: 'That ride has changed since you opened this.', errors: { plan: ['That ride has changed since you opened this.'] } }));
+  fetchMock.mockResolvedValueOnce(answer(200, '<title>Christmas</title><div id="live">Mary picks up Benjamin</div>'));
   fireEvent.click(screen.getByLabelText('Not decided yet'));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('has changed');
   expect(sentBody(0)).toMatchObject({ choice: 'open', driver_id: null });
+  // The page behind it now shows what someone else chose, for when it is opened again.
+  expect(document.getElementById('live')).toHaveTextContent('Mary picks up Benjamin');
 });
 
 test('the fields most people skip stay closed until they are needed', async () => {

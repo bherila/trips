@@ -77,7 +77,11 @@ removes any that no longer hold.
   person's address as `From`, can post comments as them on that trip: up to 30 an hour, visible to
   everyone on it, and deletable. It ends when the person leaves the trip.
 - **A "stop these emails" link works for whoever holds it.** It is signed with `APP_KEY`, needs no sign-in
-  and does not expire. It can only turn off one person's comment emails for one trip.
+  and does not expire. It can only turn off one person's emails about comments, or about their rides, for one trip.
+- **A calendar address is a secret.** Whoever has it can read one person's plans on one trip without signing
+  in: titles, times, places and providers, but no confirmation numbers, prices or notes. Calendar services
+  keep it, and it is in the web server's access log. The person can replace it or turn it off, and it ends
+  when they leave the trip. See [docs/CALENDAR.md](docs/CALENDAR.md).
 - **The identity provider says who is an administrator.** `SiteAdmin` asks it on each use, and takes no
   answer as a no; the provider answers only for clients it lists for that. An administrator can change
   the AI key for everyone and its daily limit, and gets no access to anyone's trips.

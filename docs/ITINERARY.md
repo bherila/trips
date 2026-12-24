@@ -41,6 +41,7 @@ A trip with one traveler is a list. With more, people have columns from 768 px, 
 This comes from flights and trains only. Nobody has to say it.
 
 - **Together**: their latest flight or train is the same one. Before anyone's first, that first one counts.
+- **Booked separately**: two plans are the same flight or train when the number, the day it leaves and both places are the same. "United 649" and "UA 649" are the same number, and "EWR" and "Newark (EWR)" the same place. Both plans stay, each with its own card and confirmation number. A plan that does not say all of that is only the same as itself.
 - **Split up**: from the start of the day on which one of them takes a flight or train without the other.
 - **Join**: from the start of the day on which they take one together. If either of them also takes another that day, as when they meet at a connection, it is from the next day: until then they keep their own columns, and the flight they share goes across both.
 - **Back from a side trip**: someone whose flight or train ends where the side trip began is with the others again from the next day. The two places have to be written the same way, so leaving from JFK and coming back to LGA does not count.
@@ -80,5 +81,7 @@ Every flight or train has a place for a ride to it and from it, except at a conn
 | Someone else | Their name as the provider |
 | No ride needed | A mark on that end of the flight |
 
-- A ride starts 2 hours 45 minutes before departure or 25 minutes after arrival. It moves with the flight until someone sets its time.
+- A ride starts 2 hours 45 minutes before departure or 25 minutes after arrival. It moves with the flight until someone sets its time. While the flight has no time, the ride moves when its day does and has no time either.
+- An answer is saved only if the ride is still as the person saw it (`Transfer::version`). Otherwise they are told, and the page shows what is there now.
+- The driver and the passengers get an email when a ride is new, changed or gone (docs/MAIL.md).
 - Someone who can only view the trip sees just the rides that are missing where the trip is.

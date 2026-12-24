@@ -34,6 +34,14 @@ final class RateLimits
 
     public const COMMENTS_PER_MINUTE = 20;
 
+    /** Changes to plans, travelers and rides can email everyone on a ride: per person who makes them, on the site and through their AI apps together. */
+    public const RIDE_NEWS_PER_MINUTE = 60;
+
+    public const RIDE_NEWS_PER_HOUR = 600;
+
+    /** Calendar apps reading plans, from one address. A calendar service reads many people's from the same one. */
+    public const CALENDARS_PER_MINUTE = 300;
+
     /** Reading an email calls an AI service: per person. */
     public const EMAIL_READS_PER_HOUR = 30;
 
@@ -103,6 +111,13 @@ final class RateLimits
 
         RateLimiter::for('inbound-mail', fn (Request $request): Limit => Limit::perMinute(self::INBOUND_MAIL_PER_MINUTE)
             ->by('ip:'.$request->ip()));
+
+        RateLimiter::for('calendars', fn (Request $request): Limit => Limit::perMinute(self::CALENDARS_PER_MINUTE)->by('ip:'.$request->ip()));
+
+        RateLimiter::for('ride-news', fn (Request $request): array => [
+            Limit::perMinute(self::RIDE_NEWS_PER_MINUTE)->by('minute:'.self::actor($request)),
+            Limit::perHour(self::RIDE_NEWS_PER_HOUR)->by('hour:'.self::actor($request)),
+        ]);
 
         RateLimiter::for('comments', fn (Request $request): Limit => Limit::perMinute(self::COMMENTS_PER_MINUTE)
             ->by(self::actor($request)));

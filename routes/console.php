@@ -1,9 +1,10 @@
 <?php
 
 use App\Models\ForwardedEmail;
+use App\Models\PostedReply;
 use Illuminate\Support\Facades\Schedule;
 
-Schedule::command('model:prune', ['--model' => [ForwardedEmail::class]])->daily();
+Schedule::command('model:prune', ['--model' => [ForwardedEmail::class, PostedReply::class]])->daily();
 
 // AI apps that registered and were never used again, and tokens that ended (docs/AI_CONNECTION.md).
 Schedule::command('bherila-auth:prune-dynamic-clients')->daily();

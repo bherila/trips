@@ -70,6 +70,8 @@ export interface Ride {
   plan_id: string;
   edge: 'start' | 'end';
   ride_id: string | null;
+  /** The answer as it was shown, for the server to notice a newer one. */
+  version: string;
   title: string;
   detail: string;
   choice: 'driver' | 'transit' | 'rideshare' | 'other' | 'none' | 'open';
@@ -91,6 +93,8 @@ export interface Item {
   plan: Plan & { when: string; route: string | null; price: string | null; can_edit: boolean };
   /** Null unless it is a flight or train that says both places. */
   leg: Leg | null;
+  /** Which flight it is, "UA 649", however the title writes it. Null when it does not say. */
+  flight: string | null;
   /** Where to look up whether a flight is on time, near its day. */
   status: string | null;
   ride: Ride | null;
