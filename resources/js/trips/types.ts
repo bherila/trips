@@ -38,6 +38,7 @@ export interface TripProps {
   zone: string | null;
   /** Which traveler the person looking is, if any. */
   me: string | null;
+  itinerary: ItineraryData;
 }
 
 export type PlanKind = 'flight' | 'train' | 'lodging' | 'car' | 'ride' | 'event';
@@ -78,6 +79,51 @@ export interface Ride {
   route: string | null;
   /** Travelers who are not on that flight. */
   drivers: Traveler[];
+}
+
+/** One end of a flight or train on its card (App\Domain\Plans\Leg). */
+interface LegEnd { place: string; time: string | null; zone: string | null; day: string | null }
+
+export interface Leg { from: LegEnd; to: LegEnd; duration: string | null }
+
+/** A plan as its card shows it, and the moments it starts and ends in UTC. */
+export interface Item {
+  plan: Plan & { when: string; route: string | null; price: string | null; can_edit: boolean };
+  /** Null unless it is a flight or train that says both places. */
+  leg: Leg | null;
+  /** Where to look up whether a flight is on time, near its day. */
+  status: string | null;
+  ride: Ride | null;
+  starts_at: string;
+  ends_at: string | null;
+}
+
+/** A place where a ride could go, at one end of a flight or train. */
+export interface RideSlot {
+  plan_id: string;
+  edge: 'start' | 'end';
+  text: string;
+  open: boolean;
+  who: string;
+  /** Null when the person looking may not arrange it. */
+  ride: Ride | null;
+  travelers: string[];
+}
+
+/** When someone is there: a moment when their flight says, and always the day if it is known. */
+interface Edge { at: string | null; on: string | null }
+
+export interface Lane extends Traveler { detail: string; from: Edge; until: Edge }
+
+/** App\Domain\Trips\Itinerary, which days.ts lays out by day and column. */
+export interface ItineraryData {
+  /** In the order people were added. */
+  lanes: Lane[];
+  /** In the order they start. */
+  items: Item[];
+  slots: RideSlot[];
+  /** The one traveler to show, or null for everyone. */
+  only: string | null;
 }
 
 export interface Comment { id: number; author: string; mine: boolean; body: string; at: string }

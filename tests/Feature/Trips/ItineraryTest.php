@@ -18,44 +18,35 @@ final class ItineraryTest extends TestCase
         $c = $this->christmas();
         $view = $this->itinerary($c['benjamin'], $c['trip']);
 
-        $names = array_column($view['lanes'], 'name');
-        self::assertEqualsCanonicalizing(['Benjamin', 'Katherine', 'Mary'], $names);
+        self::assertSame(['Benjamin', 'Katherine', 'Mary'], array_column($view['lanes'], 'name'));
         self::assertSame('Everyone is together from Wednesday, Dec 23 to Sunday, Dec 27.', $view['together']);
-        self::assertSame('From SFO, Dec 23 to 27', collect($view['lanes'])->firstWhere('name', 'Benjamin')['detail'] ?? null);
-        self::assertSame(['Sun, Dec 20', 'Mon to Tue', 'Wed, Dec 23', 'Thu, Dec 24', 'Fri, Dec 25', 'Sat, Dec 26', 'Sun, Dec 27'], array_column($view['blocks'], 'label'));
+        // Benjamin's flights say when they are there, to the minute. Mary has only the trip's dates.
+        self::assertSame(['From SFO, Dec 23 to 27', ['at' => '2026-12-23T21:25:00Z', 'on' => '2026-12-23'], ['at' => '2026-12-27T22:00:00Z', 'on' => '2026-12-27']], [$view['lanes'][0]['detail'], $view['lanes'][0]['from'], $view['lanes'][0]['until']]);
+        self::assertSame([['at' => null, 'on' => '2026-12-20'], ['at' => null, 'on' => '2026-12-28']], [$view['lanes'][2]['from'], $view['lanes'][2]['until']]);
 
-        $rows = collect($view['blocks'])->flatMap(fn (array $b): array => $b['rows'])->keyBy('plan.title');
-        // The pickup is one card across Mary and Katherine, whose columns are neighbours.
-        self::assertSame(2, $rows['Mary picks up Katherine']['span']);
-        self::assertTrue($rows['Christmas Eve dinner']['everyone']);
-        self::assertSame(3, $rows['Christmas Eve dinner']['span']);
-        self::assertSame('8:00 AM PST to 4:25 PM EST', $rows['United 1234']['plan']['when']);
-
-        $here = fn (string $title): array => array_combine($names, $rows[$title]['here']);
-        self::assertFalse($here('Mary picks up Katherine')['Benjamin']);
-        self::assertTrue($here('Mary picks up Katherine')['Katherine']);
-        self::assertTrue($here('Christmas Eve dinner')['Benjamin']);
-        // On the quiet days Katherine has arrived and Benjamin has not.
-        self::assertSame(['Benjamin' => false, 'Katherine' => true, 'Mary' => true], collect($names)->combine($view['blocks'][1]['here'])->sortKeys()->all());
+        $items = collect($view['items'])->keyBy('plan.title');
+        self::assertSame(['United 567', 'Mary picks up Katherine', 'United 1234', 'Christmas Eve dinner', 'Christmas Day lunch', 'Broadway show', 'United 1235'], $items->keys()->all());
+        self::assertSame(['8:00 AM PST to 4:25 PM EST', '2026-12-23T16:00:00Z', '2026-12-23T21:25:00Z'], [$items['United 1234']['plan']['when'], $items['United 1234']['starts_at'], $items['United 1234']['ends_at']]);
     }
 
-    /** One kind of trip: alone it is a list, and a second traveler turns it into columns. */
-    public function test_a_trip_becomes_side_by_side_with_its_second_traveler(): void
+    public function test_a_second_traveler_joins_a_trip(): void
     {
         $benjamin = $this->person('Benjamin');
         $trip = $this->trip($benjamin);
         $url = "/trips/{$trip->id}";
         $this->actingAs($benjamin)->postJson("{$url}/plans", $this->planInput(['kind' => 'flight', 'title' => 'United 1234', 'start_date' => '2026-12-20']))->assertCreated();
         $this->postJson("{$url}/plans", $this->planInput())->assertCreated();
-        $this->get($url)->assertOk()->assertSee('United 1234')->assertDontSee('trip-grid')->assertSee('Add ride from the airport');
+        $this->get($url)->assertOk()->assertSee('United 1234')->assertSee('Add ride from the airport');
 
         $this->postJson("{$url}/travelers", ['name' => 'Junior'])->assertCreated();
-        $this->get($url)->assertOk()->assertSee('trip-grid')->assertDontSee('has no ride');
+        $this->get($url)->assertOk()->assertDontSee('has no ride');
+        self::assertSame(['Benjamin', 'Junior'], array_column($this->itinerary($benjamin, $trip)['lanes'], 'name'));
         // The flight stays Benjamin's. The dinner is for whoever is on the trip.
         self::assertSame(['Benjamin'], Plan::query()->where('kind', PlanKind::Flight)->sole()->travelers->pluck('name')->all());
 
         $junior = $trip->travelers()->where('name', 'Junior')->value('id');
-        $this->get("{$url}?traveler={$junior}")->assertOk()->assertSee('Dinner')->assertDontSee('United 1234')->assertDontSee('trip-grid');
+        $this->get("{$url}?traveler={$junior}")->assertOk()->assertSee("Only Junior's plans", false)->assertSee(e("\"only\":\"{$junior}\""), false);
+        $this->get("{$url}?traveler=nobody")->assertOk()->assertSee(e('"only":null'), false);
     }
 
     public function test_a_plan_is_for_the_people_chosen_or_the_usual_ones(): void
@@ -104,11 +95,7 @@ final class ItineraryTest extends TestCase
         $benjamin = [$c['travelers']['benjamin']];
         $home = Plan::query()->where('title', 'United 1235')->firstOrFail();
         $home->update(['start_has_time' => false, 'starts_local' => '2026-12-27 00:00:00', 'starts_at' => '2026-12-27 05:00:00']);
-        $this->plan($c['trip'], PlanKind::Event, 'Brunch', '2026-12-27 11:00');
-        $view = $this->itinerary($c['mary'], $c['trip']);
-
-        $brunch = collect($view['blocks'])->flatMap(fn (array $b): array => $b['rows'])->firstWhere('plan.title', 'Brunch');
-        self::assertTrue(array_combine(array_column($view['lanes'], 'name'), $brunch['here'] ?? [])['Benjamin']);
+        self::assertSame(['at' => null, 'on' => '2026-12-27'], collect($this->itinerary($c['mary'], $c['trip'])['lanes'])->firstWhere('name', 'Benjamin')['until'] ?? null);
 
         // Any ride that day will do, and only that day.
         $toEwr = 'Benjamin has no ride to EWR on Sunday, Dec 27.';

@@ -1,6 +1,6 @@
 /**
- * Pages are rendered by the server. After a change, fetch this page again and swap the parts that
- * changed, so there is one renderer and the reader keeps their place.
+ * After a change, fetch this page again: swap the part the server renders, and hand back the data that
+ * React shows the rest from. The reader keeps their place.
  */
 let latest = 0;
 

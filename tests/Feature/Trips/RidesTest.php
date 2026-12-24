@@ -24,8 +24,7 @@ final class RidesTest extends TestCase
     /** @return array<string, array<string, mixed>|null> each place for a ride as this person sees it, by its text */
     private function slots(User $user, Trip $trip): array
     {
-        return collect($this->itinerary($user, $trip)['blocks'])->flatMap(fn (array $b): array => $b['rows'])
-            ->flatMap(fn (array $row): array => [...$row['before'], ...$row['after']])
+        return collect($this->itinerary($user, $trip)['slots'])
             ->mapWithKeys(fn (array $slot): array => ["{$slot['who']}: {$slot['text']}" => $slot['ride']])->all();
     }
 
@@ -46,9 +45,9 @@ final class RidesTest extends TestCase
     /** @return array{string|null, string|null} how a ride is arranged and by which route, as its dialog opens */
     private function arranged(User $user, Trip $trip, Plan $ride): array
     {
-        $row = collect($this->itinerary($user, $trip)['blocks'])->flatMap(fn (array $b): array => $b['rows'])->firstWhere('plan.id', $ride->id);
+        $item = collect($this->itinerary($user, $trip)['items'])->firstWhere('plan.id', $ride->id);
 
-        return [$row['ride']['choice'] ?? null, $row['ride']['route'] ?? null];
+        return [$item['ride']['choice'] ?? null, $item['ride']['route'] ?? null];
     }
 
     /** @return list<string> */
@@ -71,10 +70,9 @@ final class RidesTest extends TestCase
         $guest = $this->person('Guest');
         $this->share($c['trip'], $guest);
         self::assertSame(['Benjamin: No ride yet from EWR' => null, 'Benjamin: No ride yet to EWR' => null], $this->slots($guest, $c['trip']));
-        $this->actingAs($guest)->get("/trips/{$c['trip']->id}")->assertOk()->assertSee('No ride yet from EWR')->assertDontSee('data-ride');
+        $this->actingAs($guest)->get("/trips/{$c['trip']->id}")->assertOk()->assertSee('No ride yet from EWR')->assertDontSee('Add ride');
         $this->choose($c['flight'], 'end', 'none')->assertForbidden();
-        $this->actingAs($c['mary'])->get("/trips/{$c['trip']->id}")->assertOk()->assertSee('Add ride from EWR')->assertSee('aria-label="Edit United 1234"', false);
-        $this->get("/trips/{$c['trip']->id}?traveler={$c['travelers']['katherine']->id}")->assertSee('Add ride to DEN')->assertDontSee('Add ride to SFO');
+        $this->actingAs($c['mary'])->get("/trips/{$c['trip']->id}")->assertOk()->assertSee('Add ride from EWR');
     }
 
     public function test_a_connection_has_no_place_for_a_ride_and_a_trip_alone_does(): void
@@ -85,7 +83,7 @@ final class RidesTest extends TestCase
         $this->plan($trip, PlanKind::Flight, 'Second', '2026-12-20 10:30', '2026-12-20 13:00', more: ['start_place' => 'ORD', 'end_place' => 'EWR']);
         self::assertSame(['Benjamin: Add ride to SFO', 'Benjamin: Add ride from EWR'], array_keys($this->slots($benjamin, $trip)));
         self::assertSame([], $this->itinerary($benjamin, $trip)['gaps']);
-        $this->actingAs($benjamin)->get("/trips/{$trip->id}")->assertOk()->assertSee('Add ride from EWR')->assertDontSee('ORD</span>', false);
+        $this->actingAs($benjamin)->get("/trips/{$trip->id}")->assertOk()->assertSee('Add ride from EWR')->assertDontSee('ride from ORD')->assertDontSee('ride to ORD');
     }
 
     public function test_a_traveler_says_who_picks_them_up(): void
@@ -113,7 +111,6 @@ final class RidesTest extends TestCase
         $this->choose($c['flight'], 'end', 'transit', $transit)->assertOk();
         self::assertSame(['Public transit for Benjamin from EWR', 'Public transit: AirTrain, then NJ Transit', 'Terminal C', ['Benjamin']], [$ride->refresh()->title, $ride->provider, $ride->notes, $this->on($ride)]);
         self::assertSame(['transit', 'AirTrain, then NJ Transit'], $this->arranged($c['benjamin'], $c['trip'], $ride));
-        $this->get("/trips/{$c['trip']->id}")->assertSee('<div class="plan-detail">AirTrain, then NJ Transit</div>', false);
         $this->choose($c['flight'], 'end', 'transit', ['route' => str_repeat('x', 65)] + $transit)->assertJsonValidationErrors('route');
         $this->choose($c['flight'], 'end', 'transit', ['route' => null] + $transit)->assertOk();
         self::assertSame('Public transit', $ride->refresh()->provider);

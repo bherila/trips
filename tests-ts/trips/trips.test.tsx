@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 const trip = { title: 'Christmas', destination: null, starts_on: '2026-12-23', ends_on: '2026-12-27', show_confirmations: false, show_prices: false };
-const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, days: { first: '2026-12-23', last: '2026-12-27' }, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b', zone: null };
+const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, days: { first: '2026-12-23', last: '2026-12-27' }, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b', zone: null, itinerary: { lanes: [], items: [], slots: [], only: null } };
 
 function openAddPlan() {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');

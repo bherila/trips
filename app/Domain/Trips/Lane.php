@@ -143,15 +143,6 @@ final readonly class Lane
         return ($this->departure->starts_local ?? $this->endsOn)?->format('Y-m-d');
     }
 
-    /** Whether this traveler is there at a moment, given the local date it falls on. */
-    public function isHere(Carbon $at, string $localDate): bool
-    {
-        return ($this->arrivesAt() !== null ? $at >= $this->arrivesAt() : $localDate >= $this->arrivesOn())
-            && ($this->leavesAt() !== null ? $at < $this->leavesAt() : $localDate <= $this->leavesOn())
-            && ($this->startsOn === null || $localDate >= $this->startsOn->format('Y-m-d'))
-            && ($this->endsOn === null || $localDate <= $this->endsOn->format('Y-m-d'));
-    }
-
     /**
      * Both ends of every journey, each with the ride or car that covers it, if any. `there` marks the
      * arrival and the departure: the ends where someone on the trip may have to help.

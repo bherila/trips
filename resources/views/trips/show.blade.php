@@ -56,31 +56,13 @@
       </div>
     @endforeach
 
-    @if (count($view['lanes']) > 1 && $only === null)
-      @include('trips._grid')
-    @else
-      @foreach ($view['blocks'] as $block)
-        @continue($block['rows'] === [])
-        <section class="mt-8">
-          <h2 class="text-lg font-medium">{{ $block['label'] }}</h2>
-          <ul class="mt-3 space-y-3">
-            @foreach ($block['rows'] as $row)
-              @foreach ($row['before'] as $slot)
-                <li>@include('trips._slot', ['named' => false])</li>
-              @endforeach
-              <li class="plan-card">@include('plans._details', ['plan' => $row['plan'], 'ride' => $row['ride']])</li>
-              @foreach ($row['after'] as $slot)
-                <li>@include('trips._slot', ['named' => false])</li>
-              @endforeach
-            @endforeach
-          </ul>
-        </section>
-      @endforeach
-    @endif
-    @if ($view['blocks'] === [])
+    @if ($view['items'] === [])
       <p class="mt-8">Nothing planned yet.@if ($canEdit) Add a flight, a place to stay or anything else you know so far.@endif</p>
     @endif
   </div>
+  {{-- React lays out the days here (resources/js/trips/Itinerary.tsx). --}}
+  <div id="itinerary"></div>
+  <noscript><p class="mt-8">Turn on JavaScript to see the plans.</p></noscript>
   @include('trips._comments')
   @include('trips._app')
 @endsection

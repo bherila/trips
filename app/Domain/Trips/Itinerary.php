@@ -3,6 +3,8 @@
 namespace App\Domain\Trips;
 
 use App\Domain\Access\Viewer;
+use App\Domain\Plans\FlightStatus;
+use App\Domain\Plans\Leg;
 use App\Domain\Plans\PlanPresenter;
 use App\Models\Plan;
 use App\Models\Traveler;
@@ -10,18 +12,21 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 
 /**
- * A trip day by day. With several travelers it also has a column for each, puts every plan across
- * the people it is for, and says who is there when and who has no ride yet. The number of queries
- * does not grow with travelers or plans. Every plan in it has been through PlanPresenter.
+ * What a trip's page and AI apps show of it: its plans in order, who is there when, and where a ride
+ * could go or is missing. The browser lays this out by day and column (resources/js/trips/days.ts,
+ * docs/ITINERARY.md). The number of queries does not grow with travelers or plans. Every plan in it has
+ * been through PlanPresenter.
  *
  * @phpstan-import-type PlanArray from PlanPresenter
+ * @phpstan-import-type LegArray from Leg
  *
  * @phpstan-type Ride array{plan_id: string, edge: 'end'|'start', ride_id: string|null, title: string, detail: string, choice: string, driver_id: string|null, driver_name: string|null, route: string|null, drivers: list<array{id: string, name: string}>}
- * @phpstan-type Slot array{text: string, open: bool, who: string, ride: Ride|null, column: int, span: int, here: list<bool>, lanes: list<string>}
- * @phpstan-type Row array{plan: PlanArray, ride: Ride|null, before: list<Slot>, after: list<Slot>, column: int, span: int, everyone: bool, with: list<string>, here: list<bool>, lanes: list<string>}
- * @phpstan-type Block array{label: string, detail: string|null, rows: list<Row>, here: list<bool>}
+ * @phpstan-type Slot array{plan_id: string, edge: 'end'|'start', text: string, open: bool, who: string, ride: Ride|null, travelers: list<string>}
+ * @phpstan-type Item array{plan: PlanArray, leg: LegArray|null, status: string|null, ride: Ride|null, starts_at: string, ends_at: string|null}
+ * @phpstan-type Edge array{at: string|null, on: string|null}
+ * @phpstan-type LaneArray array{id: string, name: string, detail: string, from: Edge, until: Edge}
  * @phpstan-type Gap array{plan_id: string, message: string, detail: string}
- * @phpstan-type View array{lanes: list<array{id: string, name: string, detail: string, tone: int}>, blocks: list<Block>, gaps: list<Gap>, zone: string|null, together: string|null}
+ * @phpstan-type View array{lanes: list<LaneArray>, items: list<Item>, slots: list<Slot>, gaps: list<Gap>, zone: string|null, together: string|null}
  */
 final class Itinerary
 {
@@ -32,18 +37,7 @@ final class Itinerary
         $plans = $trip->plans()->with('travelers')->orderBy('starts_at')->orderBy('id')->get();
         $days = TripDays::fromPlans($trip, $plans);
         $lanes = Lane::all($trip, $plans, $days);
-        $joined = array_keys($lanes);
-
-        $covers = [];
-        foreach ($plans as $plan) {
-            $named = $plan->travelers->pluck('id')->all();
-            $covers[$plan->id] = $named === [] ? $joined : array_values(array_intersect($joined, $named));
-        }
-        $order = LaneOrder::best($joined, array_values($covers));
-        $ordered = array_map(fn (string $id): Lane => $lanes[$id], $order);
-
         $transfers = Transfer::all($lanes);
-        $slots = self::slots($transfers, $viewer, $order, $lanes);
         $rides = [];
         foreach ($viewer->canEdit() ? $transfers : [] as $transfer) {
             if ($transfer->by !== null && $transfer->isSimple()) {
@@ -51,110 +45,50 @@ final class Itinerary
             }
         }
 
-        $rowsByDay = [];
-        foreach ($plans as $plan) {
-            $rowsByDay[$plan->starts_local->format('Y-m-d')][] = self::row($plan, $viewer, $covers[$plan->id], $order, $lanes) + [
-                'ride' => $rides[$plan->id] ?? null,
-                'before' => $slots[$plan->id.'start'] ?? [],
-                'after' => $slots[$plan->id.'end'] ?? [],
-            ];
-        }
-
         return [
-            'lanes' => array_map(fn (Lane $lane): array => [
-                'id' => $lane->traveler->id,
-                'name' => $lane->traveler->name,
-                'detail' => self::laneDetail($lane),
-                // The colour follows the order people were added, so it stays put when columns move.
-                'tone' => (int) array_search($lane->traveler->id, $joined, true) % 4 + 1,
-            ], $ordered),
-            'blocks' => self::blocks($rowsByDay, $ordered),
+            'lanes' => array_values(array_map(self::lane(...), $lanes)),
+            'items' => array_map(fn (Plan $plan): array => self::item($plan, $viewer, $rides[$plan->id] ?? null), array_values($plans->all())),
+            'slots' => self::slots($transfers, $viewer, count($lanes)),
             'gaps' => array_map(self::gap(...), array_values(array_filter($transfers, fn (Transfer $t): bool => $t->isMissing(count($lanes))))),
-            'zone' => self::zone($ordered),
-            'together' => self::together($days, $ordered),
+            'zone' => self::zone(array_values($lanes)),
+            'together' => self::together($days, array_values($lanes)),
         ];
     }
 
     /**
-     * Only what one traveler does, for reading as a list.
+     * A traveler, and the moments and days between which they are there.
      *
-     * @param  View  $view
-     * @return View
+     * @return LaneArray
      */
-    public static function only(array $view, string $travelerId): array
+    private static function lane(Lane $lane): array
     {
-        foreach ($view['blocks'] as $i => $block) {
-            $theirs = fn (array $item): bool => in_array($travelerId, $item['lanes'], true);
-            $rows = array_values(array_filter($block['rows'], $theirs));
-            foreach ($rows as $j => $row) {
-                $rows[$j]['before'] = array_values(array_filter($row['before'], $theirs));
-                $rows[$j]['after'] = array_values(array_filter($row['after'], $theirs));
-            }
-            $view['blocks'][$i]['rows'] = $rows;
-        }
-
-        return $view;
-    }
-
-    /**
-     * @param  list<string>  $covers
-     * @param  list<string>  $order
-     * @param  array<string, Lane>  $lanes
-     * @return array{plan: PlanArray, column: int, span: int, everyone: bool, with: list<string>, here: list<bool>, lanes: list<string>}
-     */
-    private static function row(Plan $plan, Viewer $viewer, array $covers, array $order, array $lanes): array
-    {
-        $across = self::across($covers, $order);
-        $day = $plan->starts_local->format('Y-m-d');
-        // A plan with no time counts as the middle of its day, so arrival morning is not "here".
-        $at = $plan->start_has_time ? $plan->starts_at : $plan->starts_at->copy()->addHours(12);
-
-        return $across + [
-            'plan' => PlanPresenter::present($plan, $viewer),
-            'everyone' => count($covers) === count($order) && count($order) > 1,
-            'with' => $across['span'] === max(1, count($covers)) ? [] : array_map(fn (string $id): string => $lanes[$id]->traveler->name, array_slice($covers, 1)),
-            'here' => array_map(fn (string $id): bool => $lanes[$id]->isHere($at, $day), $order),
-            'lanes' => $covers,
-        ];
-    }
-
-    /**
-     * Days with plans, and each stretch of days between them with none.
-     *
-     * @param  array<string, list<Row>>  $rowsByDay
-     * @param  list<Lane>  $lanes
-     * @return list<Block>
-     */
-    private static function blocks(array $rowsByDay, array $lanes): array
-    {
-        ksort($rowsByDay);
-        $blocks = [];
-        $previous = null;
-        foreach ($rowsByDay as $day => $rows) {
-            $date = CarbonImmutable::parse($day);
-            if ($previous !== null && $previous->addDay() < $date) {
-                $blocks[] = self::quiet($previous->addDay(), $date->subDay(), $lanes);
-            }
-            $blocks[] = ['label' => $date->format('D, M j'), 'detail' => null, 'rows' => $rows, 'here' => []];
-            $previous = $date;
-        }
-
-        return $blocks;
-    }
-
-    /**
-     * @param  list<Lane>  $lanes
-     * @return Block
-     */
-    private static function quiet(CarbonImmutable $first, CarbonImmutable $last, array $lanes): array
-    {
-        $noon = Carbon::parse($first->format('Y-m-d').' 12:00');
+        $from = array_filter([$lane->arrivesOn(), $lane->startsOn?->format('Y-m-d')]);
+        $until = array_filter([$lane->leavesOn(), $lane->endsOn?->format('Y-m-d')]);
 
         return [
-            'label' => $first->equalTo($last) ? $first->format('D, M j') : $first->format('D').' to '.$last->format('D'),
-            'detail' => $first->equalTo($last) ? null : $first->format('M j').' to '.$last->format($first->isSameMonth($last) ? 'j' : 'M j'),
-            'rows' => [],
-            'here' => array_map(fn (Lane $lane): bool => $lane->isHere($noon, $first->format('Y-m-d')), $lanes),
+            'id' => $lane->traveler->id,
+            'name' => $lane->traveler->name,
+            'detail' => self::laneDetail($lane),
+            'from' => ['at' => $lane->arrivesAt()?->toIso8601ZuluString(), 'on' => $from === [] ? null : max($from)],
+            'until' => ['at' => $lane->leavesAt()?->toIso8601ZuluString(), 'on' => $until === [] ? null : min($until)],
+        ];
+    }
+
+    /**
+     * @param  Ride|null  $ride
+     * @return Item
+     */
+    private static function item(Plan $plan, Viewer $viewer, ?array $ride): array
+    {
+        $shown = PlanPresenter::present($plan, $viewer);
+
+        return [
+            'plan' => $shown,
+            'leg' => Leg::of($shown),
+            'status' => FlightStatus::url($shown),
+            'ride' => $ride,
+            'starts_at' => $plan->starts_at->toIso8601ZuluString(),
+            'ends_at' => $plan->ends_at?->toIso8601ZuluString(),
         ];
     }
 
@@ -191,50 +125,31 @@ final class Itinerary
     }
 
     /**
-     * The places on the itinerary where a ride could go, by flight and end. Someone who cannot edit
-     * sees only those that are missing.
+     * The places where a ride could go, by flight and end. Someone who cannot edit sees only those
+     * that are missing.
      *
      * @param  list<Transfer>  $transfers
-     * @param  list<string>  $order
-     * @param  array<string, Lane>  $lanes
-     * @return array<string, list<Slot>>
+     * @return list<Slot>
      */
-    private static function slots(array $transfers, Viewer $viewer, array $order, array $lanes): array
+    private static function slots(array $transfers, Viewer $viewer, int $travelers): array
     {
         $slots = [];
         foreach ($transfers as $transfer) {
-            if ($transfer->by !== null || (! $viewer->canEdit() && ! $transfer->isMissing(count($lanes)))) {
+            if ($transfer->by !== null || (! $viewer->canEdit() && ! $transfer->isMissing($travelers))) {
                 continue;
             }
-            $local = $transfer->local();
-            $at = $transfer->arrives() ? ($transfer->plan->ends_at ?? $transfer->plan->starts_at) : $transfer->plan->starts_at;
-            $at = $transfer->hasTime() ? $at->copy()->addMinutes($transfer->arrives() ? 1 : -1) : $at->copy()->addHours(12);
-            $slots[$transfer->plan->id.$transfer->edge][] = self::across($transfer->riders(), $order) + [
+            $slots[] = [
+                'plan_id' => $transfer->plan->id,
+                'edge' => $transfer->edge,
                 'text' => ($transfer->notNeeded() ? 'No ride needed ' : ($viewer->canEdit() ? 'Add ride ' : 'No ride yet ')).($transfer->arrives() ? 'from ' : 'to ').$transfer->where(),
                 'open' => ! $transfer->notNeeded(),
                 'who' => $transfer->names(),
                 'ride' => $viewer->canEdit() ? self::ride($transfer, $viewer) : null,
-                'here' => array_map(fn (string $id): bool => $lanes[$id]->isHere($at, $local->format('Y-m-d')), $order),
-                'lanes' => $transfer->riders(),
+                'travelers' => $transfer->riders(),
             ];
         }
 
         return $slots;
-    }
-
-    /**
-     * Where a card goes: across its people's columns when they are neighbours, else on the first.
-     *
-     * @param  list<string>  $covers
-     * @param  list<string>  $order
-     * @return array{column: int, span: int}
-     */
-    private static function across(array $covers, array $order): array
-    {
-        $columns = array_map(fn (string $id): int => (int) array_search($id, $order, true) + 1, $covers);
-        $adjacent = $columns !== [] && max($columns) - min($columns) + 1 === count($columns);
-
-        return ['column' => $columns === [] ? 1 : ($adjacent ? min($columns) : $columns[0]), 'span' => $adjacent ? count($columns) : 1];
     }
 
     /**

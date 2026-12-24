@@ -236,11 +236,15 @@
   .dark .tone-4 { --tone: #402440; --tone-ink: #ecc4ea; }
 
   /*
-   * A trip with several travelers. On a phone it is one list with names on each plan. From 768px each traveler
-   * has a column. Classes and data attributes, not inline styles, because the CSP blocks those.
+   * A trip with several travelers. On a phone it is one list with names on each plan. From 768px people who
+   * travel together have a column (docs/ITINERARY.md). Classes and data attributes, not inline styles, because the CSP blocks those.
    */
   .lane-heads {
     @apply mb-6 flex flex-wrap gap-2;
+  }
+  /* The names again, on the day people split up or join. On a phone each plan has its names. */
+  .lane-heads-again {
+    @apply hidden;
   }
   .lane-head {
     @apply rounded-lg px-3 py-2;
@@ -273,35 +277,35 @@
   .plan-everyone .plan-who {
     color: inherit;
   }
-  .plan-with {
-    @apply hidden;
-  }
   .lane-quiet {
     @apply text-sm text-muted-foreground;
   }
 
   @media (width >= 48rem) {
     .trip-grid {
-      --lanes: 1;
       @apply overflow-x-auto;
     }
-    .trip-grid[data-lanes='2'] { --lanes: 2; }
-    .trip-grid[data-lanes='3'] { --lanes: 3; }
-    .trip-grid[data-lanes='4'] { --lanes: 4; }
-    .trip-grid[data-lanes='5'] { --lanes: 5; }
-    .trip-grid[data-lanes='6'] { --lanes: 6; }
-    .trip-grid[data-lanes='7'] { --lanes: 7; }
-    .trip-grid[data-lanes='8'] { --lanes: 8; }
-    .trip-grid[data-lanes='9'] { --lanes: 9; }
-    .trip-grid[data-lanes='10'] { --lanes: 10; }
-    .trip-grid[data-lanes='11'] { --lanes: 11; }
-    .trip-grid[data-lanes='12'] { --lanes: 12; }
+    [data-lanes='1'] { --lanes: 1; }
+    [data-lanes='2'] { --lanes: 2; }
+    [data-lanes='3'] { --lanes: 3; }
+    [data-lanes='4'] { --lanes: 4; }
+    [data-lanes='5'] { --lanes: 5; }
+    [data-lanes='6'] { --lanes: 6; }
+    [data-lanes='7'] { --lanes: 7; }
+    [data-lanes='8'] { --lanes: 8; }
+    [data-lanes='9'] { --lanes: 9; }
+    [data-lanes='10'] { --lanes: 10; }
+    [data-lanes='11'] { --lanes: 11; }
+    [data-lanes='12'] { --lanes: 12; }
     .lane-heads,
     .lane-row {
       display: grid;
       grid-template-columns: repeat(var(--lanes), minmax(9rem, 1fr));
       column-gap: 0.5rem;
       margin: 0 0 0 6.5rem;
+    }
+    .lane-heads-again {
+      margin-top: 1.5rem;
     }
     .lane-head {
       @apply rounded-b-none;
@@ -337,11 +341,8 @@
     .lane-row .plan-card:not(.plan-everyone) {
       background: hsl(var(--card));
     }
-    .plan-who {
+    .plan-who:not(.plan-who-named) {
       @apply sr-only;
-    }
-    .plan-with {
-      display: block;
     }
     .lane-quiet {
       grid-column: 1 / -1;
@@ -441,6 +442,7 @@
     break-inside: avoid;
   }
   .day-label,
+  .lane-heads,
   h1,
   h2 {
     break-after: avoid;

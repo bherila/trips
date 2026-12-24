@@ -1,0 +1,141 @@
+import { render, screen, within } from '@testing-library/react';
+
+import { bestOrder, layOut } from '@/trips/days';
+import { Itinerary } from '@/trips/Itinerary';
+import type { Item, ItineraryData, Lane, RideSlot } from '@/trips/types';
+
+const lane = (name: string, more: Partial<Lane> = {}): Lane => ({ id: name[0]!.toLowerCase(), name, detail: '', from: { at: null, on: '2026-12-20' }, until: { at: null, on: '2026-12-30' }, ...more });
+const [william, mary, katherine, jack] = [lane('William'), lane('Mary'), lane('Katherine'), lane('Jack')];
+
+/** A plan with its times in UTC. "wm" is for William and Mary; none is for everyone. */
+function item(title: string, who: string, start: string, end: string | null = null, places: [string, string] | null = null, more: Partial<Item['plan']> = {}): Item {
+  const [startDate = '', startTime = null] = start.split(' ');
+  const [endDate = null, endTime = null] = end?.split(' ') ?? [];
+  const at = (date: string, time: string | null) => `${date}T${time ?? '00:00'}:00Z`;
+
+  return {
+    plan: {
+      id: title, kind: places ? 'flight' : 'event', title, start_date: startDate, start_time: startTime, start_zone: 'UTC', end_date: endDate, end_time: endTime, end_zone: null,
+      start_place: places?.[0] ?? null, end_place: places?.[1] ?? null, provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: who.split(''), follows: false,
+      when: startTime ?? '', route: null, price: null, can_edit: true, ...more,
+    },
+    leg: null, status: null, ride: null, starts_at: at(startDate, startTime), ends_at: endDate === null ? null : at(endDate, endTime),
+  };
+}
+
+const data = (lanes: Lane[], items: Item[], more: Partial<ItineraryData> = {}): ItineraryData => ({ lanes, items: items.toSorted((a, b) => (a.starts_at < b.starts_at ? -1 : 1)), slots: [], only: null, ...more });
+
+/** Each day's columns, with "*" where the names are said again. */
+const heads = (trip: ItineraryData) => layOut(trip).filter(({ entries }) => entries.length > 0)
+  .map((day) => `${day.regrouped ? '*' : ''}${day.key.slice(8)} ${day.columns.map(({ lanes }) => lanes.map(({ id }) => id).join('')).join(' ')}`);
+
+const out = item('Out', 'wm', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR']);
+const theirs = item('Theirs', 'kj', '2026-12-21 09:00', '2026-12-21 12:00', ['DEN', 'EWR']);
+const dinner = item('Dinner', '', '2026-12-24 18:00');
+const everyone = [william, mary, katherine, jack];
+
+test('people on the same flight share a column, and a plan for everyone goes across', () => {
+  const trip = data(everyone, [out, theirs, dinner]);
+  expect(heads(trip)).toEqual(['20 wm kj', '21 wm kj', '24 wm kj']);
+  const entries = layOut(trip).flatMap((day) => day.entries);
+  expect(entries.map(({ column, span, everyone: all, named }) => [column, span, all, named])).toEqual([[1, 1, false, false], [2, 1, false, false], [1, 2, true, false]]);
+});
+
+test('a plan for one of them stays in their column and says whose it is', () => {
+  const lunch = layOut(data(everyone, [out, theirs, item('Lunch', 'm', '2026-12-22 12:00')])).at(-1)!.entries[0]!;
+  expect([lunch.column, lunch.span, lunch.named, lunch.who]).toEqual([1, 1, true, 'Mary']);
+});
+
+test('they split up on the day one of them leaves, and the names are said again only then', () => {
+  const home = item('William home', 'w', '2026-12-27 17:00', '2026-12-27 23:00', ['EWR', 'SFO']);
+  const later = item('Mary home', 'm', '2026-12-28 17:00', '2026-12-28 23:00', ['EWR', 'SFO']);
+  const breakfast = item('Breakfast', '', '2026-12-27 08:00');
+  expect(heads(data(everyone, [out, theirs, dinner, breakfast, home, later]))).toEqual(['20 wm kj', '21 wm kj', '24 wm kj', '*27 w m kj', '28 w m kj']);
+});
+
+test('someone who leaves with others joins them on the day of that flight', () => {
+  const home = [item('William home', 'w', '2026-12-27 17:00', '2026-12-27 23:00', ['EWR', 'SFO']), item('Theirs home', 'mkj', '2026-12-28 12:00', '2026-12-28 16:00', ['EWR', 'DEN'])];
+  expect(heads(data(everyone, [out, theirs, ...home]))).toEqual(['20 wm kj', '21 wm kj', '*27 w m kj', '*28 w mkj']);
+});
+
+test('people who meet at a connection are together from the next day', () => {
+  const legs = [
+    item('W to ORD', 'w', '2026-12-20 06:00', '2026-12-20 09:00', ['SFO', 'ORD']),
+    item('M to ORD', 'm', '2026-12-20 07:00', '2026-12-20 09:30', ['LAX', 'ORD']),
+    item('Both', 'wm', '2026-12-20 11:00', '2026-12-20 14:00', ['ORD', 'EWR']),
+  ];
+  const trip = data([william, mary], [...legs, dinner]);
+  expect(heads(trip)).toEqual(['20 w m', '*24 wm']);
+  expect(layOut(trip)[0]!.entries[2]).toMatchObject({ column: 1, span: 2, named: false });
+  // The quiet days between keep the old columns, so the names come back with the next plan.
+  expect(layOut(trip)[1]).toMatchObject({ label: 'Mon to Wed', detail: 'Dec 21 to 23', regrouped: false });
+});
+
+test('a side trip that ends where it began brings someone back', () => {
+  const side = [item('To Boston', 'w', '2026-12-22 09:00', '2026-12-22 13:00', ['EWR', 'BOS']), item('Back', 'w', '2026-12-23 22:00', '2026-12-24 01:00', ['BOS', 'EWR'])];
+  const brunch = item('Brunch', '', '2026-12-25 11:00');
+  expect(heads(data([william, mary], [out, ...side, brunch]))).toEqual(['20 wm', '*22 w m', '23 w m', '24 w m', '*25 wm']);
+});
+
+test('people without a flight each have a column, and one flight for everyone makes one', () => {
+  expect(heads(data([william, mary], [dinner]))).toEqual(['24 w m']);
+  expect(heads(data([william, mary], [item('Out', '', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'])]))).toEqual(['20 wm']);
+});
+
+test('a red-eye is on the day it leaves, and lands on the next with the ride from there', () => {
+  const redEye = item('United 649', 'w', '2026-12-25 22:35', '2026-12-26 06:59', ['SFO', 'EWR']);
+  const slot = (edge: 'start' | 'end', text: string): RideSlot => ({ plan_id: 'United 649', edge, text, open: true, who: 'William', ride: null, travelers: ['w'] });
+  const landed = lane('William', { from: { at: '2026-12-26T06:59:00Z', on: '2026-12-26' } });
+  const breakfast = item('Early breakfast', 'm', '2026-12-26 06:00');
+  const days = layOut(data([landed, mary], [redEye, breakfast], { slots: [slot('start', 'to'), slot('end', 'from')] }));
+  expect(days.map((day) => [day.label, day.entries.map((entry) => (entry.is === 'slot' ? entry.slot.text : `${entry.is} ${entry.item.plan.title}`)), day.entries.map(({ here }) => here[0])])).toEqual([
+    ['Fri, Dec 25', ['to', 'plan United 649'], [false, false]],
+    ['Sat, Dec 26', ['plan Early breakfast', 'landing United 649', 'from'], [false, true, true]],
+  ]);
+});
+
+test('a flight that lands the same day, or the day before across the date line, stays one card', () => {
+  const west = item('West', 'w', '2026-12-25 22:00', '2026-12-25 11:00', ['AKL', 'LAX']);
+  const back = item('To Hawaii', 'w', '2026-12-26 01:00', '2026-12-25 10:00', ['AKL', 'HNL']);
+  expect(layOut(data([william, mary], [west, back])).flatMap(({ entries }) => entries.map(({ is }) => is))).toEqual(['plan', 'plan']);
+});
+
+test('a day without a time is a whole day', () => {
+  const until = lane('William', { until: { at: null, on: '2026-12-24' } });
+  expect(layOut(data([until, mary], [dinner]))[0]!.entries[0]!.here).toEqual([true, true]);
+  const gone = lane('William', { until: { at: '2026-12-24T12:00:00Z', on: '2026-12-24' } });
+  expect(layOut(data([gone, mary], [dinner]))[0]!.entries[0]!.here).toEqual([false, true]);
+});
+
+test('a driver goes between the people they pick up', () => {
+  expect(bestOrder(['w', 'k', 'm'], [['w', 'm'], ['k', 'm'], ['w', 'k', 'm']])).toEqual(['w', 'm', 'k']);
+  expect(bestOrder(['w', 'k', 'm'], [['w', 'k']])).toEqual(['w', 'k', 'm']);
+});
+
+test('the page names the columns, and again on the day they change', () => {
+  const home = item('William home', 'w', '2026-12-27 17:00', '2026-12-27 23:00', ['EWR', 'SFO'], { confirmation: 'ABC123', price: '412.00 USD' });
+  const { container } = render(<Itinerary base='/trips/t1' data={data([{ ...william, detail: 'Dec 20 to 27' }, { ...mary, detail: 'Dec 20 to 30' }], [out, dinner, home])} />);
+  expect([...container.querySelectorAll('.lane-head')].map((head) => head.textContent)).toEqual(['William and MaryWilliam: Dec 20 to 27Mary: Dec 20 to 30', 'William', 'Mary']);
+  expect(screen.getAllByRole('link', { name: 'Mary' })[0]).toHaveAttribute('href', '/trips/t1?traveler=m');
+  expect(screen.getByText('Confirmation ABC123 · 412.00 USD')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Edit Dinner' })).toHaveAttribute('data-action', 'edit-plan');
+});
+
+test('one traveler reads as a list of what they do', () => {
+  const ride = item('Public transit for William from EWR', 'w', '2026-12-20 12:25', null, null, { kind: 'ride', provider: 'Public transit: AirTrain', can_edit: false });
+  const { container } = render(<Itinerary base='/trips/t1' data={data(everyone, [out, ride, theirs, dinner], { only: 'w' })} />);
+  expect(container.querySelector('.trip-grid')).toBeNull();
+  expect(screen.getAllByRole('heading').map((day) => day.textContent)).toEqual(['Sun, Dec 20', 'Thu, Dec 24']);
+  expect(within(screen.getAllByRole('listitem')[1]!).getByText('AirTrain')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Edit Public transit/ })).toBeNull();
+  expect(screen.queryByText('Theirs')).toBeNull();
+});
+
+test('a landing says when and where, and a viewer sees a missing ride without a button', () => {
+  const redEye = { ...item('United 649', 'w', '2026-12-25 22:35', '2026-12-26 06:59', ['SFO', 'EWR']), leg: { from: { place: 'SFO', time: '10:35 PM', zone: 'PST', day: null }, to: { place: 'EWR', time: '6:59 AM', zone: 'EST', day: 'Sat, Dec 26' }, duration: '5h 24m' } };
+  render(<Itinerary base='/trips/t1' data={data([william], [redEye], { slots: [{ plan_id: 'United 649', edge: 'end', text: 'No ride yet from EWR', open: true, who: 'William', ride: null, travelers: ['w'] }] })} />);
+  expect(screen.getByText('United 649 lands at EWR').previousSibling).toHaveTextContent('6:59 AM EST');
+  expect(screen.getByText('No ride yet from EWR')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /ride/i })).toBeNull();
+  expect(screen.getByText('5h 24m')).toBeInTheDocument();
+});
