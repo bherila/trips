@@ -29,6 +29,9 @@ final class RateLimits
 
     public const INVITATIONS_PER_DAY = 50;
 
+    /** Openings of trip links from one address, which a house full of guests may share. */
+    public const JOIN_PER_MINUTE = 60;
+
     public const COMMENTS_PER_MINUTE = 20;
 
     /** Reading an email calls an AI service: per person. */
@@ -79,6 +82,8 @@ final class RateLimits
             Limit::perHour(self::INVITATIONS_PER_HOUR)->by('hour:'.self::actor($request)),
             Limit::perDay(self::INVITATIONS_PER_DAY)->by('day:'.self::actor($request)),
         ]);
+
+        RateLimiter::for('join', fn (Request $request): Limit => Limit::perMinute(self::JOIN_PER_MINUTE)->by('ip:'.$request->ip()));
 
         RateLimiter::for('email-reads', fn (Request $request): Limit => Limit::perHour(self::EMAIL_READS_PER_HOUR)
             ->by(self::actor($request)));

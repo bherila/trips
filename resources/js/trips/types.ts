@@ -78,6 +78,17 @@ export interface Ride {
 export interface Comment { id: number; author: string; mine: boolean; body: string; at: string }
 
 /** Someone on the trip: a traveler, a person who can open it, or both (MemberController::person). */
+/** A link the owner made to bring one person onto the trip. */
+export interface TripLink {
+  id: number;
+  /** Null once someone has used it. */
+  url: string | null;
+  name: string | null;
+  role: 'editor' | 'viewer';
+  used: boolean;
+  expires_at: string;
+}
+
 export interface Person {
   traveler_id: string | null;
   member_id: number | null;

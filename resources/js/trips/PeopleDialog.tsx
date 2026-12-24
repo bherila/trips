@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 import { send } from './api';
 import { CheckField, SelectField, TextField } from './form';
-import type { Person } from './types';
+import type { Person, TripLink } from './types';
 
 /** What an invited person without an account is waiting for. */
 function waiting(person: Person): string {
@@ -41,16 +41,19 @@ function PersonForm({ base, form: { is, person }, isOwner, suggestions, busy, on
   const [to, setTo] = React.useState(person?.ends_on ?? '');
   // Travelers add their own flights, so they can edit unless the owner says otherwise.
   const role = chosenRole ?? (going ? 'editor' : 'viewer');
-  const invites = isOwner && is !== 'edit' && (is === 'invite' || email !== '' || !going);
+  const [byLink, setByLink] = React.useState(false);
+  const link = isOwner && is !== 'edit' && byLink;
+  const invites = !link && isOwner && is !== 'edit' && (is === 'invite' || email !== '' || !going);
 
   const save = async () => {
     if (is === 'edit') await send('PUT', `/travelers/${person?.traveler_id}`, { name, starts_on: from || null, ends_on: to || null });
+    else if (link) await send('POST', `${base}/links`, { role, traveler_id: person?.traveler_id ?? null, traveler_name: person === null && going ? name : null });
     else if (invites) await send('POST', `${base}/members`, { email, role, traveler_id: person?.traveler_id ?? null, traveler_name: person === null && going ? name : null });
     else await send('POST', `${base}/travelers`, { name });
   };
 
   return (
-    <form className='space-y-3' onSubmit={(event) => { event.preventDefault(); onSubmit(save, invites ? `${email} was invited.` : is === 'edit' ? 'Saved.' : `${name} was added.`); }}>
+    <form className='space-y-3' onSubmit={(event) => { event.preventDefault(); onSubmit(save, link ? 'The link is ready. Copy it below and send it yourself.' : invites ? `${email} was invited.` : is === 'edit' ? 'Saved.' : `${name} was added.`); }}>
       <h3 className='font-medium'>{is === 'add' ? 'Add someone' : is === 'edit' ? `Change ${person?.name}` : `Invite ${person?.name}`}</h3>
       {is !== 'invite' && going && <TextField label='Name' required maxLength={80} autoComplete='off' value={name} onChange={(event) => setName(event.target.value)} />}
       {is === 'edit' && (
@@ -60,24 +63,48 @@ function PersonForm({ base, form: { is, person }, isOwner, suggestions, busy, on
           <div className='col-span-2 text-sm text-muted-foreground'>Only needed if they are not there for the whole trip. Flights are used when there are any.</div>
         </div>
       )}
-      {isOwner && is !== 'edit' && (
+      {isOwner && is !== 'edit' && !byLink && (
         <>
           <TextField label='Email address' type='email' required={is === 'invite' || !going} maxLength={254} list='people-you-know' autoComplete='off' hint={is === 'add' && going ? 'They get an invitation to open this trip. Leave it empty for a child, or to invite them later.' : undefined} value={email} onChange={(event) => setEmail(event.target.value)} />
           <datalist id='people-you-know'>{suggestions.map((known) => <option key={known.email} value={known.email}>{known.name}</option>)}</datalist>
         </>
       )}
       {isOwner && is === 'add' && <CheckField label='They are traveling' checked={going} onChange={(event) => setGoing(event.target.checked)} />}
-      {invites && (
+      {isOwner && is !== 'edit' && <CheckField label='Give me a link to send instead of an email' checked={byLink} onChange={(event) => setByLink(event.target.checked)} />}
+      {link && <div className='text-sm text-muted-foreground'>Whoever uses the link first joins this trip, and it shows them your name.</div>}
+      {(invites || link) && (
         <SelectField label='They can' value={role} onChange={(event) => setRole(event.target.value === 'editor' ? 'editor' : 'viewer')}>
           <option value='editor'>View, comment and edit</option>
           <option value='viewer'>View and comment</option>
         </SelectField>
       )}
       <div className='flex gap-2'>
-        <button type='submit' className='btn btn-primary' disabled={busy}>{is === 'edit' ? 'Save' : invites ? 'Send invitation' : 'Add'}</button>
+        <button type='submit' className='btn btn-primary' disabled={busy}>{is === 'edit' ? 'Save' : link ? 'Make a link' : invites ? 'Send invitation' : 'Add'}</button>
         {is !== 'add' && <button type='button' className='btn' onClick={onCancel}>Cancel</button>}
       </div>
     </form>
+  );
+}
+
+interface LinkRowProps { link: TripLink; busy: boolean; onCopy: (url: string) => void; onCancel: () => void }
+
+function LinkRow({ link, busy, onCopy, onCancel }: LinkRowProps) {
+  const label = `Link${link.name ? ` for ${link.name}` : ''}`;
+
+  return (
+    <li className='space-y-2 py-2'>
+      <div>
+        <div className='font-medium text-foreground'>{label}</div>
+        <div className='text-sm'>{link.used ? 'Used, but they have not opened Trips yet' : `Works for one person until ${new Date(link.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${link.role === 'editor' ? 'Can edit' : 'Can view'}`}</div>
+      </div>
+      {link.url !== null && (
+        <div className='flex gap-2'>
+          <input readOnly aria-label={label} className='min-h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm' value={link.url} onFocus={(event) => event.target.select()} />
+          <button type='button' className='btn' onClick={() => onCopy(link.url ?? '')}>Copy<span className='sr-only'> {label}</span></button>
+          <button type='button' className='btn' disabled={busy} onClick={onCancel}>Cancel<span className='sr-only'> {label}</span></button>
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -87,6 +114,7 @@ interface PeopleDialogProps { base: string; isOwner: boolean; canEdit: boolean; 
 export function PeopleDialog({ base, isOwner, canEdit, onClose, onChanged }: PeopleDialogProps) {
   const [people, setPeople] = React.useState<Person[] | null>(null);
   const [suggestions, setSuggestions] = React.useState<{ name: string; email: string }[]>([]);
+  const [links, setLinks] = React.useState<TripLink[]>([]);
   const [form, setForm] = React.useState<Form>({ is: 'add', person: null });
   const [formKey, setFormKey] = React.useState(0);
   const [removing, setRemoving] = React.useState<Person | null>(null);
@@ -95,9 +123,10 @@ export function PeopleDialog({ base, isOwner, canEdit, onClose, onChanged }: Peo
   const [done, setDone] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
-    const answer = await send<{ people: Person[]; suggestions: { name: string; email: string }[] }>('GET', `${base}/members`);
+    const answer = await send<{ people: Person[]; suggestions: { name: string; email: string }[]; links: TripLink[] }>('GET', `${base}/members`);
     setPeople(answer.people);
     setSuggestions(answer.suggestions);
+    setLinks(answer.links);
   }, [base]);
 
   const attempt = React.useCallback(async (work: () => Promise<void>, message: string | null = null) => {
@@ -127,6 +156,14 @@ export function PeopleDialog({ base, isOwner, canEdit, onClose, onChanged }: Peo
     await load();
     onChanged();
   }, message);
+
+  const copy = (url: string) => attempt(async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      throw new Error('Could not copy the link. Select it and copy it yourself.');
+    }
+  }, 'Copied.');
 
   const remove = (person: Person) => change(async () => {
     await send('DELETE', person.member_id !== null && person.role !== 'owner' ? `/members/${person.member_id}` : `/travelers/${person.traveler_id}`);
@@ -176,6 +213,11 @@ export function PeopleDialog({ base, isOwner, canEdit, onClose, onChanged }: Peo
             </li>
           ))}
         </ul>
+        {links.length > 0 && (
+          <ul className='divide-y divide-border border-t border-border' aria-label='Links you made'>
+            {links.map((link) => <LinkRow key={link.id} link={link} busy={busy} onCopy={(url) => { void copy(url); }} onCancel={() => { void change(() => send('DELETE', `/trip-links/${link.id}`), 'The link no longer works.'); }} />)}
+          </ul>
+        )}
         <div role='status' className='text-sm text-muted-foreground'>{done}</div>
         {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
         {canEdit && people !== null && <PersonForm key={formKey} base={base} form={form} isOwner={isOwner} suggestions={suggestions} busy={busy} onSubmit={(work, message) => { void change(work, message); }} onCancel={() => show({ is: 'add', person: null })} />}

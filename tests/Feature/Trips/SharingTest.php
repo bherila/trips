@@ -12,6 +12,7 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\Trip;
 use App\Models\User;
+use BWH\Auth\OAuth\Invitations\AddressInvitations;
 use BWH\Auth\OAuth\Invitations\ApplicationInvitationError;
 use BWH\Auth\OAuth\Invitations\ApplicationInvitations;
 use BWH\Auth\OAuth\Invitations\InvitationStatus as ProviderStatus;
@@ -139,7 +140,7 @@ final class SharingTest extends TestCase
             }
         };
 
-        (new AdmitInvitedPerson($member->id, $owner->id))->handle($slow);
+        (new AdmitInvitedPerson($member->id, $owner->id))->handle(new AddressInvitations($slow));
         self::assertCount(1, $provider->calls('revoke'));
     }
 

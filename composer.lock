@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f47e4eaa60772cd05e5aa554bec0eb95",
+    "content-hash": "c7470b65429d42f8f900018ebeee000d",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -161,16 +161,16 @@
         },
         {
             "name": "bherila/auth-laravel",
-            "version": "v0.35.1",
+            "version": "v0.35.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/bherila/auth-laravel.git",
-                "reference": "22d317cedf9ef5e0db0520f72c633d4200cdd0aa"
+                "reference": "fc498d52206a4151b899479c898c8424e72a9e20"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/bherila/auth-laravel/zipball/22d317cedf9ef5e0db0520f72c633d4200cdd0aa",
-                "reference": "22d317cedf9ef5e0db0520f72c633d4200cdd0aa",
+                "url": "https://api.github.com/repos/bherila/auth-laravel/zipball/fc498d52206a4151b899479c898c8424e72a9e20",
+                "reference": "fc498d52206a4151b899479c898c8424e72a9e20",
                 "shasum": ""
             },
             "require": {
@@ -222,8 +222,8 @@
                 "issues": "https://github.com/bherila/auth-laravel/issues",
                 "source": "https://github.com/bherila/auth-laravel"
             },
-            "time": "2026-12-23T02:19:48+00:00",
-            "published-time": "2026-12-23T04:58:19+00:00"
+            "time": "2026-12-24T03:02:04+00:00",
+            "published-time": "2026-12-24T03:02:12+00:00"
         },
         {
             "name": "bherila/genai-laravel",
