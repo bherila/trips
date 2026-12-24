@@ -71,9 +71,11 @@ export interface Ride {
   ride_id: string | null;
   title: string;
   detail: string;
-  choice: 'driver' | 'rideshare' | 'other' | 'none' | 'open';
+  choice: 'driver' | 'transit' | 'rideshare' | 'other' | 'none' | 'open';
   driver_id: string | null;
   driver_name: string | null;
+  /** The line or route, for public transit. */
+  route: string | null;
   /** Travelers who are not on that flight. */
   drivers: Traveler[];
 }

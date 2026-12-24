@@ -7,7 +7,8 @@ Trip itineraries for families: flights, stays and plans for everyone on a trip, 
 - Trips with flights, trains, stays, cars, rides and events, in the local time of each place
 - Trip dates that follow the plans, unless you set them
 - A column for each traveler once there is more than one, with shared plans
-- A place for a ride before and after each flight: someone on the trip, a rideshare, or anyone else by name
+- A place for a ride before and after each flight: someone on the trip, public transit, a rideshare, or anyone else by name
+- A link to each flight's status from three days before it leaves
 - Sharing by email with view or edit access; comments on every trip
 - Your own AI app can look up and change your trips ([docs/AI_CONNECTION.md](docs/AI_CONNECTION.md))
 - Confirmation numbers and prices hidden from viewers unless the owner shows them

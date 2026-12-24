@@ -43,6 +43,14 @@ final class RidesTest extends TestCase
         return Plan::query()->where('follows_plan_id', $flight->id)->where('follows_edge', $edge)->sole();
     }
 
+    /** @return array{string|null, string|null} how a ride is arranged and by which route, as its dialog opens */
+    private function arranged(User $user, Trip $trip, Plan $ride): array
+    {
+        $row = collect($this->itinerary($user, $trip)['blocks'])->flatMap(fn (array $b): array => $b['rows'])->firstWhere('plan.id', $ride->id);
+
+        return [$row['ride']['choice'] ?? null, $row['ride']['route'] ?? null];
+    }
+
     /** @return list<string> */
     private function on(Plan $plan): array
     {
@@ -100,6 +108,16 @@ final class RidesTest extends TestCase
         $this->choose($c['flight'], 'end', 'rideshare', ['ride_id' => $ride->id])->assertOk();
         self::assertSame(['Rideshare for Benjamin from EWR', ['Benjamin']], [$ride->refresh()->title, $this->on($ride)]);
         self::assertSame([], $this->itinerary($c['mary'], $c['trip'])['gaps']);
+
+        $transit = ['ride_id' => $ride->id, 'route' => 'AirTrain, then NJ Transit'];
+        $this->choose($c['flight'], 'end', 'transit', $transit)->assertOk();
+        self::assertSame(['Public transit for Benjamin from EWR', 'Public transit: AirTrain, then NJ Transit', 'Terminal C', ['Benjamin']], [$ride->refresh()->title, $ride->provider, $ride->notes, $this->on($ride)]);
+        self::assertSame(['transit', 'AirTrain, then NJ Transit'], $this->arranged($c['benjamin'], $c['trip'], $ride));
+        $this->get("/trips/{$c['trip']->id}")->assertSee('<div class="plan-detail">AirTrain, then NJ Transit</div>', false);
+        $this->choose($c['flight'], 'end', 'transit', ['route' => str_repeat('x', 65)] + $transit)->assertJsonValidationErrors('route');
+        $this->choose($c['flight'], 'end', 'transit', ['route' => null] + $transit)->assertOk();
+        self::assertSame('Public transit', $ride->refresh()->provider);
+        self::assertSame(['transit', null], $this->arranged($c['benjamin'], $c['trip'], $ride));
 
         $this->choose($c['flight'], 'end', 'open', ['ride_id' => $ride->id])->assertOk();
         self::assertModelMissing($ride);

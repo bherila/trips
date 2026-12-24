@@ -317,7 +317,7 @@ test('an administrator changes the daily limit without typing the key again', as
   expect(sentBody(0)).toEqual({ provider: 'anthropic', key: null, daily_limit_cents: 150 });
 });
 
-const pickup = { plan_id: 'f1', edge: 'end', ride_id: null, title: 'Ride from EWR', detail: 'Benjamin arrives on Wednesday, Dec 23 at 4:25 PM.', choice: 'open', driver_id: null, driver_name: null, drivers: [{ id: 'm', name: 'Mary' }] };
+const pickup = { plan_id: 'f1', edge: 'end', ride_id: null, title: 'Ride from EWR', detail: 'Benjamin arrives on Wednesday, Dec 23 at 4:25 PM.', choice: 'open', driver_id: null, driver_name: null, route: null, drivers: [{ id: 'm', name: 'Mary' }] };
 
 function openRide(ride: object, plan?: object) {
   const button = document.createElement('button');
@@ -346,7 +346,15 @@ test('a place for a ride asks who is driving, and someone else needs a name', as
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await screen.findByText('Mary picks up Benjamin');
   expect(fetchMock.mock.calls[0].slice(0, 1)).toEqual(['/trips/t1/rides']);
-  expect(sentBody(0)).toEqual({ plan_id: 'f1', edge: 'end', ride_id: null, choice: 'driver', driver_id: 'm', driver_name: null });
+  expect(sentBody(0)).toEqual({ plan_id: 'f1', edge: 'end', ride_id: null, choice: 'driver', driver_id: 'm', driver_name: null, route: null });
+});
+
+test('public transit says which line', async () => {
+  openRide({ ...pickup, choice: 'transit', ride_id: 'r1', route: 'NJ Transit' });
+  expect(await screen.findByLabelText('Public transit')).toBeChecked();
+  expect(screen.getByLabelText('Line or route')).toHaveValue('NJ Transit');
+  type('Line or route', 'AirTrain, then NJ Transit');
+  expect(await savedBody('Save')).toMatchObject({ choice: 'transit', driver_name: null, route: 'AirTrain, then NJ Transit' });
 });
 
 test('"no ride needed" can be changed, and a ride opens its details', async () => {

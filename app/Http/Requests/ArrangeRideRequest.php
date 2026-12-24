@@ -12,9 +12,11 @@ final class ArrangeRideRequest extends SubjectRequest
             'plan_id' => ['required', 'string', 'ulid'],
             'edge' => ['required', 'in:start,end'],
             'ride_id' => ['nullable', 'string', 'ulid'],
-            'choice' => ['required', 'in:driver,rideshare,other,none,open'],
+            'choice' => ['required', 'in:driver,transit,rideshare,other,none,open'],
             'driver_id' => ['nullable', 'required_if:choice,driver', 'string', 'ulid'],
             'driver_name' => ['nullable', 'required_if:choice,other', 'string', 'max:80'],
+            // With "Public transit: " before it, it fits a plan's provider.
+            'route' => ['nullable', 'string', 'max:64'],
         ];
     }
 

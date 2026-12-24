@@ -167,7 +167,7 @@ final class Operations
     private static function planInput(): array
     {
         return Schema::fromRules((new PlanRequest)->rules(), [
-            'kind' => ['enum' => self::kinds(), 'description' => 'lodging is any place to stay; car is a rental car; ride is a taxi, shuttle or pick-up.'],
+            'kind' => ['enum' => self::kinds(), 'description' => 'lodging is any place to stay; car is a rental car; ride is a taxi, shuttle, public transit or pick-up.'],
             'title' => ['description' => 'A short name, such as "United 1234" or the hotel\'s name.'],
             'start_date' => ['description' => 'YYYY-MM-DD, local: departure, check-in, pick-up or start.'],
             'start_time' => ['description' => 'HH:MM, 24-hour, local. Leave it out when it is not known.'],
@@ -177,7 +177,7 @@ final class Operations
             'end_zone' => ['description' => 'IANA time zone of the end, when it is not the start\'s.'],
             'start_place' => ['description' => 'The three-letter airport code for a flight, the station for a train, otherwise the address or place.'],
             'end_place' => ['description' => 'Where it ends, for flights, trains and rides.'],
-            'provider' => ['description' => 'Airline, booking site or company.'],
+            'provider' => ['description' => 'Airline, booking site or company. For a ride by public transit, "Public transit: " and the line or route.'],
             'price_cents' => ['description' => 'Total paid, in cents. Needs currency.'],
             'currency' => ['pattern' => '^[A-Z]{3}$', 'description' => 'Three-letter code, such as USD.'],
             'travelers' => ['description' => 'Ids of the travelers it is for, from trips_get. An empty list means everyone. Left out of a new plan, a flight, train, car or ride is for this person and anything else is for everyone.'],

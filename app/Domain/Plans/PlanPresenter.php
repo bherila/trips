@@ -70,7 +70,8 @@ final class PlanPresenter
         };
     }
 
-    private static function zone(Carbon $at, string $zone): string
+    /** What people call a time zone at a moment. */
+    public static function zone(Carbon $at, string $zone): string
     {
         $name = $at->copy()->setTimezone($zone)->format('T');
 
