@@ -25,9 +25,11 @@ to send for. `deploy.yml` refuses to deploy without `MAIL_MAILER` and `MAIL_FROM
 - **Give the sender its own credential.** For SES, an IAM user limited to `ses:SendEmail` and
   `ses:SendRawEmail` (`SES_*`), rather than the S3 user. For Brevo, an API key used by this
   application alone, so it can be revoked without touching anything else.
-- **Queue mail that people wait for.** `Mail::to(...)->queue(...)`, or `ShouldQueue` on the
-  mailable, keeps a slow provider out of the request. The deployed queue worker (a cron line
-  installed by `deploy.yml`) sends it within the minute.
+- **Queue mail that people wait for, and check again before it goes.** A job like
+  `App\Jobs\EmailAboutSharing` keeps a slow provider out of the request. The deployed queue worker
+  (a cron line installed by `deploy.yml`) runs it within the minute, or much later if it was
+  stopped, so the job carries ids and reads who may still see the trip itself. `Mail::queue(...)`,
+  or `ShouldQueue` on a mailable, sends what was true earlier to someone who may have been removed.
 - **Throttle every route that sends mail** with a dedicated named limiter (AGENTS.md, Security
   invariants). Invitations especially: each one emails an address someone else typed.
 - **Failover** is a mailer too: point `MAIL_MAILER=failover` at a list such as

@@ -11,7 +11,7 @@ use App\Domain\Trips\Travelers;
 use App\Http\Requests\ChangeRoleRequest;
 use App\Http\Requests\InviteRequest;
 use App\Jobs\AdmitInvitedPerson;
-use App\Mail\SharedWithYouMail;
+use App\Jobs\EmailAboutSharing;
 use App\Models\Membership;
 use App\Models\Traveler;
 use App\Models\Trip;
@@ -20,7 +20,6 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 
 /** Who can open a trip. Who is going is TravelerController's; `index` lists both as one. */
 final class MemberController extends Controller
@@ -62,12 +61,7 @@ final class MemberController extends Controller
             // The identity provider emails the sign-up link; a second email from here would only confuse.
             AdmitInvitedPerson::dispatch($membership->id, $user->id);
         } else {
-            Mail::to($membership->email)->queue(new SharedWithYouMail(
-                inviter: $user->name,
-                title: $trip->title,
-                url: route('trips.show', $trip),
-                email: $membership->email,
-            ));
+            EmailAboutSharing::dispatch($membership->id, $user->id);
         }
 
         return response()->json(['ok' => true], 201);
