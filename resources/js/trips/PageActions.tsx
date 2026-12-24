@@ -94,6 +94,7 @@ export function PageActions({ initial }: PageActionsProps) {
       {(open?.is === 'new-trip' || open?.is === 'edit-trip') && (
         <TripDialog
           trip={trip?.trip ?? null}
+          days={trip?.days ?? null}
           id={trip?.id ?? null}
           myName={props.page === 'index' ? props.myName : ''}
           isOwner={trip?.isOwner ?? true}

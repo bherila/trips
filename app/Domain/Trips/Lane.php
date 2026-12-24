@@ -24,8 +24,8 @@ final readonly class Lane
      */
     private function __construct(
         public Traveler $traveler,
-        public Carbon $startsOn,
-        public Carbon $endsOn,
+        public ?Carbon $startsOn,
+        public ?Carbon $endsOn,
         private Collection $plans,
         private array $journeys,
         public ?Plan $arrival,
@@ -38,21 +38,25 @@ final readonly class Lane
      * @param  Collection<int, Plan>  $plans  all of the trip's plans in order, with travelers loaded
      * @return array<string, self> keyed by traveler id
      */
-    public static function all(Trip $trip, Collection $plans): array
+    public static function all(Trip $trip, Collection $plans, ?TripDays $days = null): array
     {
+        $days ??= TripDays::fromPlans($trip, $plans);
         $lanes = [];
         foreach ($trip->travelers as $traveler) {
-            $lanes[$traveler->id] = self::of($trip, $traveler, $plans->filter(fn (Plan $p): bool => $p->travelers->isEmpty() || $p->travelers->contains('id', $traveler->id))->values());
+            $lanes[$traveler->id] = self::of($trip, $days, $traveler, $plans, $plans->filter(fn (Plan $p): bool => $p->travelers->isEmpty() || $p->travelers->contains('id', $traveler->id))->values());
         }
 
         return $lanes;
     }
 
-    /** @param Collection<int, Plan> $plans */
-    private static function of(Trip $trip, Traveler $traveler, Collection $plans): self
+    /**
+     * @param  Collection<int, Plan>  $all  the trip's plans
+     * @param  Collection<int, Plan>  $plans  this traveler's
+     */
+    private static function of(Trip $trip, TripDays $days, Traveler $traveler, Collection $all, Collection $plans): self
     {
-        $startsOn = $traveler->starts_on ?? $trip->starts_on;
-        $endsOn = $traveler->ends_on ?? $trip->ends_on;
+        $startsOn = $traveler->starts_on ?? $days->first;
+        $endsOn = $traveler->ends_on ?? $days->last;
         $journeys = [];
         foreach ($plans->filter(fn (Plan $p): bool => $p->kind->isTravel())->sortBy('starts_at') as $plan) {
             $last = array_key_last($journeys);
@@ -73,11 +77,48 @@ final readonly class Lane
             return $lane($first[1], $last[0]);
         }
 
-        // One journey only: the way there if it is nearer the start of the trip, else the way home.
-        $toStart = abs($startsOn->diffInDays($first[0]->starts_local));
-        $toEnd = abs($endsOn->diffInDays($first[0]->starts_local));
+        // One journey only. Dates that come from the flights themselves cannot say which way it goes.
+        $home = $trip->starts_on === null && $traveler->starts_on === null && $traveler->ends_on === null
+            ? self::looksLikeWayHome($first, $all, $plans)
+            : self::isNearerEnd($first[0]->starts_local, $startsOn, $endsOn);
 
-        return $toStart <= $toEnd ? $lane($first[1], null) : $lane(null, $first[0]);
+        return $home ? $lane(null, $first[0]) : $lane($first[1], null);
+    }
+
+    private static function isNearerEnd(Carbon $leaves, ?Carbon $start, ?Carbon $end): bool
+    {
+        return $start !== null && $end !== null && abs($start->diffInDays($leaves)) > abs($end->diffInDays($leaves));
+    }
+
+    /**
+     * It leaves from where someone landed before, or else comes after what they do on the trip. With
+     * nothing to go by it is the way there, which people add first.
+     *
+     * @param  array{Plan, Plan}  $journey
+     * @param  Collection<int, Plan>  $all
+     * @param  Collection<int, Plan>  $plans
+     */
+    private static function looksLikeWayHome(array $journey, Collection $all, Collection $plans): bool
+    {
+        [$first, $last] = $journey;
+        $place = fn (?string $name): string => mb_strtolower(trim($name ?? ''));
+        $others = $all->filter(fn (Plan $p): bool => $p->kind->isTravel() && ! $p->is($first) && ! $p->is($last));
+        $landed = fn (string $where, Collection $flights): bool => $where !== '' && $flights->contains(fn (Plan $p): bool => $place($p->end_place) === $where);
+        $fromThere = $landed($place($first->start_place), $others->filter(fn (Plan $p): bool => $p->starts_at < $first->starts_at));
+        $toThere = $landed($place($last->end_place), $others);
+        if ($fromThere !== $toThere) {
+            return $fromThere;
+        }
+
+        $there = $plans->reject(fn (Plan $p): bool => $p->kind->isTravel() || $p->kind === PlanKind::Ride);
+        if ($there->isEmpty()) {
+            return false;
+        }
+        $leaves = $first->starts_local->copy()->startOfDay();
+        $from = $there->min('starts_local')->copy()->startOfDay();
+        $until = $there->max(fn (Plan $p): Carbon => $p->ends_local ?? $p->starts_local)->copy()->startOfDay();
+
+        return self::isNearerEnd($leaves, $from, $until) || ($from->equalTo($until) && $leaves > $until);
     }
 
     /** The moment of arrival, or null when only its date is known. */
@@ -86,9 +127,9 @@ final readonly class Lane
         return $this->arrival === null ? null : self::landsAt($this->arrival);
     }
 
-    public function arrivesOn(): string
+    public function arrivesOn(): ?string
     {
-        return $this->arrival === null ? $this->startsOn->format('Y-m-d') : self::landsOn($this->arrival);
+        return $this->arrival === null ? $this->startsOn?->format('Y-m-d') : self::landsOn($this->arrival);
     }
 
     /** The moment of departure, or null when only its date is known. */
@@ -97,9 +138,9 @@ final readonly class Lane
         return $this->departure === null ? null : self::takesOffAt($this->departure);
     }
 
-    public function leavesOn(): string
+    public function leavesOn(): ?string
     {
-        return ($this->departure->starts_local ?? $this->endsOn)->format('Y-m-d');
+        return ($this->departure->starts_local ?? $this->endsOn)?->format('Y-m-d');
     }
 
     /** Whether this traveler is there at a moment, given the local date it falls on. */
@@ -107,8 +148,8 @@ final readonly class Lane
     {
         return ($this->arrivesAt() !== null ? $at >= $this->arrivesAt() : $localDate >= $this->arrivesOn())
             && ($this->leavesAt() !== null ? $at < $this->leavesAt() : $localDate <= $this->leavesOn())
-            && $localDate >= $this->startsOn->format('Y-m-d')
-            && $localDate <= $this->endsOn->format('Y-m-d');
+            && ($this->startsOn === null || $localDate >= $this->startsOn->format('Y-m-d'))
+            && ($this->endsOn === null || $localDate <= $this->endsOn->format('Y-m-d'));
     }
 
     /**

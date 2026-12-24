@@ -8,6 +8,7 @@ use App\Domain\Mail\ReaderKey;
 use App\Domain\Mail\TripAddress;
 use App\Domain\Trips\Itinerary;
 use App\Domain\Trips\SaveTrip;
+use App\Domain\Trips\TripDays;
 use App\Http\Requests\TripRequest;
 use App\Models\Comment;
 use App\Models\ForwardedEmail;
@@ -28,15 +29,15 @@ final class TripController extends Controller
 
     public function index(#[CurrentUser] User $user): View
     {
-        $trips = Trip::query()->sharedWith($user)->with(['memberships.user', 'travelers'])->orderBy('starts_on')->limit(500)->get();
-        $today = now()->subDay()->format('Y-m-d');
+        $trips = Trip::query()->sharedWith($user)->withPlanDays()->with(['memberships.user', 'travelers'])->latest('id')->limit(500)->get()
+            ->sortBy(fn (Trip $trip): string => TripDays::of($trip)->order());
         $cards = $trips->map(fn (Trip $trip): array => [
             'id' => $trip->id,
             'title' => $trip->title,
             'travelers' => $trip->travelers->pluck('name')->join(', '),
             'destination' => $trip->destination,
-            'dates' => self::dates($trip),
-            'past' => $trip->ends_on->format('Y-m-d') < $today,
+            'dates' => self::dates(TripDays::of($trip)),
+            'past' => TripDays::of($trip)->areOver(),
             'owner' => $trip->owner()?->user_id === $user->id ? null : $trip->owner()?->user?->name,
         ]);
 
@@ -57,11 +58,13 @@ final class TripController extends Controller
     {
         $viewer = Viewer::of($user, $trip)->mustSee();
         $view = Itinerary::build($viewer);
+        $days = TripDays::of($trip);
         $only = $trip->travelers->firstWhere('id', $request->query('traveler'));
 
         return view('trips.show', [
             'trip' => $trip,
-            'dates' => self::dates($trip),
+            'dates' => self::dates($days),
+            'firstDay' => $days->first?->format('Y-m-d'),
             'view' => $only === null ? $view : Itinerary::only($view, $only->id),
             'only' => $only?->name,
             'canEdit' => $viewer->canEdit(),
@@ -79,11 +82,12 @@ final class TripController extends Controller
                 'trip' => [
                     'title' => $trip->title,
                     'destination' => $trip->destination,
-                    'starts_on' => $trip->starts_on->format('Y-m-d'),
-                    'ends_on' => $trip->ends_on->format('Y-m-d'),
+                    'starts_on' => $trip->starts_on?->format('Y-m-d'),
+                    'ends_on' => $trip->ends_on?->format('Y-m-d'),
                     'show_confirmations' => $trip->show_confirmations,
                     'show_prices' => $trip->show_prices,
                 ],
+                'days' => ['first' => $days->first?->format('Y-m-d'), 'last' => $days->last?->format('Y-m-d')],
                 'isOwner' => $viewer->isOwner(),
                 'canEdit' => $viewer->canEdit(),
                 'travelers' => $trip->travelers->map(fn (Traveler $t): array => ['id' => $t->id, 'name' => $t->name])->values()->all(),
@@ -119,10 +123,13 @@ final class TripController extends Controller
         ];
     }
 
-    private static function dates(Trip $trip): string
+    private static function dates(TripDays $days): ?string
     {
-        $range = Itinerary::range($trip->starts_on, $trip->ends_on);
+        if ($days->first === null || $days->last === null) {
+            return null;
+        }
+        $range = Itinerary::range($days->first, $days->last);
 
-        return $trip->ends_on->isSameYear(now()) ? $range : $range.', '.$trip->ends_on->format('Y');
+        return $days->last->isSameYear(now()) ? $range : $range.', '.$days->last->format('Y');
     }
 }

@@ -6,14 +6,21 @@ import { ApiError } from './api';
 
 const control = 'w-full min-h-9 rounded-md border border-input bg-card px-3 py-1.5 text-base text-foreground sm:text-sm focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive';
 
-interface FieldProps { label: string; error?: string | undefined; hint?: string | undefined; className?: string | undefined }
+interface FieldProps {
+  label: string;
+  error?: string | undefined;
+  hint?: string | undefined;
+  /** A button under the control. */
+  action?: React.ReactNode;
+  className?: string | undefined;
+}
 
 interface ControlProps { id: string; className: string; 'aria-invalid': boolean; 'aria-describedby': string | undefined }
 
 interface FieldWrapperProps extends FieldProps { children: (props: ControlProps) => React.ReactNode }
 
 /** A labelled control with its error. The child gets the id and the ARIA attributes. */
-function Field({ label, error, hint, className, children }: FieldWrapperProps) {
+function Field({ label, error, hint, action, className, children }: FieldWrapperProps) {
   const id = React.useId();
   const note = error ?? hint;
 
@@ -21,27 +28,32 @@ function Field({ label, error, hint, className, children }: FieldWrapperProps) {
     <div className={className}>
       <label htmlFor={id} className='mb-1 block text-sm font-medium'>{label}</label>
       {children({ id, className: control, 'aria-invalid': error !== undefined, 'aria-describedby': note ? `${id}-note` : undefined })}
-      {note && <div id={`${id}-note`} className={`mt-1 text-sm ${error ? 'text-destructive' : 'text-muted-foreground'}`}>{note}</div>}
+      {(note || action) && (
+        <div className='mt-1 flex flex-wrap items-baseline gap-x-2 text-sm'>
+          {note && <span id={`${id}-note`} className={error ? 'text-destructive' : 'text-muted-foreground'}>{note}</span>}
+          {action}
+        </div>
+      )}
     </div>
   );
 }
 
-interface TextFieldProps extends FieldProps, Omit<React.ComponentProps<'input'>, 'className'> {}
+interface TextFieldProps extends FieldProps, Omit<React.ComponentProps<'input'>, 'className' | 'action'> {}
 
-export function TextField({ label, error, hint, className, ...input }: TextFieldProps) {
-  return <Field label={label} error={error} hint={hint} className={className}>{(props) => <input {...input} {...props} />}</Field>;
+export function TextField({ label, error, hint, action, className, ...input }: TextFieldProps) {
+  return <Field label={label} error={error} hint={hint} action={action} className={className}>{(props) => <input {...input} {...props} />}</Field>;
 }
 
 interface SelectFieldProps extends FieldProps, Omit<React.ComponentProps<'select'>, 'className'> {}
 
-export function SelectField({ label, error, hint, className, ...select }: SelectFieldProps) {
-  return <Field label={label} error={error} hint={hint} className={className}>{(props) => <select {...select} {...props} />}</Field>;
+export function SelectField({ label, error, hint, action, className, ...select }: SelectFieldProps) {
+  return <Field label={label} error={error} hint={hint} action={action} className={className}>{(props) => <select {...select} {...props} />}</Field>;
 }
 
 interface TextAreaFieldProps extends FieldProps, Omit<React.ComponentProps<'textarea'>, 'className'> {}
 
-export function TextAreaField({ label, error, hint, className, ...area }: TextAreaFieldProps) {
-  return <Field label={label} error={error} hint={hint} className={className}>{(props) => <textarea rows={3} {...area} {...props} />}</Field>;
+export function TextAreaField({ label, error, hint, action, className, ...area }: TextAreaFieldProps) {
+  return <Field label={label} error={error} hint={hint} action={action} className={className}>{(props) => <textarea rows={3} {...area} {...props} />}</Field>;
 }
 
 interface CheckFieldProps extends React.ComponentProps<'input'> { label: string }
@@ -57,14 +69,14 @@ export function CheckField({ label, ...input }: CheckFieldProps) {
 
 interface MoreFieldsProps { label: string; open: boolean; children: React.ReactNode }
 
-/** Fields most people skip. They show when one of them has something in it, or an error. */
+/** Fields most people skip. They show when asked for, or when one of them has an error. */
 export function MoreFields({ label, open, children }: MoreFieldsProps) {
   const [shown, setShown] = React.useState(open);
   if (open && !shown) setShown(true);
 
   return shown
     ? <div className='space-y-4'>{children}</div>
-    : <button type='button' className='plan-edit' onClick={() => setShown(true)}>{label}</button>;
+    : <button type='button' className='plan-edit max-w-full text-left break-words' onClick={() => setShown(true)}>{label}</button>;
 }
 
 interface FormDialogProps {

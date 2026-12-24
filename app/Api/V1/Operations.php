@@ -156,8 +156,8 @@ final class Operations
     {
         return Schema::fromRules((new TripRequest)->rules(), [
             'traveler' => ['description' => 'This person\'s name on the trip, if they are going.'],
-            'starts_on' => ['description' => 'First day, YYYY-MM-DD.'],
-            'ends_on' => ['description' => 'Last day, YYYY-MM-DD.'],
+            'starts_on' => ['description' => 'First day, YYYY-MM-DD. Usually leave both days out: the trip then runs from its earliest plan to its latest. Null for both goes back to that.'],
+            'ends_on' => ['description' => 'Last day, YYYY-MM-DD. Set with starts_on, or not at all.'],
             'show_confirmations' => ['description' => 'Whether people who can only view the trip see confirmation numbers.'],
             'show_prices' => ['description' => 'Whether people who can only view the trip see prices.'],
         ]);
@@ -197,8 +197,9 @@ final class Operations
             'id' => Schema::string(),
             'title' => Schema::string(),
             'destination' => Schema::string(nullable: true),
-            'starts_on' => Schema::string(),
-            'ends_on' => Schema::string(),
+            'starts_on' => Schema::string('Null while a trip has no dates and no plans.', nullable: true),
+            'ends_on' => Schema::string(nullable: true),
+            'dates_from_plans' => Schema::boolean('The days follow the plans, because nobody set them.'),
             'url' => Schema::string('Its page, for the person to open.'),
             'role' => Schema::enum(array_map(fn (Role $role): string => $role->value, Role::cases()), 'What this person is on it. A viewer can comment but not change it.'),
         ];

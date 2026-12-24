@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { Comments } from '@/trips/Comments';
+import { airportCode, dayWords, endDate, loadAirports } from '@/trips/legs';
 import { PageActions } from '@/trips/PageActions';
 import { toCents } from '@/trips/PlanDialog';
 
@@ -15,7 +16,7 @@ beforeEach(() => {
 });
 
 const trip = { title: 'Christmas', destination: null, starts_on: '2026-12-23', ends_on: '2026-12-27', show_confirmations: false, show_prices: false };
-const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b', zone: null };
+const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, days: { first: '2026-12-23', last: '2026-12-27' }, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b', zone: null };
 
 function openAddPlan() {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');
@@ -34,7 +35,7 @@ test('adding a flight sends the plan, then swaps in the page the server rendered
   openAddPlan();
   fireEvent.change(await screen.findByLabelText('Flight'), { target: { value: 'United 1234' } });
   fireEvent.change(screen.getByLabelText('Departs on'), { target: { value: '2026-12-24' } });
-  expect(screen.getByLabelText('Arrives on')).toHaveValue('2026-12-24');
+  expect(screen.queryByLabelText('Arrives on')).toBeNull();
 
   fetchMock.mockResolvedValueOnce(answer(201, { id: 'p1' }));
   fetchMock.mockResolvedValueOnce(answer(200, '<title>Christmas</title><div id="live">United 1234 is here</div>'));
@@ -44,6 +45,113 @@ test('adding a flight sends the plan, then swaps in the page the server rendered
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(fetchMock.mock.calls[0][0]).toBe('/trips/t1/plans');
   expect(sentBody(0)).toMatchObject({ kind: 'flight', title: 'United 1234', start_date: '2026-12-24', end_date: '2026-12-24', end_time: null, price_cents: null, currency: null, travelers: ['b'] });
+});
+
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+async function savedBody(button: string) {
+  fetchMock.mockResolvedValueOnce(answer(200, { id: 'p1' }));
+  fetchMock.mockResolvedValueOnce(answer(200, '<title>Christmas</title><div id="live">Saved</div>'));
+  fireEvent.click(screen.getByRole('button', { name: button }));
+  await screen.findByText('Saved');
+
+  return sentBody(0);
+}
+
+test('airports give the time zones, and the times give the day a flight lands', async () => {
+  openAddPlan();
+  await screen.findByLabelText('Flight');
+  type('Flight', 'United 1');
+  type('From', 'sfo');
+  type('Departs at', '22:30');
+  type('To', 'EWR');
+  type('Arrives at', '06:45');
+  expect(await screen.findByText('Los Angeles time')).toBeInTheDocument();
+  expect(screen.getByText('New York time, next day')).toBeInTheDocument();
+  expect(await savedBody('Add')).toMatchObject({ start_zone: 'America/Los_Angeles', end_zone: 'America/New_York', start_date: '2026-12-23', end_date: '2026-12-24' });
+});
+
+test('a time zone and a day someone sets are kept', async () => {
+  openAddPlan();
+  await screen.findByLabelText('Flight');
+  type('Flight', 'United 1');
+  type('To', 'EWR');
+  await screen.findByText(/^New York time/);
+  fireEvent.click(screen.getByRole('button', { name: 'New York time, same day. Change' }));
+  expect(screen.getByLabelText('Time zone of arrival')).toHaveValue('America/New_York');
+  type('Time zone of arrival', 'America/Chicago');
+  type('Arrives on', '2026-12-26');
+  type('Departs on', '2026-12-25');
+  expect(await savedBody('Add')).toMatchObject({ end_zone: 'America/Chicago', start_date: '2026-12-25', end_date: '2026-12-26' });
+});
+
+const flight = { id: 'p1', kind: 'flight', title: 'United 1', start_date: '2026-12-23', start_time: '22:30', start_zone: 'America/Los_Angeles', end_date: '2026-12-24', end_time: '06:45', end_zone: 'America/Toronto', start_place: 'SFO', end_place: 'EWR', provider: null, confirmation: 'ABC123', price_cents: null, currency: null, notes: null, travelers: ['b'], follows: false };
+
+function openEdit(plan: object) {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="edit-plan">Edit</button></div>');
+  document.querySelector('button')!.dataset.plan = JSON.stringify(plan);
+  render(<PageActions initial={props} />);
+  fireEvent.click(screen.getByText('Edit'));
+}
+
+test('a saved flight keeps its time zones, and moves whole when its date changes', async () => {
+  openEdit(flight);
+  expect(await screen.findByText('Toronto time, next day')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Confirmation number')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'More: Confirmation ABC123' }));
+  expect(screen.getByLabelText('Confirmation number')).toHaveValue('ABC123');
+  type('Departs on', '2026-12-30');
+  expect(await savedBody('Save')).toMatchObject({ kind: 'flight', start_date: '2026-12-30', end_date: '2026-12-31', end_zone: 'America/Toronto', confirmation: 'ABC123' });
+});
+
+test('an event over several days shows its last day', async () => {
+  openEdit({ ...flight, kind: 'event', title: 'Festival', start_time: null, end_date: '2026-12-26', end_time: null });
+  expect(await screen.findByLabelText('Ends on')).toHaveValue('2026-12-26');
+  expect(await savedBody('Save')).toMatchObject({ kind: 'event', end_date: '2026-12-26', end_time: null });
+});
+
+test('a new stay has no check-out until someone gives one, and its times are optional', async () => {
+  openAddPlan();
+  fireEvent.change(await screen.findByLabelText('Kind'), { target: { value: 'lodging' } });
+  expect(screen.getByLabelText('Check out on')).toHaveValue('');
+  expect(screen.queryByLabelText('Check in at')).toBeNull();
+  type('Name', 'Hotel');
+  type('Check out on', '2026-12-27');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmation, price and more' }));
+  type('Check in at', '15:00');
+  expect(await savedBody('Add')).toMatchObject({ kind: 'lodging', start_date: '2026-12-23', start_time: '15:00', end_date: '2026-12-27', end_time: null });
+});
+
+test('a trip takes its dates from its plans, unless someone sets them', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="edit-trip">Edit trip</button></div>');
+  render(<PageActions initial={{ ...props, trip: { ...trip, starts_on: null, ends_on: null } }} />);
+  fireEvent.click(screen.getByText('Edit trip'));
+  expect(await screen.findByText('The trip runs from its first plan to its last.')).toBeInTheDocument();
+  expect(screen.queryByLabelText('First day')).toBeNull();
+
+  const byHand = screen.getByLabelText('Set the dates myself');
+  fireEvent.click(byHand);
+  expect(screen.getByLabelText('First day')).toHaveValue('2026-12-23');
+  expect(screen.getByLabelText('Last day')).toHaveValue('2026-12-27');
+  fireEvent.click(byHand);
+  expect(await savedBody('Save')).toMatchObject({ title: 'Christmas', starts_on: null, ends_on: null });
+});
+
+test('the end is the first one after the start, also across the date line', () => {
+  const [la, sydney, tokyo, honolulu] = ['America/Los_Angeles', 'Australia/Sydney', 'Asia/Tokyo', 'Pacific/Honolulu'];
+  const ends = (start: string, from: string, end: string, to: string) => endDate('2026-12-23', { time: start, zone: from }, { time: end, zone: to });
+  expect(ends('08:00', la, '16:25', 'America/New_York')).toBe('2026-12-23');
+  expect(ends('22:00', la, '07:30', sydney)).toBe('2026-12-25');
+  expect(ends('00:05', tokyo, '12:05', honolulu)).toBe('2026-12-22');
+  expect(ends('08:00', la, '', la)).toBe('2026-12-23');
+  expect(ends('08:00', 'Nowhere', '07:00', la)).toBe('2026-12-23');
+  expect(dayWords('2026-12-31', '2027-01-01')).toBe('next day');
+});
+
+test('an airport is found by its code', async () => {
+  expect(['ewr', 'Newark (EWR)', 'Newark', '', 'Rye (NY)'].map(airportCode)).toEqual(['EWR', 'EWR', null, null, null]);
+  const airports = await loadAirports();
+  expect(['EWR', 'PHX', 'LHR', 'QQQ'].map((code) => airports.get(code))).toEqual(['America/New_York', 'America/Phoenix', 'Europe/London', undefined]);
 });
 
 test('a plan starts out for the usual people, until someone chooses', async () => {
@@ -257,6 +365,7 @@ test('the fields most people skip stay closed until they are needed', async () =
   fireEvent.click(await screen.findByRole('button', { name: 'Time and details' }));
   expect(await screen.findByText('New York time')).toBeInTheDocument();
   expect(screen.queryByLabelText('Notes')).toBeNull();
+  expect(screen.queryByLabelText('Time zone')).toBeNull();
   fetchMock.mockResolvedValueOnce(answer(422, { message: 'Choose a time zone.', errors: { start_zone: ['Choose a time zone.'] } }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByLabelText('Time zone')).toHaveAttribute('aria-invalid', 'true');
