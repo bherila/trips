@@ -152,19 +152,22 @@ final class TripLinks
         $claimed = 0;
         try {
             foreach (TripLink::query()->unclaimed()->whereIn('provider_link_id', $this->stored->usedBy($user->oauth_subject))->get() as $link) {
-                $this->exclusively($link, function (TripLink $link) use ($user, &$claimed): void {
-                    if ($link->joined_at === null && Viewer::of($link->creator, $link->trip)->isOwner()) {
-                        $link->recordInviteLinkStatus('used');
-                        self::mustHaveRoom($link->trip);
-                        $this->admit($user, $link);
-                        $claimed++;
-                    }
-                });
+                try {
+                    $this->exclusively($link, function (TripLink $link) use ($user, &$claimed): void {
+                        if ($link->joined_at === null && Viewer::of($link->creator, $link->trip)->isOwner()) {
+                            $link->recordInviteLinkStatus('used');
+                            self::mustHaveRoom($link->trip);
+                            $this->admit($user, $link);
+                            $claimed++;
+                        }
+                    });
+                } catch (HttpException $refused) {
+                    // This one only: their other links may still work.
+                    Log::warning('trip links: not claimed', ['user_id' => $user->id, 'link_id' => $link->id, 'reason' => $refused->getMessage()]);
+                }
             }
         } catch (ApplicationAdmissionsUnavailable $unavailable) {
             Log::warning('trip links: could not read who used them', ['reason' => $unavailable->reason]);
-        } catch (HttpException $refused) {
-            Log::warning('trip links: not claimed', ['user_id' => $user->id, 'reason' => $refused->getMessage()]);
         } catch (Throwable $failure) {
             report($failure);
         }

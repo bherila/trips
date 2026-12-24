@@ -51,7 +51,10 @@ final class JoinController extends Controller
         try {
             $this->links->join($user, $link);
         } catch (HttpException $refused) {
-            return $this->page($code, $refused->getStatusCode() === 410 ? null : $link, $refused);
+            // Used, but perhaps by them, when their sign-in could not ask the provider.
+            if ($refused->getStatusCode() !== 410 || $this->links->claimFor($user) === 0 || ! $link->trip->memberships()->where('user_id', $user->id)->exists()) {
+                return $this->page($code, $refused->getStatusCode() === 410 ? null : $link, $refused);
+            }
         }
 
         return redirect()->route('trips.show', $link->trip_id)->withHeaders(self::PRIVATE_HEADERS);

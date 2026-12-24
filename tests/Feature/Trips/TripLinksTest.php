@@ -3,6 +3,7 @@
 namespace Tests\Feature\Trips;
 
 use App\Domain\Access\Role;
+use App\Domain\Access\Sharing;
 use App\Domain\Access\TripLinks;
 use App\Models\Membership;
 use App\Models\Trip;
@@ -53,7 +54,7 @@ final class TripLinksTest extends TestCase
 
             return Http::response(['contract_version' => 1, 'application' => 'trips', 'redemptions' => $rows, 'next_after' => null]);
         }]);
-        $this->provider = FakeApplicationInviteLinks::swap(remaining: 3);
+        $this->provider = FakeApplicationInviteLinks::swap(remaining: 4);
         $this->owner = $this->person('Benjamin');
         $this->trip = $this->trip($this->owner);
     }
@@ -193,9 +194,37 @@ final class TripLinksTest extends TestCase
         self::assertSame(1, app(TripLinks::class)->claimFor($kath));
     }
 
+    public function test_someone_whose_sign_in_missed_their_link_gets_the_trip_by_pressing_join(): void
+    {
+        $link = $this->link();
+        $code = (string) $link->code;
+        $kath = $this->signedUpWith($link, 'Katherine');
+
+        $this->actingAs($kath)->get("/join/{$code}")->assertOk();
+        $this->post("/join/{$code}")->assertRedirect("/trips/{$this->trip->id}");
+        self::assertTrue($this->trip->memberships()->where('user_id', $kath->id)->exists());
+    }
+
+    public function test_a_full_trip_does_not_keep_someone_from_their_other_trips(): void
+    {
+        $first = $this->link();
+        $full = $this->trip;
+        $this->trip = $this->trip($this->owner);
+        $second = $this->link();
+        for ($n = $full->memberships()->count(); $n < Sharing::MAX_MEMBERS; $n++) {
+            $this->share($full, $this->person("Guest{$n}"));
+        }
+        $kath = $this->signedUpWith($first, 'Katherine');
+        $this->provider->markUsed($second->provider_link_id);
+        $this->used[(string) $kath->oauth_subject][] = $second->provider_link_id;
+
+        self::assertSame(1, app(TripLinks::class)->claimFor($kath));
+        self::assertTrue($this->trip->memberships()->where('user_id', $kath->id)->exists());
+    }
+
     public function test_cancelling_and_deleting_the_trip_end_links_at_the_provider(): void
     {
-        [$cancelled, $used, $kept] = [$this->link(), $this->link(), $this->link()];
+        [$cancelled, $used, $kept, $other] = [$this->link(), $this->link(), $this->link(), $this->link()];
         $code = (string) $cancelled->code;
         $this->provider->markUsed($used->provider_link_id);
 
@@ -208,7 +237,7 @@ final class TripLinksTest extends TestCase
 
         $this->actingAs($this->owner)->deleteJson("/trips/{$this->trip->id}")->assertNoContent();
         $statuses = array_column(array_map(fn ($link): array => ['id' => $link->id, 'status' => $link->status], $this->provider->links((string) $this->owner->oauth_subject)), 'status', 'id');
-        self::assertSame('revoked', $statuses[$kept->provider_link_id]);
+        self::assertSame(['revoked', 'revoked'], [$statuses[$kept->provider_link_id], $statuses[$other->provider_link_id]]);
         self::assertSame(0, TripLink::query()->count());
     }
 

@@ -49,7 +49,7 @@ class Trip extends Model
                 $membership->delete();
                 $membership->endInvitation();
             }
-            foreach (TripLink::query()->where('trip_id', $trip->id)->lockForUpdate()->get() as $link) {
+            foreach (TripLink::query()->where('trip_id', $trip->id)->with('creator')->lockForUpdate()->get() as $link) {
                 $link->delete();
                 $link->endAtProvider();
             }
