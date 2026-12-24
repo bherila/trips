@@ -1,8 +1,10 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 
 import { AiKeyDialog } from './AiKeyDialog';
 import { send } from './api';
 import { FormDialog } from './form';
+import { Itinerary } from './Itinerary';
 import { refreshLive } from './live';
 import { MailDialog } from './MailDialog';
 import { PeopleDialog } from './PeopleDialog';
@@ -22,7 +24,7 @@ const SIMPLE = ['new-trip', 'edit-trip', 'people', 'mail', 'ai-key', 'shared-ai-
 
 interface PageActionsProps { initial: PageProps }
 
-/** The dialogs of a page. Buttons are in the server's HTML and carry `data-action`. */
+/** The dialogs of a page, and a trip's days. Buttons, also those in the server's HTML, carry `data-action`. */
 export function PageActions({ initial }: PageActionsProps) {
   const [props, setProps] = React.useState(initial);
   const [open, setOpen] = React.useState<Open | null>(null);
@@ -87,9 +89,11 @@ export function PageActions({ initial }: PageActionsProps) {
   }, [refresh]);
 
   const trip = props.page === 'trip' ? props : null;
+  const days = document.getElementById('itinerary');
 
   return (
     <>
+      {trip && days && createPortal(<Itinerary data={trip.itinerary} base={base} />, days)}
       {notice !== null && <div role='alert' className='fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-lg border border-destructive bg-card p-4 text-sm text-foreground'>{notice}</div>}
       {(open?.is === 'new-trip' || open?.is === 'edit-trip') && (
         <TripDialog

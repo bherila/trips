@@ -10,12 +10,13 @@ use Illuminate\Support\Carbon;
  * @phpstan-import-type PlanArray from PlanPresenter
  *
  * @phpstan-type End array{place: string, time: string|null, zone: string|null, day: string|null}
+ * @phpstan-type LegArray array{from: End, to: End, duration: string|null}
  */
 final class Leg
 {
     /**
      * @param  PlanArray  $plan
-     * @return array{from: End, to: End, duration: string|null}|null null when it is not one, or does not say both places
+     * @return LegArray|null null when it is not one, or does not say both places
      */
     public static function of(array $plan): ?array
     {

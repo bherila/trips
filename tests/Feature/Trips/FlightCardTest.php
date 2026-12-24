@@ -72,7 +72,6 @@ final class FlightCardTest extends TestCase
         $this->travelTo('2026-12-22 12:00');
         $c = $this->christmas();
         $this->actingAs($c['benjamin'])->get("/trips/{$c['trip']->id}")->assertOk()
-            ->assertSee('5h 25m')->assertSee('flight-tracker/UA/1234?year=2026&amp;month=12&amp;date=23', false)
-            ->assertDontSee('8:00 AM PST to 4:25 PM EST</div>', false);
+            ->assertSee('5h 25m')->assertSee('UA\/1234?year=2026&amp;month=12&amp;date=23', false);
     }
 }

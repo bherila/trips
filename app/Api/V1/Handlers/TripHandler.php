@@ -82,7 +82,7 @@ final class TripHandler
             'your_traveler_id' => $viewer->traveler()?->id,
             'travelers' => array_map(fn (array $lane): array => ['id' => $lane['id'], 'name' => $lane['name'], 'there' => $lane['detail']], $view['lanes']),
             'together' => $view['together'],
-            'plans' => array_column(array_merge(...array_column($view['blocks'], 'rows')), 'plan'),
+            'plans' => array_column($view['items'], 'plan'),
             'missing_rides' => array_map(fn (array $gap): array => ['plan_id' => $gap['plan_id'], 'message' => $gap['message'].' '.$gap['detail']], $view['gaps']),
             'comments' => $trip->comments()->with('author')->latest('id')->limit(self::COMMENTS)->get()->reverse()->map(fn (Comment $c): array => $c->present($viewer->user))->values()->all(),
             // The trip's private address is not given: whoever holds it can post mail to the trip.

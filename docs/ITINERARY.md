@@ -1,0 +1,84 @@
+# The itinerary
+
+What a trip's page shows, and the rules behind it. Change these rules and the code together.
+
+## Who does what
+
+| Where | Decides |
+|---|---|
+| `App\Domain\Trips\Itinerary` | What there is to show: plans the person may see (through `PlanPresenter`), who is there when, and where a ride could go or is missing |
+| `resources/js/trips/days.ts` | Where it goes: days, columns, who shares a column, red-eyes. Plain functions with no page, tested in `tests-ts/trips/itinerary.test.tsx` |
+| `resources/js/trips/Itinerary.tsx` | How it looks |
+
+The server puts the itinerary in the page's `data-props`. The browser lays it out, so the days need JavaScript. Private details never leave the server, so nothing in the browser hides them.
+
+## Days
+
+- A plan is on the local date of the place where it starts.
+- Days without plans between two others are one entry: "Mon to Wed, Nothing planned".
+- Within a day, plans are in order of time. One without a time comes first.
+- A trip's own dates follow its first and last plan unless someone sets them (`TripDays`).
+
+### Red-eyes
+
+A flight or train that arrives on a later local date than it leaves is on both days:
+
+- **The day it leaves** has its card, with everything about it, and the place for a ride there.
+- **The day it arrives** has a short card, "6:59 AM EST, United 649 lands at EWR", and the place for a ride from there.
+
+A flight that arrives on the same date, or the date before across the date line, is one card on the day it leaves, with both rides around it.
+
+## Columns
+
+A trip with one traveler is a list. With more, people have columns from 768 px, and on a phone it is one list with names on each plan. `?traveler=<id>` shows one person's plans as a list.
+
+- A plan for several people goes across their columns when those are neighbours. If not, it is in the first of them and says who it is for.
+- Columns are ordered so that this happens as often as possible, for up to 6 people. Above that they keep the order in which people were added.
+- A tinted column means that someone in it is there at that moment.
+
+### People who travel together share a column
+
+This comes from flights and trains only. Nobody has to say it.
+
+- **Together**: their latest flight or train is the same one. Before anyone's first, that first one counts.
+- **Split up**: from the start of the day on which one of them takes a flight or train without the other.
+- **Join**: from the start of the day on which they take one together. If either of them also takes another that day, as when they meet at a connection, it is from the next day: until then they keep their own columns, and the flight they share goes across both.
+- **Back from a side trip**: someone whose flight or train ends where the side trip began is with the others again from the next day. The two places have to be written the same way, so leaving from JFK and coming back to LGA does not count.
+- Someone without a flight or train has their own column. A shared car or ride does not put people together.
+- A plan for only some of the people in a column stays in that column and says whose it is. It does not split them.
+
+### The names above the columns
+
+They are at the top, and again only when **both** are true: it is a new day, and the columns are not those of the day before. They never change in the middle of a day. On days with nothing planned the old columns stay, and the names come with the next plan.
+
+At the top each column also has where its people come from and their dates, once if they are the same and for each person if not. On a phone the names are only at the top.
+
+## Flight and train cards
+
+- The two places are side by side with the time under each and the length of the journey between them. In a narrow column they are under each other.
+- Time zones show only when the two differ, and the arrival date only when it is another day.
+- A flight or train that does not say both places shows its times and place as a line of text.
+
+### Flight status
+
+A flight links to its page for that day on FlightStats, which is free and needs no key (`App\Domain\Plans\FlightStatus`). The link has only the airline code, flight number and date.
+
+- It is there from three days before the flight until the day after it lands.
+- The title has to end in a flight number, as in "United 649" or "UA 649". The airline can also be in its own field.
+- An airline that is not in the list there needs its code in the title. Without a known airline there is no link.
+- When one flight number has several legs on a day, FlightStats may open on another leg.
+
+## Rides
+
+Every flight or train has a place for a ride to it and from it, except at a connection of less than 8 hours. People on the same flight share it.
+
+| Choice | Kept as |
+|---|---|
+| Someone on the trip | The driver is a traveler on the ride |
+| Public transit, with an optional line or route of up to 64 characters | Provider "Public transit", or "Public transit: AirTrain, then NJ Transit" |
+| Rideshare or taxi | Provider "Rideshare" |
+| Someone else | Their name as the provider |
+| No ride needed | A mark on that end of the flight |
+
+- A ride starts 2 hours 45 minutes before departure or 25 minutes after arrival. It moves with the flight until someone sets its time.
+- Someone who can only view the trip sees just the rides that are missing where the trip is.

@@ -30,8 +30,8 @@ Make the smallest coherent change that solves the problem. Include adjacent low-
 - **Comments are posted in one place**, `App\Domain\Trips\PostComment`, which also tells the others by email.
 - **Text people typed goes into a mail header only through `App\Mail\OneLine`.**
 - **Times are local to a place.** A plan stores the wall-clock time and the time zone; `starts_at` and `ends_at` are UTC copies for sorting, always written by `PlanTimes`.
-- **Pages are Blade; React is for interaction.** Render content on the server. React islands (`resources/js/trips`) handle dialogs and comments, then refresh the `#live` region.
-- The CSP blocks `style="…"`. The side-by-side grid uses the classes at the end of `resources/css/app.css`.
+- **Pages are Blade, except a trip's days.** React islands (`resources/js/trips`) handle dialogs and comments, then refresh the `#live` region. A trip's days are laid out in the browser: the server decides what there is to show and what a person may see, `days.ts` puts it in days and columns, and `Itinerary.tsx` draws it. Read [docs/ITINERARY.md](docs/ITINERARY.md) first, and change it with the rules.
+- The CSP blocks `style="…"`. The side-by-side columns use the classes at the end of `resources/css/app.css`.
 - Never commit hostnames, client ids, account ids or other deployment details.
 
 ## Commands

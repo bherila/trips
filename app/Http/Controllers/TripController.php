@@ -65,7 +65,7 @@ final class TripController extends Controller
             'trip' => $trip,
             'dates' => self::dates($days),
             'firstDay' => $days->first?->format('Y-m-d'),
-            'view' => $only === null ? $view : Itinerary::only($view, $only->id),
+            'view' => $view,
             'only' => $only?->name,
             'canEdit' => $viewer->canEdit(),
             'isOwner' => $viewer->isOwner(),
@@ -93,6 +93,7 @@ final class TripController extends Controller
                 'travelers' => $trip->travelers->map(fn (Traveler $t): array => ['id' => $t->id, 'name' => $t->name])->values()->all(),
                 'me' => $viewer->traveler()?->id,
                 'zone' => $view['zone'],
+                'itinerary' => ['lanes' => $view['lanes'], 'items' => $view['items'], 'slots' => $view['slots'], 'only' => $only?->id],
             ],
         ]);
     }
