@@ -198,6 +198,21 @@ final class AiConnectionTest extends TestCase
         self::assertSame(['Christmas', '2026-12-20', false], [$trip->title, $trip->starts_on->format('Y-m-d'), $trip->show_prices]);
     }
 
+    public function test_a_trip_can_take_its_days_from_its_plans(): void
+    {
+        $c = $this->christmas();
+        $this->connect($c['mary']);
+        $trip = $c['trip'];
+        $this->tool('trips_update', ['trip' => $trip->id, 'starts_on' => null, 'ends_on' => null])
+            ->assertJsonPath('result.structuredContent.data.dates_from_plans', true)
+            ->assertJsonPath('result.structuredContent.data.starts_on', '2026-12-20')
+            ->assertJsonPath('result.structuredContent.data.ends_on', '2026-12-27');
+        $this->tool('trips_update', ['trip' => $trip->id, 'title' => 'Still from the plans'])
+            ->assertJsonPath('result.structuredContent.data.dates_from_plans', true);
+        $this->tool('trips_create', ['title' => 'No idea when'])
+            ->assertJsonPath('result.structuredContent.data.starts_on', null);
+    }
+
     public function test_past_trips_are_listed_only_when_asked_for(): void
     {
         $mary = $this->person('Mary');

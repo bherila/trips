@@ -2,6 +2,7 @@
 
 namespace App\Domain\Mail;
 
+use App\Domain\Trips\TripDays;
 use App\Models\ForwardedEmail;
 use App\Models\Trip;
 use App\Models\User;
@@ -46,8 +47,9 @@ final class EmailReader
         }
 
         try {
+            $days = TripDays::of($trip);
             $response = $request->prompt((string) json_encode([
-                'trip' => ['title' => $trip->title, 'travelers' => $trip->travelers->pluck('name')->all(), 'destination' => $trip->destination, 'first_day' => $trip->starts_on->format('Y-m-d'), 'last_day' => $trip->ends_on->format('Y-m-d')],
+                'trip' => ['title' => $trip->title, 'travelers' => $trip->travelers->pluck('name')->all(), 'destination' => $trip->destination, 'first_day' => $days->first?->format('Y-m-d'), 'last_day' => $days->last?->format('Y-m-d')],
                 'email' => ['subject' => $email->subject, 'sent' => $content['sent_at'], 'text' => $content['text']],
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))->tools(self::tools())->generate();
         } catch (GenAiAuthenticationException) {

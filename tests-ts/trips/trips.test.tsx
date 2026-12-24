@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 const trip = { title: 'Christmas', destination: null, starts_on: '2026-12-23', ends_on: '2026-12-27', show_confirmations: false, show_prices: false };
-const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b', zone: null };
+const props = { page: 'trip' as const, id: 't1', base: '/trips/t1', title: 'Christmas', trip, days: { first: '2026-12-23', last: '2026-12-27' }, mail: null, isOwner: true, canEdit: true, travelers: [{ id: 'b', name: 'Benjamin' }, { id: 'm', name: 'Mary' }], me: 'b', zone: null };
 
 function openAddPlan() {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');
@@ -120,6 +120,21 @@ test('a new stay has no check-out until someone gives one, and its times are opt
   fireEvent.click(screen.getByRole('button', { name: 'Confirmation, price and more' }));
   type('Check in at', '15:00');
   expect(await savedBody('Add')).toMatchObject({ kind: 'lodging', start_date: '2026-12-23', start_time: '15:00', end_date: '2026-12-27', end_time: null });
+});
+
+test('a trip takes its dates from its plans, unless someone sets them', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="edit-trip">Edit trip</button></div>');
+  render(<PageActions initial={{ ...props, trip: { ...trip, starts_on: null, ends_on: null } }} />);
+  fireEvent.click(screen.getByText('Edit trip'));
+  expect(await screen.findByText('The trip runs from its first plan to its last.')).toBeInTheDocument();
+  expect(screen.queryByLabelText('First day')).toBeNull();
+
+  const byHand = screen.getByLabelText('Set the dates myself');
+  fireEvent.click(byHand);
+  expect(screen.getByLabelText('First day')).toHaveValue('2026-12-23');
+  expect(screen.getByLabelText('Last day')).toHaveValue('2026-12-27');
+  fireEvent.click(byHand);
+  expect(await savedBody('Save')).toMatchObject({ title: 'Christmas', starts_on: null, ends_on: null });
 });
 
 test('the end is the first one after the start, also across the date line', () => {

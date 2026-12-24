@@ -4,8 +4,9 @@ export interface Traveler { id: string; name: string }
 export interface TripFields {
   title: string;
   destination: string | null;
-  starts_on: string;
-  ends_on: string;
+  /** Null, like the last day, when the plans say. */
+  starts_on: string | null;
+  ends_on: string | null;
   show_confirmations: boolean;
   show_prices: boolean;
 }
@@ -27,6 +28,8 @@ export interface TripProps {
   base: string;
   title: string;
   trip: TripFields;
+  /** The trip's days, whether set or taken from its plans. */
+  days: { first: string | null; last: string | null };
   mail: MailProps | null;
   isOwner: boolean;
   canEdit: boolean;

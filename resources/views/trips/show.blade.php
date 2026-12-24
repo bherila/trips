@@ -20,7 +20,7 @@
           @if ($hasMail)
             <button type="button" class="btn" data-action="mail">Forward emails</button>
           @endif
-          <button type="button" class="btn btn-primary" data-action="add-plan" data-date="{{ $trip->starts_on->format('Y-m-d') }}">Add plan</button>
+          <button type="button" class="btn btn-primary" data-action="add-plan" data-date="{{ $firstDay }}">Add plan</button>
         @endif
       </div>
     </div>

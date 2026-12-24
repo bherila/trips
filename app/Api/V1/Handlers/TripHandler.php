@@ -5,6 +5,7 @@ namespace App\Api\V1\Handlers;
 use App\Domain\Access\Viewer;
 use App\Domain\Trips\Itinerary;
 use App\Domain\Trips\SaveTrip;
+use App\Domain\Trips\TripDays;
 use App\Http\Requests\TripChangesRequest;
 use App\Http\Requests\TripListRequest;
 use App\Http\Requests\TripRequest;
@@ -28,10 +29,9 @@ final class TripHandler
     public function index(TripListRequest $request, #[CurrentUser] User $user): JsonResponse
     {
         $past = $request->validated('when') === 'past';
-        // A day of grace, as on the website: it may still be that day where the person is.
-        $trips = Trip::query()->sharedWith($user)->with(['memberships', 'travelers'])
-            ->where('ends_on', $past ? '<' : '>=', now()->subDay()->startOfDay())
-            ->orderBy('starts_on', $past ? 'desc' : 'asc')->limit(self::MAX_TRIPS)->get();
+        $trips = Trip::query()->sharedWith($user)->withPlanDays()->with(['memberships', 'travelers'])->latest('id')->limit(500)->get()
+            ->filter(fn (Trip $trip): bool => TripDays::of($trip)->areOver() === $past)
+            ->sortBy(fn (Trip $trip): string => TripDays::of($trip)->order(), descending: $past)->take(self::MAX_TRIPS);
 
         return new JsonResponse(['data' => $trips->map(fn (Trip $trip): array => self::summary($trip) + [
             'role' => (string) $trip->memberships->firstWhere('user_id', $user->id)?->role->value,
@@ -56,15 +56,18 @@ final class TripHandler
         return self::whole(Viewer::of($user, $trip));
     }
 
-    /** @return array{id: string, title: string, destination: string|null, starts_on: string, ends_on: string, url: string} */
+    /** @return array{id: string, title: string, destination: string|null, starts_on: string|null, ends_on: string|null, dates_from_plans: bool, url: string} */
     private static function summary(Trip $trip): array
     {
+        $days = TripDays::of($trip);
+
         return [
             'id' => $trip->id,
             'title' => $trip->title,
             'destination' => $trip->destination,
-            'starts_on' => $trip->starts_on->format('Y-m-d'),
-            'ends_on' => $trip->ends_on->format('Y-m-d'),
+            'starts_on' => $days->first?->format('Y-m-d'),
+            'ends_on' => $days->last?->format('Y-m-d'),
+            'dates_from_plans' => $trip->starts_on === null,
             'url' => route('trips.show', $trip),
         ];
     }

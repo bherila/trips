@@ -14,8 +14,8 @@ final class TripChangesRequest extends TripRequest
             $this->mergeIfMissing([
                 'title' => $trip->title,
                 'destination' => $trip->destination,
-                'starts_on' => $trip->starts_on->format('Y-m-d'),
-                'ends_on' => $trip->ends_on->format('Y-m-d'),
+                'starts_on' => $trip->starts_on?->format('Y-m-d'),
+                'ends_on' => $trip->ends_on?->format('Y-m-d'),
             ]);
         }
     }

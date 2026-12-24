@@ -6,7 +6,6 @@ use App\Domain\Access\Viewer;
 use App\Domain\Plans\PlanPresenter;
 use App\Models\Plan;
 use App\Models\Traveler;
-use App\Models\Trip;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 
@@ -31,7 +30,8 @@ final class Itinerary
     {
         $trip = $viewer->mustSee()->trip->loadMissing('travelers');
         $plans = $trip->plans()->with('travelers')->orderBy('starts_at')->orderBy('id')->get();
-        $lanes = Lane::all($trip, $plans);
+        $days = TripDays::fromPlans($trip, $plans);
+        $lanes = Lane::all($trip, $plans, $days);
         $joined = array_keys($lanes);
 
         $covers = [];
@@ -71,7 +71,7 @@ final class Itinerary
             'blocks' => self::blocks($rowsByDay, $ordered),
             'gaps' => array_map(self::gap(...), array_values(array_filter($transfers, fn (Transfer $t): bool => $t->isMissing(count($lanes))))),
             'zone' => self::zone($ordered),
-            'together' => self::together($trip, $ordered),
+            'together' => self::together($days, $ordered),
         ];
     }
 
@@ -255,7 +255,11 @@ final class Itinerary
     /** The days they are there, as far as their flights or own dates say. */
     private static function laneDetail(Lane $lane): string
     {
-        $dates = self::range(Carbon::parse($lane->arrivesOn()), Carbon::parse($lane->leavesOn()));
+        [$arrives, $leaves] = [$lane->arrivesOn(), $lane->leavesOn()];
+        if ($arrives === null || $leaves === null) {
+            return '';
+        }
+        $dates = self::range(Carbon::parse($arrives), Carbon::parse($leaves));
         $from = $lane->arrival?->start_place;
 
         return $from === null ? $dates : "From {$from}, {$dates}";
@@ -266,18 +270,18 @@ final class Itinerary
      *
      * @param  list<Lane>  $lanes
      */
-    private static function together(Trip $trip, array $lanes): ?string
+    private static function together(TripDays $days, array $lanes): ?string
     {
-        if (count($lanes) < 2) {
+        if (count($lanes) < 2 || $days->first === null || $days->last === null) {
             return null;
         }
-        $first = max(array_map(fn (Lane $l): string => $l->arrivesOn(), $lanes));
-        $last = min(array_map(fn (Lane $l): string => $l->leavesOn(), $lanes));
+        $first = max(array_map(fn (Lane $l): string => (string) $l->arrivesOn(), $lanes));
+        $last = min(array_map(fn (Lane $l): string => (string) $l->leavesOn(), $lanes));
         // The dates may touch although someone left before the last one arrived.
         $lastIn = max(array_map(fn (Lane $l): ?Carbon => $l->arrivesAt(), $lanes));
         $firstOut = min(array_filter(array_map(fn (Lane $l): ?Carbon => $l->leavesAt(), $lanes)) ?: [null]);
         if ($first > $last || ($lastIn !== null && $firstOut !== null && $lastIn >= $firstOut)
-            || ($first <= $trip->starts_on->format('Y-m-d') && $last >= $trip->ends_on->format('Y-m-d'))) {
+            || ($first <= $days->first->format('Y-m-d') && $last >= $days->last->format('Y-m-d'))) {
             return null;
         }
 

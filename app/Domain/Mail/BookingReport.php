@@ -15,7 +15,7 @@ final class BookingReport
         - Report only bookings for a traveler: flights, trains, places to stay, rental cars, rides, and events such as shows and restaurant tables. Leave out advertising, suggestions and offers.
         - Report each flight or train leg separately, in order. Report one entry for a whole hotel stay or car rental.
         - Copy what the email says. Leave a field out when the email does not say it. Never guess a time, a confirmation number or a price.
-        - Give dates and times as they appear, in the local time of each place, with that place's IANA time zone, for example America/New_York. If the year is missing, use the one that fits the trip's dates.
+        - Give dates and times as they appear, in the local time of each place, with that place's IANA time zone, for example America/New_York. If the year is missing, use the one that fits the trip's dates, or the next such date after the email was sent when the trip has none.
         - The trip's travelers are listed by the names the family uses. Report which of them a booking names as passengers or guests, using exactly those names. Leave travelers out when none of them is clearly named.
         - When the email says a booking changed, report only the new details. When it says a booking was cancelled, report it with cancelled set to true.
         TEXT;

@@ -17,8 +17,8 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $title
  * @property string|null $destination
- * @property Carbon $starts_on
- * @property Carbon $ends_on
+ * @property Carbon|null $starts_on null, like ends_on, when its plans say: read App\Domain\Trips\TripDays
+ * @property Carbon|null $ends_on
  * @property bool $show_confirmations
  * @property bool $show_prices
  * @property int $created_by_id
@@ -89,6 +89,16 @@ class Trip extends Model
     public function owner(): ?Membership
     {
         return $this->memberships->first(fn (Membership $m): bool => $m->role === Role::Owner);
+    }
+
+    /**
+     * With what TripDays needs, for a list of trips.
+     *
+     * @param  Builder<Trip>  $query
+     */
+    public function scopeWithPlanDays(Builder $query): void
+    {
+        $query->withMin('plans', 'starts_local')->withMax('plans', 'starts_local')->withMax('plans', 'ends_local');
     }
 
     /** @param Builder<Trip> $query */
