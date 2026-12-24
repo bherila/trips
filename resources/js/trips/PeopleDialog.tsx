@@ -71,7 +71,7 @@ function PersonForm({ base, form: { is, person }, isOwner, suggestions, busy, on
       )}
       {isOwner && is === 'add' && <CheckField label='They are traveling' checked={going} onChange={(event) => setGoing(event.target.checked)} />}
       {isOwner && is !== 'edit' && <CheckField label='Give me a link to send instead of an email' checked={byLink} onChange={(event) => setByLink(event.target.checked)} />}
-      {link && <div className='text-sm text-muted-foreground'>Whoever opens the link first can join this trip, and it shows them your name.</div>}
+      {link && <div className='text-sm text-muted-foreground'>Whoever uses the link first joins this trip, and it shows them your name.</div>}
       {(invites || link) && (
         <SelectField label='They can' value={role} onChange={(event) => setRole(event.target.value === 'editor' ? 'editor' : 'viewer')}>
           <option value='editor'>View, comment and edit</option>
