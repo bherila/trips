@@ -47,8 +47,9 @@ final class TripLinksTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(['https://id.example.test/*' => function ($request) {
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
-            $rows = array_map(fn (int $link): array => ['id' => $link, 'subject' => $query['subject'], 'code_id' => $link,
-                'redeemed_at' => '2026-12-28T10:00:00+00:00', 'payload' => ['trip' => 'x']], $this->used[$query['subject'] ?? ''] ?? []);
+            $subject = is_string($query['subject'] ?? null) ? $query['subject'] : '';
+            $rows = array_map(fn (int $link): array => ['id' => $link, 'subject' => $subject, 'code_id' => $link,
+                'redeemed_at' => '2026-12-28T10:00:00+00:00', 'payload' => ['trip' => 'x']], $this->used[$subject] ?? []);
 
             return Http::response(['contract_version' => 1, 'application' => 'trips', 'redemptions' => $rows, 'next_after' => null]);
         }]);
@@ -62,7 +63,7 @@ final class TripLinksTest extends TestCase
     {
         $id = $this->actingAs($this->owner)->postJson("/trips/{$this->trip->id}/links", $data + ['role' => 'editor'])->assertCreated()->json('link.id');
 
-        return TripLink::query()->findOrFail($id);
+        return TripLink::query()->whereKey($id)->sole();
     }
 
     private function asGuest(): static

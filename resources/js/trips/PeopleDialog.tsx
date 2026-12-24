@@ -30,9 +30,9 @@ function about(person: Person): string {
 /** The form under the list: someone new, a traveler to change, or a traveler to invite. */
 interface Form { is: 'add' | 'edit' | 'invite'; person: Person | null }
 
-interface PersonFormProps { base: string; form: Form; isOwner: boolean; suggestions: { name: string; email: string }[]; busy: boolean; onSubmit: (work: () => Promise<void>, done: string) => void; onLink: (link: TripLink) => void; onCancel: () => void }
+interface PersonFormProps { base: string; form: Form; isOwner: boolean; suggestions: { name: string; email: string }[]; busy: boolean; onSubmit: (work: () => Promise<void>, done: string) => void; onCancel: () => void }
 
-function PersonForm({ base, form: { is, person }, isOwner, suggestions, busy, onSubmit, onLink, onCancel }: PersonFormProps) {
+function PersonForm({ base, form: { is, person }, isOwner, suggestions, busy, onSubmit, onCancel }: PersonFormProps) {
   const [name, setName] = React.useState(person?.name ?? '');
   const [email, setEmail] = React.useState('');
   const [going, setGoing] = React.useState(true);
@@ -47,7 +47,7 @@ function PersonForm({ base, form: { is, person }, isOwner, suggestions, busy, on
 
   const save = async () => {
     if (is === 'edit') await send('PUT', `/travelers/${person?.traveler_id}`, { name, starts_on: from || null, ends_on: to || null });
-    else if (link) onLink((await send<{ link: TripLink }>('POST', `${base}/links`, { role, traveler_id: person?.traveler_id ?? null, traveler_name: person === null && going ? name : null })).link);
+    else if (link) await send('POST', `${base}/links`, { role, traveler_id: person?.traveler_id ?? null, traveler_name: person === null && going ? name : null });
     else if (invites) await send('POST', `${base}/members`, { email, role, traveler_id: person?.traveler_id ?? null, traveler_name: person === null && going ? name : null });
     else await send('POST', `${base}/travelers`, { name });
   };
@@ -220,7 +220,7 @@ export function PeopleDialog({ base, isOwner, canEdit, onClose, onChanged }: Peo
         )}
         <div role='status' className='text-sm text-muted-foreground'>{done}</div>
         {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
-        {canEdit && people !== null && <PersonForm key={formKey} base={base} form={form} isOwner={isOwner} suggestions={suggestions} busy={busy} onSubmit={(work, message) => { void change(work, message); }} onLink={(link) => setLinks((all) => [...all, link])} onCancel={() => show({ is: 'add', person: null })} />}
+        {canEdit && people !== null && <PersonForm key={formKey} base={base} form={form} isOwner={isOwner} suggestions={suggestions} busy={busy} onSubmit={(work, message) => { void change(work, message); }} onCancel={() => show({ is: 'add', person: null })} />}
       </DialogContent>
     </Dialog>
   );

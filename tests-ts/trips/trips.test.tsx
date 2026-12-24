@@ -60,7 +60,7 @@ test('a plan starts out for the usual people, until someone chooses', async () =
 test('someone without an address is only a traveler, and an address invites them', async () => {
   const nobody = { traveler_id: null, member_id: null, starts_on: null, ends_on: null, email: null, role: null, pending: false, invitation: null, me: false };
   const people = [{ ...nobody, traveler_id: 'b', member_id: 1, name: 'Benjamin', role: 'owner', me: true }];
-  const list = (more: object[] = []) => answer(200, { people: [...people, ...more], suggestions: [] });
+  const list = (more: object[] = []) => answer(200, { people: [...people, ...more], suggestions: [], links: [] });
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="people">People</button></div>');
   render(<PageActions initial={props} />);
   fetchMock.mockImplementation(async (url: string, options?: { method?: string }) => (options?.method === 'POST' ? answer(201, { ok: true }) : url === '/trips/t1/members' ? list([{ ...nobody, traveler_id: 'j', name: 'Junior' }]) : answer(200, '<title>Christmas</title><div id="live">New page</div>')));
@@ -78,6 +78,48 @@ test('someone without an address is only a traveler, and an address invites them
     ['/trips/t1/travelers', { name: 'Junior' }],
     ['/trips/t1/members', { email: 'j@example.test', role: 'editor', traveler_id: 'j', traveler_name: null }],
   ]);
+});
+
+test('the owner makes a link for someone, copies it and cancels it', async () => {
+  const people = [{ traveler_id: 'b', member_id: 1, name: 'Benjamin', starts_on: null, ends_on: null, email: null, role: 'owner', pending: false, invitation: null, me: true }];
+  const url = 'https://trips.example.test/join/ABCD-EFGH';
+  const link = { id: 7, url, name: 'Kath', role: 'editor', used: false, expires_at: '2027-01-06T12:00:00+00:00' };
+  let links: object[] = [];
+  const writeText = jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no'));
+  Object.assign(navigator, { clipboard: { writeText } });
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="people">People</button></div>');
+  render(<PageActions initial={props} />);
+  fetchMock.mockImplementation(async (address: string, options?: { method?: string }) => {
+    if (options?.method === 'POST') {
+      links = [link, { ...link, id: 8, url: null, name: null, used: true }];
+      return answer(201, { link });
+    }
+    if (options?.method === 'DELETE') {
+      links = [];
+      return answer(204, '');
+    }
+    return address === '/trips/t1/members' ? answer(200, { people, suggestions: [], links }) : answer(200, '<title>Christmas</title><div id="live">New page</div>');
+  });
+  fireEvent.click(screen.getByText('People'));
+
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Kath' } });
+  fireEvent.click(screen.getByLabelText('Give me a link to send instead of an email'));
+  expect(screen.queryByLabelText('Email address')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Make a link' }));
+  expect(await screen.findByLabelText('Link for Kath')).toHaveValue(url);
+  expect(screen.getByText('Used, but they have not opened Trips yet')).toBeInTheDocument();
+  const [address, options] = fetchMock.mock.calls.find(([, sent]) => sent?.method === 'POST') ?? [];
+  expect([address, JSON.parse(options.body)]).toEqual(['/trips/t1/links', { role: 'editor', traveler_id: null, traveler_name: 'Kath' }]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Copy Link for Kath' }));
+  await screen.findByText('Copied.');
+  expect(writeText).toHaveBeenCalledWith(url);
+  fireEvent.click(screen.getByRole('button', { name: 'Copy Link for Kath' }));
+  await screen.findByText('Could not copy the link. Select it and copy it yourself.');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel Link for Kath' }));
+  await screen.findByText('The link no longer works.');
+  expect(screen.queryByLabelText('Link for Kath')).toBeNull();
 });
 
 test('a refused plan stays open with what was typed and says why', async () => {

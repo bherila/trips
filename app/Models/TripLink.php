@@ -3,9 +3,9 @@
 namespace App\Models;
 
 use App\Domain\Access\Role;
-use App\Jobs\RevokeTripLink;
 use BWH\Auth\Invitations\HasInviteLink;
 use BWH\Auth\Invitations\StoredInviteLink;
+use BWH\Auth\OAuth\Invitations\RevokeInviteLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -72,8 +72,9 @@ class TripLink extends Model implements StoredInviteLink
     /** Call when this row is deleted: the provider's link would still let someone sign up. */
     public function endAtProvider(): void
     {
-        if ($this->status === 'active') {
-            RevokeTripLink::dispatch($this->provider_link_id, $this->created_by_id)->afterCommit();
+        $owner = $this->creator->oauth_subject;
+        if ($this->status === 'active' && $owner !== null) {
+            dispatch(new RevokeInviteLink($this->provider_link_id, $owner));
         }
     }
 }

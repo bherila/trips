@@ -3,18 +3,17 @@
 namespace App\Domain\Access;
 
 use App\Domain\Trips\Travelers;
-use App\Jobs\RevokeTripLink;
 use App\Models\Membership;
 use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\TripLink;
 use App\Models\User;
-use BWH\Auth\OAuth\Admissions\ApplicationAdmissionsClient;
 use BWH\Auth\OAuth\Admissions\ApplicationAdmissionsUnavailable;
 use BWH\Auth\OAuth\Invitations\ApplicationInvitationException;
 use BWH\Auth\OAuth\Invitations\ApplicationInvitationNotPermitted;
 use BWH\Auth\OAuth\Invitations\ApplicationInvitationRateLimited;
 use BWH\Auth\OAuth\Invitations\ApplicationInviteLinks;
+use BWH\Auth\OAuth\Invitations\RevokeInviteLink;
 use BWH\Auth\OAuth\Invitations\StoredInviteLinks;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -48,7 +47,6 @@ final class TripLinks
     public function __construct(
         private readonly ApplicationInviteLinks $provider,
         private readonly StoredInviteLinks $stored,
-        private readonly ApplicationAdmissionsClient $admissions,
         private readonly Travelers $travelers,
     ) {}
 
@@ -77,7 +75,7 @@ final class TripLinks
             ]));
         } catch (Throwable $failure) {
             // Nobody was given this link, and nothing here would end it later.
-            RevokeTripLink::dispatch($made->link->id, $actor->id);
+            dispatch(new RevokeInviteLink($made->link->id, self::subject($actor)));
 
             throw $failure;
         }
@@ -153,11 +151,7 @@ final class TripLinks
         }
         $claimed = 0;
         try {
-            foreach ($this->admissions->redemptionsFor($user->oauth_subject) as $redemption) {
-                $link = TripLink::query()->unclaimed()->where('provider_link_id', $redemption->codeId)->first();
-                if ($link === null) {
-                    continue;
-                }
+            foreach (TripLink::query()->unclaimed()->whereIn('provider_link_id', $this->stored->usedBy($user->oauth_subject))->get() as $link) {
                 $this->exclusively($link, function (TripLink $link) use ($user, &$claimed): void {
                     if ($link->joined_at === null && Viewer::of($link->creator, $link->trip)->isOwner()) {
                         $link->recordInviteLinkStatus('used');
@@ -220,7 +214,7 @@ final class TripLinks
     private function exclusively(TripLink $link, Closure $work): void
     {
         try {
-            Cache::lock('trip-link:'.$link->id, 60)->block(10, function () use ($link, $work): void {
+            $this->stored->exclusively($link, function () use ($link, $work): void {
                 $current = TripLink::query()->with(['trip', 'creator'])->find($link->id);
                 abort_if($current === null, 410, 'This link was already used or has ended.');
                 $work($current);
