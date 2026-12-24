@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 
 import { bestOrder, layOut } from '@/trips/days';
 import { Itinerary } from '@/trips/Itinerary';
+import { alsoOn, wayBack } from '@/trips/quick';
 import type { Item, ItineraryData, Lane, RideSlot } from '@/trips/types';
 
 const lane = (name: string, more: Partial<Lane> = {}): Lane => ({ id: name[0]!.toLowerCase(), name, detail: '', from: { at: null, on: '2026-12-20' }, until: { at: null, on: '2026-12-30' }, ...more });
@@ -170,4 +171,42 @@ test('a landing says when and where, and a viewer sees a missing ride without a 
   expect(screen.getByText('No ride yet from EWR')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /ride/i })).toBeNull();
   expect(screen.getByText('5h 24m')).toBeInTheDocument();
+});
+
+const people = ['w', 'm', 'k', 'j'];
+const back = (items: Item[], of: Item, lastDay: string | null = null) => {
+  const body = wayBack(items, of, people, lastDay)?.body;
+
+  return body === undefined ? null : `${body.kind} ${body.start_place}-${body.end_place} ${body.travelers?.join('') ?? ''}`;
+};
+
+test('a way back is offered from the last flight there, to where they set out', () => {
+  expect(wayBack([out], out, people, '2026-12-27')?.body).toMatchObject({ kind: 'flight', title: '', start_date: '2026-12-27', start_place: 'EWR', end_place: 'SFO', travelers: ['w', 'm'], confirmation: null, start_time: null, end_date: null });
+  const united = item('United 1234', 'w', '2026-12-20 17:00', '2026-12-20 21:25', ['SFO', 'EWR'], { start_zone: 'America/Los_Angeles', end_zone: 'America/New_York', provider: 'United', confirmation: 'ABC123', price_cents: 100 });
+  // The trip ends the day they land, so nobody has said when they go back.
+  expect(wayBack([united], united, people, '2026-12-20')?.body).toMatchObject({ title: 'United ', start_date: '', start_zone: 'America/New_York', end_zone: 'America/Los_Angeles', provider: 'United', confirmation: null, price_cents: null });
+
+  const first = item('One', 'w', '2026-12-20 06:00', '2026-12-20 10:00', ['SFO', 'ORD']);
+  const second = item('Two', 'w', '2026-12-20 12:00', '2026-12-20 14:00', ['ORD', 'EWR']);
+  expect([back([first, second], first), back([first, second], second)]).toEqual([null, 'flight EWR-SFO w']);
+  const train = item('Train 9', 'w', '2026-12-20 16:00', '2026-12-20 19:00', ['Newark', 'Boston'], { kind: 'train' });
+  expect([back([first, second, train], second), back([first, second, train], train)]).toEqual([null, 'train Boston-Newark w']);
+});
+
+test('no way back is offered to someone who has one, on the way home, or to a viewer', () => {
+  const home = item('Home', 'w', '2026-12-27 09:00', '2026-12-27 12:00', ['EWR', 'OAK']);
+  // William goes home, to another airport nearby. Mary still has no flight.
+  expect([back([out, home], out), back([out, home], home)]).toEqual(['flight EWR-SFO m', null]);
+  expect(back([out, dinner], dinner)).toBeNull();
+  const seen = item('Seen', 'w', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'], { can_edit: false });
+  expect(back([seen], seen)).toBeNull();
+  const all = item('All', '', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR']);
+  expect(back([all], all)).toBe('flight EWR-SFO ');
+});
+
+test('someone who is not on a flight can add their own booking of it', () => {
+  const united = item('United 1', 'k', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'], { confirmation: 'KATH99', price_cents: 100, notes: 'Seat 4A' }, 'UA 1');
+  expect(alsoOn([united], united, 'w', 'Katherine')).toMatchObject({ confirm: true, description: "Copied from Katherine's booking. Add your own confirmation number.", body: { title: 'United 1', start_time: '09:00', end_place: 'EWR', travelers: ['w'], confirmation: null, price_cents: null, notes: null } });
+  const own = item('UA 1', 'w', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'], {}, 'UA 1');
+  expect([alsoOn([united, own], united, 'w', ''), alsoOn([united], united, 'k', ''), alsoOn([united], united, null, ''), alsoOn([dinner], dinner, 'w', '')]).toEqual([null, null, null, null]);
 });

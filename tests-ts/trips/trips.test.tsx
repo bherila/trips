@@ -227,6 +227,29 @@ test("a flight suggests the trip's airports and then the person's own", async ()
   expect(to).toHaveValue('EWR - Newark');
 });
 
+test('a flight already on the trip starts a new one: the way back, or your own booking of it', async () => {
+  const item = { plan: { ...flight, kind: 'flight' as const, end_zone: 'America/New_York', travelers: ['m'], when: '', route: null, price: null, can_edit: true }, leg: null, flight: 'UA 1', status: null, ride: null, version: null, starts_at: '2026-12-24T06:30:00Z', ends_at: '2026-12-24T11:45:00Z' };
+  const lanes = props.travelers.map((person) => ({ ...person, detail: '', from: { at: null, on: null }, until: { at: null, on: null } }));
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><div id="itinerary"></div></div>');
+  render(<PageActions initial={{ ...props, itinerary: { ...props.itinerary, lanes, items: [item] } }} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: /^Add return flight/ }));
+  expect(await screen.findByRole('heading', { name: 'Add return flight' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Kind')).toBeNull();
+  expect([screen.getByLabelText('Flight'), screen.getByLabelText('Departs on')].map((input) => (input as HTMLInputElement).value)).toEqual(['United ', '2026-12-27']);
+  expect(screen.getByLabelText('Mary')).toBeChecked();
+  // Without a day there is no clock to compare.
+  type('Departs on', '');
+  expect(screen.queryByText(/ is on .* time, not /)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  fireEvent.click(screen.getByRole('button', { name: /^I'm on this flight too/ }));
+  expect(await screen.findByText("Copied from Mary's booking. Add your own confirmation number.")).toBeInTheDocument();
+  type('Confirmation number', 'BEN123');
+  const body = await savedBody('Add');
+  expect(body).toMatchObject({ kind: 'flight', title: 'United 1', start_time: '22:30', end_date: '2026-12-24', end_zone: 'America/New_York', start_place: 'SFO', end_place: 'EWR', confirmation: 'BEN123', travelers: ['b'] });
+});
+
 test('a flight in another time zone than its airport says so, and one press puts it right', async () => {
   openEdit({ ...flight, end_zone: 'America/Chicago' });
   expect(await screen.findByText('EWR is on New York time, not Chicago time.')).toBeInTheDocument();

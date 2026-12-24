@@ -17,6 +17,7 @@ import { arrivals, sync } from './offline/sync';
 import { newId, waiting, type What } from './offline/waiting';
 import { PeopleDialog } from './PeopleDialog';
 import { PlanDialog } from './PlanDialog';
+import type { Draft } from './quick';
 import { RideDialog } from './RideDialog';
 import { SharedAiKeyDialog } from './SharedAiKeyDialog';
 import { TripDialog } from './TripDialog';
@@ -24,7 +25,7 @@ import type { ItineraryData, PageProps, Plan, Ride } from './types';
 
 type Open =
   | { is: 'new-trip' | 'edit-trip' | 'people' | 'calendar' | 'mail' | 'ai-key' | 'shared-ai-key' }
-  | { is: 'plan'; plan: Plan | null; version: string | null; date: string }
+  | { is: 'plan'; plan: Plan | null; draft?: Draft; version: string | null; date: string }
   | { is: 'ride'; ride: Ride; plan: Plan | null; version: string | null }
   | { is: 'delete-plan'; plan: Plan; version: string | null }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
@@ -73,13 +74,14 @@ export function PageActions({ initial }: PageActionsProps) {
 
   React.useEffect(() => {
     const act = async (button: HTMLButtonElement) => {
-      const { action = '', plan, ride, date = '', method, url = '', version: seen } = button.dataset;
+      const { action = '', plan, draft, ride, date = '', method, url = '', version: seen } = button.dataset;
       const version = seen || null;
       const simple = SIMPLE.find((known) => known === action);
       setNotice(null);
       const offline = connection.get() !== 'online';
       // A ride is also a plan, and those can be changed without a connection.
       if (action === 'add-plan') setOpen({ is: 'plan', plan: null, version: null, date });
+      else if (action === 'add-like' && draft) setOpen({ is: 'plan', plan: null, draft: JSON.parse(draft) as Draft, version: null, date });
       else if (plan && (action === 'edit-plan' || (offline && action === 'ride'))) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, version, date });
       else if (offline && action !== '') setNotice('That needs a connection. You can still add and change plans, and comment.');
       else if (simple) setOpen({ is: simple });
@@ -142,7 +144,7 @@ export function PageActions({ initial }: PageActionsProps) {
         <>
           {/* The server says this when it made the page for one traveler. */}
           {shown.only !== trip?.itinerary.only && <p className='mt-4'>Only {shown.lanes.find(({ id }) => id === shown.only)?.name}'s plans. <a href={base} className='no-print'>Show everyone's</a></p>}
-          <Itinerary data={shown} base={base} />
+          <Itinerary data={shown} base={base} me={trip?.me ?? null} lastDay={trip?.days.last ?? null} />
         </>,
         days,
       )}
@@ -167,6 +169,7 @@ export function PageActions({ initial }: PageActionsProps) {
       {open?.is === 'plan' && trip && (
         <PlanDialog
           plan={open.plan}
+          draft={open.draft ?? null}
           date={open.date}
           travelers={trip.travelers}
           me={trip.me}
