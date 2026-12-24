@@ -45,7 +45,7 @@ final class RideEmailTest extends TestCase
     private function sent(): array
     {
         $this->travel(EmailAboutRides::WAIT_MINUTES)->minutes();
-        self::assertSame(0, Artisan::call('queue:work', ['--stop-when-empty' => true]));
+        self::assertSame(0, Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]));
         self::assertSame(0, DB::table('jobs')->count() + DB::table('failed_jobs')->count());
         $sent = [];
         foreach (Mail::sent(RidesMail::class) as $mail) {

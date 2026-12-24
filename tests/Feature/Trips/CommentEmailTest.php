@@ -184,7 +184,7 @@ final class CommentEmailTest extends TestCase
         $this->share($this->trip, $this->person('Katherine'));
         $this->comment($this->owner);
         self::assertSame(2, DB::table('jobs')->count());
-        self::assertSame(0, Artisan::call('queue:work', ['--stop-when-empty' => true]));
+        self::assertSame(0, Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]));
         self::assertSame(0, DB::table('jobs')->count() + DB::table('failed_jobs')->count());
         $this->sentTo($this->mary);
     }
