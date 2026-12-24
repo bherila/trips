@@ -1,0 +1,116 @@
+/**
+ * Keeps pages on this device for when there is no connection (docs/OFFLINE.md). The service worker
+ * shows them; this decides which there are. Nothing here is needed while online, so it never gets in
+ * the way: without the Cache API, or when a page cannot be fetched, it does nothing.
+ */
+
+const PAGES = 'trips-pages';
+const FILES = 'trips-files';
+const OFFLINE = '/offline';
+const LAST = 'trips.kept';
+
+/** The pages that work without a connection (worker.js has the same list). */
+const KEPT = /^\/(offline|trips(\/[0-9a-z]{26})?)$/;
+
+/** Fetching every page again costs the server a little, so not on every page view. */
+const FRESH = 10 * 60_000;
+
+/** Most trips on one device: the current ones, then others that were opened on it. */
+const MOST = 40;
+
+/** What the server says about this person (OfflineController::state). */
+export interface State { user: string; csrf: string; build: string; trips: string[]; current: string[] }
+
+interface Last { user: string; build: string; at: number }
+
+function last(): Last | null {
+  try {
+    return JSON.parse(localStorage.getItem(LAST) ?? 'null') as Last | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Set when someone signs out, so that a page still on its way is not kept. */
+let stopped = false;
+
+export async function keepPage(url: string, answer: Response): Promise<void> {
+  if (stopped || !('caches' in window) || !KEPT.test(new URL(url, window.location.href).pathname)) return;
+  const headers = new Headers(answer.headers);
+  headers.set('X-Kept-At', new Date().toISOString());
+  const cache = await caches.open(PAGES);
+  await cache.put(url, new Response(await answer.blob(), { status: 200, headers }));
+}
+
+async function fetchPage(url: string): Promise<boolean> {
+  try {
+    const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+    if (!answer.ok || answer.redirected) return false;
+    await keepPage(url, answer);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Every built file: a saved page may need one that this page did not. */
+async function builtFiles(): Promise<string[] | null> {
+  try {
+    const answer = await fetch('/build/manifest.json');
+    if (!answer.ok) return null;
+    const chunks = Object.values(await answer.json() as Record<string, { file: string; css?: string[]; assets?: string[] }>);
+
+    return [...new Set(chunks.flatMap(({ file, css = [], assets = [] }) => [file, ...css, ...assets]))].map((file) => `/build/${file}`);
+  } catch {
+    return null;
+  }
+}
+
+/** Fetches what this person needs offline, and deletes what is no longer theirs. */
+export async function keepTrips(state: State): Promise<void> {
+  if (!('caches' in window)) return;
+  const before = last();
+  // Someone else was signed in here: their pages go first.
+  if (before !== null && before.user !== state.user) await forgetPages();
+
+  const pages = await caches.open(PAGES);
+  const kept = (await pages.keys()).map(({ url }) => new URL(url));
+  const tripOf = ({ pathname }: URL) => /^\/trips\/([^/]+)$/.exec(pathname)?.[1] ?? null;
+  const theirs = new Set(state.trips);
+  for (const url of kept) {
+    const trip = tripOf(url);
+    // One traveler's plans are also in the page of the whole trip.
+    if (trip !== null && (!theirs.has(trip) || url.search !== '')) await pages.delete(url.href);
+  }
+
+  const opened = kept.map(tripOf).filter((trip) => trip !== null && theirs.has(trip)) as string[];
+  const trips = [...new Set([...state.current, ...opened])].slice(0, MOST);
+  const wanted = [OFFLINE, '/trips', ...trips.map((trip) => `/trips/${trip}`)];
+  const have = new Set(kept.map(({ pathname }) => pathname));
+  const everything = before === null || before.user !== state.user || before.build !== state.build || Date.now() - before.at > FRESH;
+  const files = await caches.open(FILES);
+  const built = everything ? await builtFiles() : null;
+  if (built !== null) {
+    const there = new Set((await files.keys()).map(({ url }) => new URL(url).pathname));
+    // Before the pages that need them.
+    await Promise.all(built.filter((file) => !there.has(file)).map((file) => files.add(file).catch(() => {})));
+  }
+  let complete = true;
+  for (const url of wanted) if (everything || !have.has(url)) complete = await fetchPage(url) && complete;
+  if (!everything || !complete || built === null) return;
+
+  // No page needs the files of an earlier version any more.
+  const current = new Set(built);
+  for (const { url } of await files.keys()) if (!current.has(new URL(url).pathname)) await files.delete(url);
+  localStorage.setItem(LAST, JSON.stringify({ user: state.user, build: state.build, at: Date.now() } satisfies Last));
+}
+
+/** Deletes the saved pages of whoever was signed in. The files are the same for everyone. */
+export async function forgetPages(forGood = false): Promise<void> {
+  stopped ||= forGood;
+  localStorage.removeItem(LAST);
+  if (!('caches' in window)) return;
+  const pages = await caches.open(PAGES);
+  for (const { url } of await pages.keys()) if (new URL(url).pathname !== OFFLINE) await pages.delete(url);
+}

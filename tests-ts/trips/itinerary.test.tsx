@@ -19,7 +19,7 @@ function item(title: string, who: string, start: string, end: string | null = nu
       start_place: places?.[0] ?? null, end_place: places?.[1] ?? null, provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: who.split(''), follows: false,
       when: startTime ?? '', route: null, price: null, can_edit: true, ...more,
     },
-    leg: null, status: null, ride: null, starts_at: at(startDate, startTime), ends_at: endDate === null ? null : at(endDate, endTime),
+    leg: null, status: null, ride: null, version: null, starts_at: at(startDate, startTime), ends_at: endDate === null ? null : at(endDate, endTime),
   };
 }
 

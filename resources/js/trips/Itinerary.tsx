@@ -2,6 +2,7 @@ import { Pencil, Plane, TrainFront } from 'lucide-react';
 import * as React from 'react';
 
 import { type Column, type Day, type Entry, layOut } from './days';
+import { clock } from './legs';
 import type { Item, ItineraryData, Leg, RideSlot } from './types';
 
 interface ItineraryProps { data: ItineraryData; base: string }
@@ -108,11 +109,6 @@ function Card({ entry }: { entry: Exclude<Entry, { is: 'slot' }> }) {
   return entry.is === 'landing' ? <Landing item={entry.item} /> : <PlanDetails item={entry.item} />;
 }
 
-/** "06:59" → "6:59 AM", as the server writes times. */
-function clock(time: string): string {
-  return new Date(`2000-01-01T${time}Z`).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).replace(/\s/, ' ');
-}
-
 /** A red-eye on the day it arrives. Its own card, with everything about it, is on the day it leaves. */
 function Landing({ item: { plan, leg, status } }: { item: Item }) {
   const lands = plan.kind === 'train' ? 'arrives' : 'lands';
@@ -126,13 +122,14 @@ function Landing({ item: { plan, leg, status } }: { item: Item }) {
   );
 }
 
-function PlanDetails({ item: { plan, leg, ride, status } }: { item: Item }) {
+function PlanDetails({ item: { plan, leg, ride, status, version, waiting } }: { item: Item }) {
   // A ride by public transit keeps its line in the provider (App\Domain\Trips\Transfer::TRANSIT).
   const provider = plan.provider?.replace(/^Public transit(: |$)/, '');
   const facts = [provider && !plan.title.includes(provider) ? provider : null, plan.confirmation && `Confirmation ${plan.confirmation}`, plan.price].filter(Boolean);
 
   return (
     <>
+      {waiting && <div className='plan-waiting'>Waiting to be sent</div>}
       {leg === null && plan.when !== '' && <div className='plan-when'>{plan.when}</div>}
       <div className='font-medium break-words'>{plan.title}</div>
       {leg !== null && <LegEnds leg={leg} kind={plan.kind} />}
@@ -141,7 +138,7 @@ function PlanDetails({ item: { plan, leg, ride, status } }: { item: Item }) {
       {plan.notes && <div className='plan-detail whitespace-pre-wrap break-words'>{plan.notes}</div>}
       <StatusLink title={plan.title} url={status} />
       {plan.can_edit && (
-        <button type='button' className='icon-button' title='Edit' aria-label={`Edit ${plan.title}`} data-action={ride ? 'ride' : 'edit-plan'} data-plan={JSON.stringify(plan)} data-ride={ride ? JSON.stringify(ride) : ''}>
+        <button type='button' className='icon-button' title='Edit' aria-label={`Edit ${plan.title}`} data-action={ride ? 'ride' : 'edit-plan'} data-plan={JSON.stringify(plan)} data-version={version ?? ''} data-ride={ride ? JSON.stringify(ride) : ''}>
           <Pencil className='size-4 shrink-0' aria-hidden />
         </button>
       )}

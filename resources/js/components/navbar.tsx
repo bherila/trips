@@ -2,6 +2,9 @@ import {Laptop, Moon, Sun } from 'lucide-react';
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 
+import { forgetPages } from '@/trips/offline/keep';
+import { countAll, dropEverything } from '@/trips/offline/waiting';
+
 interface NavbarProps {
   authenticated: boolean;
   /** The sign-in page, or null when this application has no identity provider client yet. */
@@ -19,6 +22,18 @@ function applyTheme(mode: ThemeMode) {
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const isDark = mode === 'dark' || (mode === 'system' && prefersDark);
   root.classList.toggle('dark', isDark);
+}
+
+/** Leaves nothing of theirs on the device: saved trips, and what was not sent yet. */
+function signOut(event: React.FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  // Without a connection nobody can be signed out, and their trips would be gone.
+  if (!navigator.onLine) return window.alert('You need a connection to sign out.');
+  const count = countAll();
+  if (count > 0 && !window.confirm(`${count === 1 ? 'A change was' : `${count} changes were`} not sent yet. Sign out and delete ${count === 1 ? 'it' : 'them'}?`)) return;
+  dropEverything();
+  void forgetPages(true).catch(() => {}).then(() => form.submit());
 }
 
 export default function Navbar({ authenticated, signInUrl, settingsUrl = null, signOutUrl, csrfToken }: NavbarProps) {
@@ -106,7 +121,7 @@ export default function Navbar({ authenticated, signInUrl, settingsUrl = null, s
 
         {authenticated && settingsUrl !== null && <a className='text-sm hover:underline underline-offset-4' href={settingsUrl}>Settings</a>}
         {authenticated ? (
-          <form method='post' action={signOutUrl}>
+          <form method='post' action={signOutUrl} onSubmit={signOut}>
             <input type='hidden' name='_token' value={csrfToken} />
             <button type='submit' className='text-sm hover:underline underline-offset-4'>Sign out</button>
           </form>
