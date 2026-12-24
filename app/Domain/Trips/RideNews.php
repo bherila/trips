@@ -21,13 +21,13 @@ use Illuminate\Support\Facades\DB;
  * a ride, also by moving its flight, runs inside watch(). Several changes in a few minutes are one
  * email, and none is sent when a ride is as it was before them.
  *
- * @phpstan-type RideArray array{title: string, when: string, places: string|null, by: string|null, travelers: list<string>, names: string, over: string}
+ * @phpstan-type RideArray array{title: string, when: string, offset: string|null, places: string|null, by: string|null, travelers: list<string>, names: string, over: string}
  * @phpstan-type Change array{was: RideArray|null, now: RideArray|null}
  */
 final class RideNews
 {
     /** What makes it news. A new title alone does not. */
-    private const COUNTS = ['when', 'places', 'by', 'travelers'];
+    private const COUNTS = ['when', 'offset', 'places', 'by', 'travelers'];
 
     /**
      * Does this in a transaction with the trip locked, and tells everyone but the person who did it.
@@ -185,6 +185,7 @@ final class RideNews
                 $known[$id] = [
                     'title' => $was['title'] === $is['title'] ? $knew['title'] : $is['title'],
                     'when' => $was['when'] === $is['when'] ? $knew['when'] : $is['when'],
+                    'offset' => $was['offset'] === $is['offset'] ? $knew['offset'] : $is['offset'],
                     'places' => $was['places'] === $is['places'] ? $knew['places'] : $is['places'],
                     'by' => $was['by'] === $is['by'] ? $knew['by'] : $is['by'],
                     'travelers' => $was['travelers'] === $is['travelers'] ? $knew['travelers'] : $is['travelers'],
@@ -217,6 +218,8 @@ final class RideNews
         return [
             'title' => $shown['title'],
             'when' => Carbon::parse($shown['start_date'])->format('l, M j').($shown['start_time'] === null ? '' : ' at '.Carbon::parse($shown['start_time'])->format('g:i A').' '.PlanPresenter::zone($plan->starts_at, $shown['start_zone'])),
+            // CST is Chicago's and Shanghai's.
+            'offset' => $shown['start_time'] === null ? null : 'UTC'.$plan->starts_at->copy()->setTimezone($shown['start_zone'])->format('P'),
             'places' => match (true) {
                 $shown['start_place'] !== null && $shown['end_place'] !== null => $shown['route'],
                 $shown['start_place'] !== null => 'from '.$shown['start_place'],

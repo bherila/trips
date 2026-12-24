@@ -258,6 +258,8 @@ final class RideEmailTest extends TestCase
         ]))->assertOk();
         $save('America/Chicago');
         self::assertStringContainsString("Now: Wednesday, Dec 23 at 4:50 PM CST, from EWR. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 4:50 PM EST, from EWR.", $this->sent()['benjamin@example.test']);
+        $save('Asia/Shanghai');
+        self::assertStringContainsString("Now: Wednesday, Dec 23 at 4:50 PM CST (UTC+08:00), from EWR. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 4:50 PM CST (UTC-06:00), from EWR.", $this->sent()['benjamin@example.test']);
         $save('America/New_York');
         self::assertCount(1, $this->sent());
         $save('America/Toronto');
