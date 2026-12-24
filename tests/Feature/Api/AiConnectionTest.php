@@ -213,15 +213,22 @@ final class AiConnectionTest extends TestCase
             ->assertJsonPath('result.structuredContent.data.starts_on', null);
     }
 
-    public function test_past_trips_are_listed_only_when_asked_for(): void
+    public function test_trips_are_listed_by_whether_they_are_under_way_to_come_or_over(): void
     {
         $mary = $this->person('Mary');
         $this->trip($mary, now()->subDays(20)->format('Y-m-d'), now()->subDays(10)->format('Y-m-d'))->update(['title' => 'Over']);
         $this->trip($mary, now()->subDays(2)->format('Y-m-d'), now()->addDays(2)->format('Y-m-d'))->update(['title' => 'Now']);
+        $this->trip($mary, now()->addDays(5)->format('Y-m-d'), now()->addDays(9)->format('Y-m-d'))->update(['title' => 'Next']);
         $this->connect($mary);
+        $listed = fn (string $query): array => array_column((array) $this->getJson('/api/v1/trips'.$query)->assertOk()->json('data'), 'status', 'title');
 
-        self::assertSame(['Now'], array_column((array) $this->getJson('/api/v1/trips')->json('data'), 'title'));
-        self::assertSame(['Over'], array_column((array) $this->getJson('/api/v1/trips?when=past')->json('data'), 'title'));
+        // The default keeps the trip under way, for connections that know only upcoming and past.
+        self::assertSame(['Now' => 'in_progress', 'Next' => 'upcoming'], $listed(''));
+        self::assertSame($listed(''), $listed('?when=upcoming'));
+        self::assertSame(['Now' => 'in_progress'], $listed('?when=in_progress'));
+        self::assertSame(['Over' => 'past'], $listed('?when=past'));
+        $this->getJson('/api/v1/trips?when=someday')->assertUnprocessable();
+        $this->tool('trips_list', ['when' => 'in_progress'])->assertJsonCount(1, 'result.structuredContent.data');
     }
 
     public function test_a_persons_own_ai_reads_an_email_and_saves_its_bookings(): void
