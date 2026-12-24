@@ -21,6 +21,52 @@ export function loadAirports(): Promise<Airports> {
   return airports;
 }
 
+export interface Airport { code: string; city: string; name: string; country: string }
+
+let names: Promise<Airport[]> | null = null;
+
+/** Every airport's name, to look one up. It is a larger list, fetched when someone types a place. */
+export function loadAirportNames(): Promise<Airport[]> {
+  names ??= import('./airport-names.json').then(({ default: lines }) => lines.map((line) => {
+    const [code = '', city = '', name = '', country = ''] = line.split('|');
+
+    return { code, city, name, country };
+  })).catch((problem: unknown) => {
+    names = null;
+    throw problem;
+  });
+
+  return names;
+}
+
+/** "Paris, Charles de Gaulle International Airport (CDG)" */
+export function airportLabel({ code, city, name }: Airport): string {
+  return `${city === '' || plain(name).includes(plain(city)) ? name : `${city}, ${name}`} (${code})`;
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** The airports someone may mean, the likeliest first: by code, then the city, then any word of the name. */
+export function findAirports(airports: Airport[], text: string): Airport[] {
+  const sought = plain(text);
+  if (sought.length < 2) return [];
+  const rank = (airport: Airport) => {
+    if (airport.code.toLowerCase() === sought) return 0;
+    const city = plain(airport.city);
+    const main = airport.name.includes('International') ? 0 : 1;
+    if (city === sought) return 1 + main;
+    if (city.startsWith(sought)) return 3 + main;
+
+    return ` ${city} ${plain(airport.name)}`.includes(` ${sought}`) ? 5 + main : null;
+  };
+
+  return airports.flatMap((airport) => {
+    const at = rank(airport);
+
+    return at === null ? [] : [{ airport, at }];
+  }).toSorted((a, b) => a.at - b.at).slice(0, 20).map(({ airport }) => airport);
+}
+
 /** "ewr" or "Newark (EWR)" → "EWR". Null when there is no airport code. */
 export function airportCode(place: string): string | null {
   const code = /^([a-z]{3})$/i.exec(place.trim())?.[1] ?? /\(([A-Z]{3})\)/.exec(place)?.[1];

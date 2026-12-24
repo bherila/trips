@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { Comments } from '@/trips/Comments';
-import { airportCode, dayWords, endDate, loadAirports } from '@/trips/legs';
+import { airportCode, airportLabel, dayWords, endDate, findAirports, loadAirportNames, loadAirports } from '@/trips/legs';
 import { refreshLive } from '@/trips/live';
 import { PageActions } from '@/trips/PageActions';
 import { toCents } from '@/trips/PlanDialog';
@@ -153,6 +153,69 @@ test('an airport is found by its code', async () => {
   expect(['ewr', 'Newark (EWR)', 'Newark', '', 'Rye (NY)'].map(airportCode)).toEqual(['EWR', 'EWR', null, null, null]);
   const airports = await loadAirports();
   expect(['EWR', 'PHX', 'LHR', 'QQQ'].map((code) => airports.get(code))).toEqual(['America/New_York', 'America/Phoenix', 'Europe/London', undefined]);
+});
+
+test('an airport is found by its city or its name', async () => {
+  const airports = await loadAirportNames();
+  const codes = (text: string) => findAirports(airports, text).map(({ code }) => code);
+  expect(codes('newark')).toEqual(['EWR']);
+  expect(codes('ewr')[0]).toBe('EWR');
+  expect(codes('London')).toEqual(expect.arrayContaining(['LHR', 'LGW', 'STN']));
+  expect(codes('são paulo')).toEqual(codes('Sao Paulo'));
+  expect(codes('são paulo')).toContain('GRU');
+  expect(codes('heathrow')).toEqual(['LHR']);
+  expect([codes('n'), codes('qqqq'), codes('')]).toEqual([[], [], []]);
+  expect(codes('San').length).toBe(20);
+  expect(['EWR', 'CDG'].map((code) => airportLabel(airports.find((one) => one.code === code)!))).toEqual(['Newark Liberty International Airport (EWR)', 'Paris, Charles de Gaulle International Airport (CDG)']);
+  // Both lists have the same airports.
+  expect(airports.map(({ code }) => code)).toEqual([...(await loadAirports()).keys()].toSorted());
+});
+
+test('a flight takes its airport, and so its time zone, from a city someone types', async () => {
+  openAddPlan();
+  await screen.findByLabelText('Flight');
+  type('Flight', 'United 1');
+  type('From', 'San Francisco');
+  expect(await screen.findByText('Choose the airport, so the time zone is right.')).toBeInTheDocument();
+  expect(document.querySelector('#airports-start option')).toHaveValue('San Francisco International Airport (SFO)');
+  type('From', 'San Francisco International Airport (SFO)');
+  expect(screen.getByLabelText('From')).toHaveValue('SFO');
+  expect(screen.getByText('San Francisco International Airport')).toBeInTheDocument();
+  type('To', 'qqqq');
+  expect(screen.getByText('No airport found. Check the time zone.')).toBeInTheDocument();
+  expect(await savedBody('Add')).toMatchObject({ start_place: 'SFO', start_zone: 'America/Los_Angeles', end_place: 'qqqq' });
+});
+
+test('a flight in another time zone than its airport says so, and one press puts it right', async () => {
+  openEdit({ ...flight, end_zone: 'America/Chicago' });
+  expect(await screen.findByText('EWR is on New York time, not Chicago time.')).toBeInTheDocument();
+  expect(screen.queryByText(/^SFO is on/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Use New York time' }));
+  expect(screen.queryByText(/^EWR is on/)).toBeNull();
+  expect(await savedBody('Save')).toMatchObject({ start_zone: 'America/Los_Angeles', end_zone: 'America/New_York' });
+});
+
+test('a ride and a rental car take the time zone of an airport in capitals', async () => {
+  openAddPlan();
+  fireEvent.change(await screen.findByLabelText('Kind'), { target: { value: 'ride' } });
+  type('Ride', 'Home');
+  type('From', 'zoo');
+  type('To', 'HNL');
+  expect(await screen.findByText('Honolulu time')).toBeInTheDocument();
+  type('From', 'DEN');
+  expect(screen.getByText('Denver time')).toBeInTheDocument();
+  type('From', 'den');
+  expect(screen.getByText('Honolulu time')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Honolulu time. Change' }));
+  type('Time zone', 'LHR');
+  expect(screen.getByLabelText('Time zone')).toHaveValue('Europe/London');
+  type('Time zone', 'EST');
+  expect(screen.getByLabelText('Time zone')).toHaveValue('EST');
+  type('Time zone', 'Europe/London');
+  fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'car' } });
+  type('Car', 'SUV');
+  type('Pick-up place', 'Counter 3 (PHX)');
+  expect(await savedBody('Add')).toMatchObject({ kind: 'car', start_zone: 'America/Phoenix' });
 });
 
 test('a plan starts out for the usual people, until someone chooses', async () => {

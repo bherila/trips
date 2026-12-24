@@ -1,4 +1,4 @@
-airports.json is made from airportsdata by scripts/airports/build.py, under this license:
+airports.json and airport-names.json are made from airportsdata by scripts/airports/build.py, under this license:
 
 The MIT License (MIT)
 

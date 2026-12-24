@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 import { CheckField, FormDialog, MoreFields, SelectField, TextAreaField, TextField } from './form';
-import { airportCode, dayWords, endDate, loadAirports } from './legs';
+import { type Airport, airportCode, airportLabel, dayWords, endDate, findAirports, loadAirportNames, loadAirports, moment } from './legs';
 import { type PlanBody, tidy } from './offline/changes';
 import type { Plan, PlanKind, Traveler } from './types';
 
@@ -37,6 +37,25 @@ const endsSoon = (kind: PlanKind) => kind === 'flight' || kind === 'train' || ki
 const place = (zone: string) => (zone.split('/').pop() ?? zone).replaceAll('_', ' ');
 
 type Edge = 'start' | 'end';
+
+const isZone = (name: string) => {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: name }).resolvedOptions().timeZone !== '';
+  } catch {
+    return false;
+  }
+};
+
+/** Outside a flight, only capitals are an airport: a ride may start at the "zoo" or in "Rye". */
+const surely = (text: string) => (/^\s*[a-z]{3}\s*$/i.test(text) && text !== text.toUpperCase() ? null : airportCode(text));
+
+/** The airport whose clock an end of a plan goes by. A ride is short, so either of its ends will do. */
+function airportOf({ kind, start_place, end_place }: { kind: PlanKind; start_place: string; end_place: string }, edge: Edge): string | null {
+  if (kind === 'flight') return airportCode(edge === 'start' ? start_place : end_place);
+  if (edge === 'end') return null;
+
+  return kind === 'car' ? surely(start_place) : kind === 'ride' ? surely(start_place) ?? surely(end_place) : null;
+}
 
 function initial(plan: Plan | null, date: string, zone: string) {
   return {
@@ -90,6 +109,9 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
   /** The places typed here, whose airports say the time zone. A saved plan keeps the one it has. */
   const [moved, setMoved] = React.useState<Record<Edge, boolean>>({ start: false, end: false });
   const [airports, setAirports] = React.useState<Map<string, string> | null>(null);
+  const [names, setNames] = React.useState<Airport[] | null>(null);
+  const looking = typed.kind === 'flight' && (moved.start || moved.end);
+  React.useEffect(() => { if (looking) loadAirportNames().then(setNames, () => {}); }, [looking]);
   // Without the list the time zones are only a guess, which the form shows and lets people change.
   React.useEffect(() => { loadAirports().then(setAirports, () => {}); }, []);
 
@@ -97,7 +119,7 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
   const travels = typed.kind === 'flight' || typed.kind === 'train';
   const soon = endsSoon(typed.kind);
   const zoneOf = (edge: Edge) => {
-    const code = typed.kind === 'flight' && moved[edge] ? airportCode(typed[`${edge}_place`]) : null;
+    const code = moved[edge] || (typed.kind === 'ride' && moved.end) ? airportOf(typed, edge) : null;
 
     return (code === null ? undefined : airports?.get(code)) ?? typed[`${edge}_zone`];
   };
@@ -107,13 +129,23 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
   const endsOn = form.end_date ?? (soon ? usual : '');
   const chosen = form.travelers ?? (isPersonal(form.kind) && me !== null ? [me] : []);
 
+  const found: Record<Edge, Airport[]> = {
+    start: form.kind === 'flight' && moved.start && names ? findAirports(names, form.start_place) : [],
+    end: form.kind === 'flight' && moved.end && names ? findAirports(names, form.end_place) : [],
+  };
+
   const set = (name: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-    const { value } = event.target;
-    if (name === 'start_place') setMoved((now) => ({ ...now, start: true }));
-    if (name === 'end_place') setMoved((now) => ({ ...now, end: true }));
+    let { value } = event.target;
+    if (name === 'start_place' || name === 'end_place') {
+      const edge = name === 'start_place' ? 'start' : 'end';
+      setMoved((now) => ({ ...now, [edge]: true }));
+      value = found[edge].find((airport) => airportLabel(airport) === value)?.code ?? value;
+    }
     // A time zone someone sets stands until they change the place.
-    if (name === 'start_zone') setMoved((now) => ({ ...now, start: false }));
+    if (name === 'start_zone') setMoved(typed.kind === 'ride' ? { start: false, end: false } : (now) => ({ ...now, start: false }));
     if (name === 'end_zone') setMoved((now) => ({ ...now, end: false }));
+    // "EWR" is as good as "America/New_York", but "EST" is a time zone and an airport.
+    if ((name === 'start_zone' || name === 'end_zone') && /^[A-Z]{3}$/.test(value) && !isZone(value)) value = airports?.get(value) ?? value;
     setTyped((now) => ({ ...now, [name]: value }));
   };
   const open = (edge: Edge) => {
@@ -163,8 +195,9 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
   );
   /** What the form worked out for one end. Pressing it shows the fields that set it. */
   const worked = (edge: Edge, text: string) => <button type='button' className='cursor-pointer text-left text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground' aria-label={`${text}. Change`} onClick={() => open(edge)}>{text}</button>;
+  const zoneHint = 'Or type an airport code, such as EWR.';
   const startTime = <TextField label={`${words.start} at`} type='time' action={!showStart && worked('start', `${place(form.start_zone)} time`)} {...field('start_time')} />;
-  const startZoneField = showStart && <TextField label={travels ? 'Time zone of departure' : 'Time zone'} className='col-span-2' list='time-zones' required {...field('start_zone')} />;
+  const startZoneField = showStart && <TextField label={travels ? 'Time zone of departure' : 'Time zone'} className='col-span-2' list='time-zones' hint={zoneHint} required {...field('start_zone')} />;
   const endDay = dayWords(form.start_date, endsOn);
   const endTime = words.end !== null && (
     <TextField
@@ -175,8 +208,31 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
     />
   );
   const endDateField = words.end !== null && <TextField label={`${words.end} on`} type='date' className={soon && !travels ? 'col-span-2' : ''} {...field('end_date')} value={endsOn} />;
-  const from = (className = '') => <TextField label={words.from} maxLength={160} className={className} placeholder={form.kind === 'flight' ? 'SFO' : undefined} {...field('start_place')} />;
-  const to = words.to !== null && <TextField label={words.to} maxLength={160} placeholder={form.kind === 'flight' ? 'EWR' : undefined} {...field('end_place')} />;
+  /** What the airports have to say about one end: which it is, that there is none, or that the time zone is not its own. */
+  const aboutPlace = (edge: Edge): { hint?: string; action?: React.ReactNode } => {
+    const code = airportOf(form, edge);
+    const theirs = code === null ? undefined : airports?.get(code);
+    const zoneHere = form[`${edge}_zone`];
+    const at = (zoneThere: string) => moment((edge === 'start' ? form.start_date : endsOn) || form.start_date, form[`${edge}_time`] || '12:00', zoneThere);
+    if (theirs !== undefined && isZone(zoneHere) && at(theirs) !== at(zoneHere)) {
+      return {
+        hint: `${code} is on ${place(theirs)} time, not ${place(zoneHere)} time.`,
+        action: <button type='button' className='cursor-pointer underline underline-offset-4' onClick={() => setMoved((now) => ({ ...now, [edge]: true }))}>Use {place(theirs)} time</button>,
+      };
+    }
+    if (form.kind !== 'flight' || !moved[edge] || names === null || form[`${edge}_place`].trim().length < 3) return {};
+    if (theirs !== undefined) return { hint: names.find((airport) => airport.code === code)?.name ?? '' };
+
+    return { hint: found[edge].length > 0 ? 'Choose the airport, so the time zone is right.' : 'No airport found. Check the time zone.' };
+  };
+  const placeField = (edge: Edge, label: string, className = '') => (
+    <>
+      <TextField label={label} maxLength={160} className={className} {...(form.kind === 'flight' ? { placeholder: edge === 'start' ? 'SFO or a city' : 'EWR or a city', list: `airports-${edge}`, autoComplete: 'off' } : {})} {...aboutPlace(edge)} {...field(`${edge}_place`)} />
+      {form.kind === 'flight' && <datalist id={`airports-${edge}`}>{found[edge].map((airport) => <option key={airport.code} value={airportLabel(airport)}>{airport.country}</option>)}</datalist>}
+    </>
+  );
+  const from = (className = '') => placeField('start', words.from, className);
+  const to = words.to !== null && placeField('end', words.to);
 
   return (
     <FormDialog
@@ -200,7 +256,7 @@ export function PlanDialog({ plan, date, travelers, me, zone, onClose, onSave, o
             {to}
             {endTime}
             {showEnd && endDateField}
-            {showEnd && <TextField label='Time zone of arrival' list='time-zones' required {...field('end_zone')} />}
+            {showEnd && <TextField label='Time zone of arrival' list='time-zones' hint={zoneHint} required {...field('end_zone')} />}
           </>
         )}
         {form.kind === 'lodging' && <>{endDateField}{from('col-span-2')}</>}
