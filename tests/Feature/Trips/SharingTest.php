@@ -7,6 +7,7 @@ use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
 use App\Domain\Plans\PlanKind;
 use App\Jobs\AdmitInvitedPerson;
+use App\Jobs\EmailAboutSharing;
 use App\Mail\SharedWithYouMail;
 use App\Models\Membership;
 use App\Models\Plan;
@@ -22,6 +23,7 @@ use BWH\Auth\OAuth\Invitations\RevokedInvitation;
 use BWH\Auth\Testing\FakeApplicationInvitations;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use SensitiveParameter;
 use Tests\TestCase;
 
@@ -45,10 +47,30 @@ final class SharingTest extends TestCase
         $this->actingAs($owner)->postJson("/trips/{$trip->id}/members", ['email' => ' MARY@example.test', 'role' => 'viewer'])
             ->assertCreated();
         $this->getJson("/trips/{$trip->id}/members")->assertJsonPath('people.1.name', 'Mary')->assertJsonPath('people.1.pending', false);
-        Mail::assertQueued(SharedWithYouMail::class, fn (SharedWithYouMail $m): bool => $m->hasTo('mary@example.test') && str_contains($m->render(), route('trips.show', $trip)));
+        Mail::assertSent(SharedWithYouMail::class, fn (SharedWithYouMail $m): bool => $m->hasTo('mary@example.test') && str_contains($m->render(), route('trips.show', $trip)));
         $this->actingAs($mary)->get("/trips/{$trip->id}")->assertOk();
         $this->get('/trips')->assertOk()->assertSee('Shared by Benjamin');
         $this->actingAs($owner)->postJson("/trips/{$trip->id}/members", ['email' => 'mary@example.test', 'role' => 'editor'])->assertJsonValidationErrors('email');
+    }
+
+    public function test_the_email_goes_only_to_someone_who_is_still_on_the_trip(): void
+    {
+        Queue::fake([EmailAboutSharing::class]);
+        $owner = $this->person('Benjamin');
+        [$mary, $john, $anna] = [$this->person('Mary'), $this->person('John'), $this->person('Anna')];
+        $trip = $this->trip($owner);
+        $this->actingAs($owner);
+        foreach ([$mary, $john, $anna] as $person) {
+            $this->postJson("/trips/{$trip->id}/members", ['email' => $person->email, 'role' => 'viewer'])->assertCreated();
+        }
+
+        $this->deleteJson('/members/'.Membership::query()->where('user_id', $mary->id)->sole()->id)->assertNoContent();
+        $john->forceFill(['disabled_at' => now()])->save();
+        $trip->update(['title' => 'A new name']);
+        Queue::pushed(EmailAboutSharing::class)->each(fn (EmailAboutSharing $job) => $job->handle());
+
+        Mail::assertOutgoingCount(1);
+        Mail::assertSent(SharedWithYouMail::class, fn (SharedWithYouMail $m): bool => $m->hasTo($anna->email) && $m->title === 'A new name' && $m->inviter === 'Benjamin');
     }
 
     public function test_someone_new_joins_when_they_sign_in_with_that_address(): void
@@ -59,7 +81,7 @@ final class SharingTest extends TestCase
         $this->actingAs($owner)->postJson("/trips/{$trip->id}/members", ['email' => 'katherine@example.test', 'role' => 'editor'])->assertCreated();
         $this->getJson("/trips/{$trip->id}/members")->assertJsonPath('people.1.invitation', 'sent')->assertJsonPath('people.1.pending', true);
         $provider->assertCreated('katherine@example.test', actor: (string) $owner->oauth_subject);
-        Mail::assertNothingQueued();
+        Mail::assertNothingOutgoing();
 
         $katherine = $this->person('Katherine');
         $this->actingAs($katherine)->get("/trips/{$trip->id}")->assertNotFound();
