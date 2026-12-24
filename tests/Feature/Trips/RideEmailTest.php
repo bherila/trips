@@ -86,12 +86,12 @@ final class RideEmailTest extends TestCase
         $this->maryDrives($this->c['benjamin']);
         $sent = $this->sent();
         self::assertSame(['mary@example.test'], array_keys($sent), 'Not the one who chose, nor anyone else.');
-        self::assertStringContainsString("New: Mary picks up Benjamin\nNow: Wednesday, Dec 23 at 4:50 PM, from EWR. On it: Benjamin and Mary.", $sent['mary@example.test']);
+        self::assertStringContainsString("New: Mary picks up Benjamin\nNow: Wednesday, Dec 23 at 4:50 PM EST, from EWR. On it: Benjamin and Mary.", $sent['mary@example.test']);
 
         $this->land('18:25');
         $sent = $this->sent();
         self::assertSame(['mary@example.test'], array_keys($sent));
-        self::assertStringContainsString("Changed: Mary picks up Benjamin\nNow: Wednesday, Dec 23 at 6:50 PM, from EWR. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 4:50 PM, from EWR.", $sent['mary@example.test']);
+        self::assertStringContainsString("Changed: Mary picks up Benjamin\nNow: Wednesday, Dec 23 at 6:50 PM EST, from EWR. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 4:50 PM EST, from EWR.", $sent['mary@example.test']);
         self::assertStringNotContainsString('BEN123', $sent['mary@example.test']);
     }
 
@@ -104,8 +104,8 @@ final class RideEmailTest extends TestCase
         $this->land('19:25');
         self::assertSame(1, DB::table('jobs')->count());
         $sent = $this->sent()['mary@example.test'];
-        self::assertStringContainsString('Now: Wednesday, Dec 23 at 7:50 PM', $sent);
-        self::assertStringContainsString('Before: Wednesday, Dec 23 at 4:50 PM', $sent);
+        self::assertStringContainsString('Now: Wednesday, Dec 23 at 7:50 PM EST', $sent);
+        self::assertStringContainsString('Before: Wednesday, Dec 23 at 4:50 PM EST', $sent);
 
         $this->land('20:25');
         $this->land('19:25');
@@ -123,8 +123,8 @@ final class RideEmailTest extends TestCase
         $save($this->c['benjamin'], ['start_place' => 'JFK']);
         $save($this->c['mary'], ['start_place' => 'JFK', 'start_time' => '18:00']);
         $sent = $this->sent();
-        self::assertStringContainsString("Now: Wednesday, Dec 23 at 6:00 PM, from JFK. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 6:00 PM, from EWR.", $sent['mary@example.test']);
-        self::assertStringContainsString("Now: Wednesday, Dec 23 at 6:00 PM, from JFK. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 4:50 PM, from JFK.", $sent['benjamin@example.test']);
+        self::assertStringContainsString("Now: Wednesday, Dec 23 at 6:00 PM EST, from JFK. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 6:00 PM EST, from EWR.", $sent['mary@example.test']);
+        self::assertStringContainsString("Now: Wednesday, Dec 23 at 6:00 PM EST, from JFK. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 4:50 PM EST, from JFK.", $sent['benjamin@example.test']);
 
         // Benjamin takes theirs back, so nothing is left but what Mary did.
         $save($this->c['benjamin'], ['start_place' => 'EWR', 'start_time' => '18:00']);
@@ -172,7 +172,7 @@ final class RideEmailTest extends TestCase
         $sent = $this->sent();
         self::assertSame(['katherine@example.test', 'mary@example.test'], array_keys($sent));
         self::assertStringContainsString('New: Katherine picks up Benjamin', $sent['katherine@example.test']);
-        self::assertStringContainsString("Cancelled, or without you: Mary picks up Benjamin\nIt was: Wednesday, Dec 23 at 4:50 PM", $sent['mary@example.test']);
+        self::assertStringContainsString("Cancelled, or without you: Mary picks up Benjamin\nIt was: Wednesday, Dec 23 at 4:50 PM EST", $sent['mary@example.test']);
 
         $this->actingAs($this->c['katherine'])->deleteJson("/plans/{$ride->id}")->assertNoContent();
         self::assertStringContainsString('Cancelled, or without you: Katherine picks up Benjamin', $this->sent()['benjamin@example.test']);
@@ -197,6 +197,22 @@ final class RideEmailTest extends TestCase
         $this->travelTo('2026-12-24 12:00');
         $this->putJson("/plans/{$ride->id}", ['start_time' => '17:30'] + $input)->assertOk();
         self::assertSame([], $this->sent(), 'It is over.');
+    }
+
+    public function test_the_same_time_in_another_zone_is_news_that_says_so(): void
+    {
+        $ride = $this->maryDrives($this->c['mary']);
+        $this->sent();
+        $save = fn (string $zone) => $this->actingAs($this->c['mary'])->putJson("/plans/{$ride->id}", $this->planInput([
+            'kind' => 'ride', 'title' => 'Mary picks up Benjamin', 'start_date' => '2026-12-23', 'start_time' => '16:50', 'start_zone' => $zone, 'start_place' => 'EWR',
+            'travelers' => [$this->c['travelers']['benjamin']->id, $this->c['travelers']['mary']->id],
+        ]))->assertOk();
+        $save('America/Chicago');
+        self::assertStringContainsString("Now: Wednesday, Dec 23 at 4:50 PM CST, from EWR. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 4:50 PM EST, from EWR.", $this->sent()['benjamin@example.test']);
+        $save('America/New_York');
+        self::assertCount(1, $this->sent());
+        $save('America/Toronto');
+        self::assertSame([], $this->sent(), 'The same moment under another name.');
     }
 
     public function test_what_changed_before_it_was_sent_counts_and_a_day_has_a_limit(): void
