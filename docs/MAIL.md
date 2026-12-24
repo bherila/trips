@@ -95,6 +95,10 @@ under its comments or with the link in any of these emails.
 - Whatever may change a ride runs inside `App\Domain\Trips\RideNews::watch()`, which compares the rides
   before and after. The day, time, places, who provides it and who is on it count. A new title or note does
   not, nor does a ride that is over.
+- What a person changes themselves is left out of an email that already waits for them. Their rides as
+  they last knew them are on their membership (`ride_news`) until it is sent.
 - `EmailAboutRides` waits five minutes and then says how the person's rides differ from before the first
   change. Several changes are one email, and changes that were undone are none.
+- One person can make 60 such changes a minute and 600 an hour, on the site and through AI apps together
+  (`ride-news`).
 - Up to 24 a day for one person and trip. The change is saved whether or not the email can be sent.

@@ -23,6 +23,7 @@ come from the declaration. A tool runs its own REST route inside the MCP request
   from the Form Request's rules (`Schema::fromRules`).
 - Plans leave only through `PlanPresenter`, as everywhere.
 - A new write uses the `api-writes` limit, or its own if it sends mail, calls an AI service or notifies.
+- Whatever changes plans may email the people on a ride, so it also shares the website's `ride-news` limit.
 - `comments.create` emails the others on the trip, so it shares the website's `comments` limit.
 - No operation returns a trip's private address or a person's reply address: whoever holds one can post mail.
 - Every operation is a tool. There is no way to run code, and nothing here shares a trip, adds a

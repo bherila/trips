@@ -2,22 +2,20 @@
 
 namespace App\Jobs;
 
-use App\Domain\Access\Viewer;
 use App\Domain\Trips\RideNews;
 use App\Mail\RidesMail;
 use App\Models\Membership;
-use App\Models\Traveler;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Throwable;
 
 /**
  * Tells one person what changed about their rides on a trip. While one waits, later changes start no
- * other: it compares their rides from before the first change with what they are when it is sent.
- *
- * @phpstan-import-type RideArray from RideNews
+ * other: it compares their rides as they last knew them (Membership::$ride_news) with what they are when
+ * it is sent.
  */
 final class EmailAboutRides implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -37,8 +35,7 @@ final class EmailAboutRides implements ShouldBeUniqueUntilProcessing, ShouldQueu
     /** Seconds after which another may start although this one was lost. */
     public int $uniqueFor = 3600;
 
-    /** @param array<string, RideArray> $before their rides before the first change */
-    public function __construct(public readonly int $membershipId, public readonly array $before) {}
+    public function __construct(public readonly int $membershipId) {}
 
     public function uniqueId(): string
     {
@@ -47,17 +44,21 @@ final class EmailAboutRides implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
     public function handle(): void
     {
-        $to = Membership::query()->with(['user', 'trip'])->where('ride_emails', true)->find($this->membershipId);
-        $traveler = $to === null ? null : Traveler::query()->where('membership_id', $to->id)->first();
-        if ($to?->user === null || $traveler === null || ! $to->user->canLogin()) {
+        $to = Membership::query()->with(['user', 'trip'])->find($this->membershipId);
+        if ($to === null) {
             return;
         }
-        $changes = RideNews::changes($this->before, RideNews::rides(Viewer::of($to->user, $to->trip), $traveler->id));
+        [$changes, $known] = RideNews::take($to);
         $key = 'ride-emails:'.$to->id;
-        if ($changes === [] || RateLimiter::tooManyAttempts($key, self::PER_DAY)) {
+        if ($changes === [] || $to->user === null || ! $to->ride_emails || ! $to->user->canLogin() || RateLimiter::tooManyAttempts($key, self::PER_DAY)) {
             return;
         }
-        Mail::to($to->user->email)->send(new RidesMail($to, $changes));
+        try {
+            Mail::to($to->user->email)->send(new RidesMail($to, $changes));
+        } catch (Throwable $problem) {
+            RideNews::putBack($to, $known);
+            throw $problem;
+        }
         RateLimiter::hit($key, 86400);
     }
 }

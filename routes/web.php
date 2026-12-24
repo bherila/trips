@@ -71,7 +71,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/trips/{trip}', [TripController::class, 'show'])->name('trips.show');
     Route::put('/trips/{trip}', [TripController::class, 'update'])->name('trips.update');
     Route::delete('/trips/{trip}', [TripController::class, 'destroy'])->name('trips.destroy');
-    Route::post('/trips/{trip}/plans', [PlanController::class, 'store'])->name('trips.plans.store');
+    Route::post('/trips/{trip}/plans', [PlanController::class, 'store'])->middleware('throttle:ride-news')->name('trips.plans.store');
     Route::get('/trips/{trip}/members', [MemberController::class, 'index'])->name('trips.members.index');
     Route::post('/trips/{trip}/members', [MemberController::class, 'store'])->middleware('throttle:invitations')->name('trips.members.store');
     Route::post('/trips/{trip}/comments', [CommentController::class, 'store'])->middleware('throttle:comments')->name('trips.comments.store');
@@ -81,16 +81,16 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/trips/{trip}/calendar', [CalendarController::class, 'show'])->name('trips.calendar.show');
     Route::post('/trips/{trip}/calendar', [CalendarController::class, 'store'])->name('trips.calendar.store');
     Route::delete('/trips/{trip}/calendar', [CalendarController::class, 'destroy'])->name('trips.calendar.destroy');
-    Route::put('/trips/{trip}/rides', [PlanController::class, 'arrangeRide'])->name('trips.rides');
+    Route::put('/trips/{trip}/rides', [PlanController::class, 'arrangeRide'])->middleware('throttle:ride-news')->name('trips.rides');
     Route::post('/trips/{trip}/travelers', [TravelerController::class, 'store'])->name('trips.travelers.store');
     Route::put('/travelers/{traveler}', [TravelerController::class, 'update'])->name('travelers.update');
-    Route::delete('/travelers/{traveler}', [TravelerController::class, 'destroy'])->name('travelers.destroy');
+    Route::delete('/travelers/{traveler}', [TravelerController::class, 'destroy'])->middleware('throttle:ride-news')->name('travelers.destroy');
 
-    Route::put('/plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
-    Route::delete('/plans/{plan}', [PlanController::class, 'destroy'])->name('plans.destroy');
+    Route::put('/plans/{plan}', [PlanController::class, 'update'])->middleware('throttle:ride-news')->name('plans.update');
+    Route::delete('/plans/{plan}', [PlanController::class, 'destroy'])->middleware('throttle:ride-news')->name('plans.destroy');
     Route::post('/trips/{trip}/mail-address', [ForwardedEmailController::class, 'newAddress'])->name('trips.mail-address');
     Route::post('/emails/{email}/read', [ForwardedEmailController::class, 'read'])->middleware('throttle:email-reads')->name('emails.read');
-    Route::post('/emails/{email}/undo', [ForwardedEmailController::class, 'undo'])->name('emails.undo');
+    Route::post('/emails/{email}/undo', [ForwardedEmailController::class, 'undo'])->middleware('throttle:ride-news')->name('emails.undo');
     Route::delete('/emails/{email}', [ForwardedEmailController::class, 'dismiss'])->name('emails.dismiss');
     Route::get('/settings', [AiKeyController::class, 'show'])->name('settings');
     Route::delete('/connected-apps', [ConnectedAppsController::class, 'destroy'])->name('connected-apps.destroy');
@@ -100,7 +100,7 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/shared-ai-key', [SharedAiKeyController::class, 'destroy'])->name('shared-ai-key.destroy');
     Route::put('/members/{membership}', [MemberController::class, 'update'])->name('members.update');
     Route::post('/members/{membership}/send-again', [MemberController::class, 'sendAgain'])->middleware('throttle:invitations')->name('members.send-again');
-    Route::delete('/members/{membership}', [MemberController::class, 'destroy'])->name('members.destroy');
+    Route::delete('/members/{membership}', [MemberController::class, 'destroy'])->middleware('throttle:ride-news')->name('members.destroy');
     Route::post('/trips/{trip}/links', [TripLinkController::class, 'store'])->middleware('throttle:invitations')->name('trips.links.store');
     Route::delete('/trip-links/{link}', [TripLinkController::class, 'destroy'])->name('trip-links.destroy');
     Route::post('/join/{code}', [JoinController::class, 'store'])->where('code', JoinController::CODE)->middleware('throttle:join')->name('join.store');

@@ -10,6 +10,8 @@ return new class extends Migration
     {
         Schema::table('memberships', function (Blueprint $table): void {
             $table->boolean('ride_emails')->default(true);
+            // Their rides as they last knew them, while an email about changes waits.
+            $table->mediumText('ride_news')->nullable();
             // The secret part of this person's calendar address for the trip, and how it is looked up.
             $table->text('calendar_token')->nullable();
             $table->char('calendar_hash', 64)->nullable()->unique();
@@ -26,7 +28,7 @@ return new class extends Migration
         Schema::dropIfExists('posted_replies');
         Schema::table('memberships', function (Blueprint $table): void {
             $table->dropUnique(['calendar_hash']);
-            $table->dropColumn(['ride_emails', 'calendar_token', 'calendar_hash']);
+            $table->dropColumn(['ride_emails', 'ride_news', 'calendar_token', 'calendar_hash']);
         });
     }
 };

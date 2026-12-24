@@ -11,6 +11,7 @@ use App\Models\Plan;
 use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
+use App\Support\RateLimits;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +110,58 @@ final class RideEmailTest extends TestCase
         $this->land('20:25');
         $this->land('19:25');
         self::assertSame([], $this->sent());
+    }
+
+    public function test_what_someone_changes_themselves_is_left_out_of_an_email_that_waits(): void
+    {
+        $ride = $this->maryDrives($this->c['mary']);
+        $this->sent();
+        $input = $this->planInput(['kind' => 'ride', 'title' => 'Mary picks up Benjamin', 'start_date' => '2026-12-23', 'start_time' => '16:50', 'start_place' => 'EWR', 'travelers' => [$this->c['travelers']['benjamin']->id, $this->c['travelers']['mary']->id]]);
+        $save = fn (User $as, array $change) => $this->actingAs($as)->putJson("/plans/{$ride->id}", $change + $input)->assertOk();
+
+        // Benjamin changes the place, then Mary the time: only the place is news to Mary, and only the time to Benjamin.
+        $save($this->c['benjamin'], ['start_place' => 'JFK']);
+        $save($this->c['mary'], ['start_place' => 'JFK', 'start_time' => '18:00']);
+        $sent = $this->sent();
+        self::assertStringContainsString("Now: Wednesday, Dec 23 at 6:00 PM, from JFK. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 6:00 PM, from EWR.", $sent['mary@example.test']);
+        self::assertStringContainsString("Now: Wednesday, Dec 23 at 6:00 PM, from JFK. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 4:50 PM, from JFK.", $sent['benjamin@example.test']);
+
+        // Benjamin takes theirs back, so nothing is left but what Mary did.
+        $save($this->c['benjamin'], ['start_place' => 'EWR', 'start_time' => '18:00']);
+        $this->actingAs($this->c['mary'])->postJson("/trips/{$this->c['trip']->id}/plans", ['title' => 'Groceries', 'start_time' => '10:00', 'travelers' => [$this->c['travelers']['mary']->id]] + $input)->assertCreated();
+        $save($this->c['benjamin'], ['start_place' => 'JFK', 'start_time' => '18:00']);
+        self::assertSame([], $this->sent());
+
+        // Mary deletes a ride that Benjamin had changed.
+        $save($this->c['benjamin'], ['start_time' => '19:00']);
+        $this->actingAs($this->c['mary'])->deleteJson("/plans/{$ride->id}")->assertNoContent();
+        self::assertSame(['benjamin@example.test'], array_keys($this->sent()));
+        self::assertSame(0, Membership::query()->whereNotNull('ride_news')->count());
+    }
+
+    public function test_an_email_that_failed_is_sent_whole_the_next_time(): void
+    {
+        $this->maryDrives($this->c['benjamin']);
+        $marys = Membership::query()->where('user_id', $this->c['mary']->id)->sole();
+        $works = Mail::getFacadeRoot();
+        Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('The mail provider is down.'));
+        try {
+            (new EmailAboutRides($marys->id))->handle();
+            self::fail('The queue has to know, to try again.');
+        } catch (\RuntimeException) {
+        }
+        Mail::swap($works);
+        self::assertStringContainsString('New: Mary picks up Benjamin', $this->sent()['mary@example.test']);
+    }
+
+    public function test_changes_that_may_send_email_have_one_limit_on_the_site(): void
+    {
+        $this->maryDrives($this->c['benjamin']);
+        foreach (range(2, RateLimits::RIDE_NEWS_PER_MINUTE) as $ignored) {
+            RateLimiter::hit(md5('ride-news'.'minute:user:'.$this->c['benjamin']->id), 60);
+        }
+        $this->actingAs($this->c['benjamin'])->deleteJson("/plans/{$this->c['flight']->id}")->assertStatus(429);
+        $this->actingAs($this->c['mary'])->deleteJson("/plans/{$this->c['flight']->id}")->assertNoContent();
     }
 
     public function test_a_ride_with_someone_else_or_without_them_is_news_to_both(): void

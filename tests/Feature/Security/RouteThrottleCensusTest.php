@@ -69,7 +69,8 @@ final class RouteThrottleCensusTest extends TestCase
     /**
      * Routes that must carry a dedicated named limiter of their own, whatever else applies to
      * them (a group backstop does not count). Sign-in costs a provider token exchange and an
-     * identity request per round trip; sign-out ends sessions at the provider; an invitation sends mail.
+     * identity request per round trip; sign-out ends sessions at the provider; an invitation sends mail,
+     * and a change to a ride, or to what it follows, may email everyone on it.
      *
      * @var array<string, string>
      */
@@ -85,6 +86,19 @@ final class RouteThrottleCensusTest extends TestCase
         'trips.comments.store' => 'comments',
         'emails.read' => 'email-reads',
         'inbound-mail' => 'inbound-mail',
+        'calendar' => 'calendars',
+        'trips.plans.store' => 'ride-news',
+        'plans.update' => 'ride-news',
+        'plans.destroy' => 'ride-news',
+        'trips.rides' => 'ride-news',
+        'travelers.destroy' => 'ride-news',
+        'members.destroy' => 'ride-news',
+        'emails.undo' => 'ride-news',
+        'api.v1.plans.create' => 'ride-news',
+        'api.v1.plans.update' => 'ride-news',
+        'api.v1.plans.save' => 'ride-news',
+        'api.v1.plans.delete' => 'ride-news',
+        'api.v1.emails.save_bookings' => 'ride-news',
         'api.v1.comments.create' => 'comments',
         'api.v1.mcp' => 'mcp',
         'passport.token' => 'oauth-token',

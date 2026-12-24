@@ -104,13 +104,19 @@ final class Operations
         return $operation->extensions['handler'] ?? throw new LogicException("Operation [{$operation->id}] has no handler.");
     }
 
-    /** The limit on a write, beyond the one on every call. Comments share the website's. */
-    public static function limiter(Operation $operation): ?string
+    /**
+     * The limits on a write, beyond the one on every call. Comments, and what may email people about
+     * their rides, share the website's.
+     *
+     * @return list<string>
+     */
+    public static function limiters(Operation $operation): array
     {
         return match (true) {
-            $operation->effect->readOnly() => null,
-            $operation->id === 'comments.create' => 'comments',
-            default => 'api-writes',
+            $operation->effect->readOnly() => [],
+            $operation->id === 'comments.create' => ['comments'],
+            str_starts_with($operation->id, 'plans.'), $operation->id === 'emails.save_bookings' => ['api-writes', 'ride-news'],
+            default => ['api-writes'],
         };
     }
 

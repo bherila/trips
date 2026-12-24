@@ -19,7 +19,7 @@ Route::get('/openapi.json', OpenApiController::class)->middleware('throttle:open
 Route::prefix('v1')->name('api.v1.')->middleware([AuthenticateCaller::class, 'throttle:api'])->group(static function (): void {
     foreach (Operations::all() as $operation) {
         $route = Route::operation($operation->id, Operations::action($operation));
-        if (($limiter = Operations::limiter($operation)) !== null) {
+        foreach (Operations::limiters($operation) as $limiter) {
             $route->middleware('throttle:'.$limiter);
         }
     }

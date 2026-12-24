@@ -8,6 +8,7 @@ use App\Domain\Plans\PlanPresenter;
 use App\Jobs\EmailAboutRides;
 use App\Models\Membership;
 use App\Models\Plan;
+use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
 use Closure;
@@ -85,28 +86,95 @@ final class RideNews
     }
 
     /**
+     * What to tell someone now, and what they knew until now, which is null when nothing waits. What
+     * others change after this waits for another email. Pass what they knew to putBack() if this one fails.
+     *
+     * @return array{list<Change>, array<string, RideArray>|null}
+     */
+    public static function take(Membership $member): array
+    {
+        return DB::transaction(function () use ($member): array {
+            Trip::query()->whereKey($member->trip_id)->lockForUpdate()->first();
+            $now = Membership::query()->with(['user', 'trip'])->find($member->id);
+            $known = $now?->ride_news;
+            if ($now === null || $known === null) {
+                return [[], null];
+            }
+            $now->update(['ride_news' => null]);
+            $traveler = Traveler::query()->where('membership_id', $now->id)->first();
+
+            return [$traveler === null || $now->user === null ? [] : self::changes($known, self::rides(Viewer::of($now->user, $now->trip), $traveler->id)), $known];
+        });
+    }
+
+    /** @param array<string, RideArray>|null $known from take() */
+    public static function putBack(Membership $member, ?array $known): void
+    {
+        Membership::query()->find($member->id)?->update(['ride_news' => $known]);
+    }
+
+    /**
      * @param  array<string, RideArray>  $before
      * @param  array<string, RideArray>  $after
      */
     private static function tell(Viewer $viewer, array $before, array $after): void
     {
-        if (self::changes($before, $after) === []) {
+        if ($before === $after) {
             return;
         }
-        $had = [];
-        foreach ($viewer->trip->travelers()->whereNotNull('membership_id')->pluck('membership_id', 'id') as $traveler => $membership) {
-            $theirs = self::of($before, (string) $traveler);
-            if (self::changes($theirs, self::of($after, (string) $traveler)) !== []) {
-                $had[(int) $membership] = $theirs;
+        $travelers = $viewer->trip->travelers()->whereNotNull('membership_id')->pluck('id', 'membership_id');
+        foreach (Membership::query()->whereKey($travelers->keys())->whereNotNull('user_id')->get() as $member) {
+            $traveler = (string) $travelers[$member->id];
+            [$had, $has] = [self::of($before, $traveler), self::of($after, $traveler)];
+            if ($member->user_id === $viewer->user->id) {
+                // They know what they do themselves, so an email that waits leaves it out.
+                if ($member->ride_news !== null) {
+                    $member->update(['ride_news' => self::learn($member->ride_news, $had, $has)]);
+                }
+            } elseif ($member->ride_emails && self::changes($had, $has) !== []) {
+                if ($member->ride_news === null) {
+                    $member->update(['ride_news' => $had]);
+                }
+                // The change is saved whether or not anyone can be told about it.
+                DB::afterCommit(fn () => rescue(function () use ($member): void {
+                    EmailAboutRides::dispatch($member->id)->delay(now()->addMinutes(EmailAboutRides::WAIT_MINUTES));
+                }));
             }
         }
-        $wanted = Membership::query()->whereKey(array_keys($had))->whereNotNull('user_id')->where('user_id', '!=', $viewer->user->id)->where('ride_emails', true)->pluck('id');
-        foreach ($wanted as $id) {
-            // The change is saved whether or not anyone can be told about it.
-            DB::afterCommit(fn () => rescue(function () use ($id, $had): void {
-                EmailAboutRides::dispatch($id, $had[$id])->delay(now()->addMinutes(EmailAboutRides::WAIT_MINUTES));
-            }));
+    }
+
+    /**
+     * What someone knows of their rides after changing them: what others changed is still news.
+     *
+     * @param  array<string, RideArray>  $known
+     * @param  array<string, RideArray>  $had
+     * @param  array<string, RideArray>  $has
+     * @return array<string, RideArray>
+     */
+    private static function learn(array $known, array $had, array $has): array
+    {
+        foreach ($has + $had as $id => $either) {
+            [$was, $is] = [$had[$id] ?? null, $has[$id] ?? null];
+            if ($is === null) {
+                unset($known[$id]);
+            } elseif ($was === null) {
+                $known[$id] = $is;
+            } elseif (isset($known[$id])) {
+                $knew = $known[$id];
+                $known[$id] = [
+                    'title' => $was['title'] === $is['title'] ? $knew['title'] : $is['title'],
+                    'when' => $was['when'] === $is['when'] ? $knew['when'] : $is['when'],
+                    'zone' => $was['zone'] === $is['zone'] ? $knew['zone'] : $is['zone'],
+                    'places' => $was['places'] === $is['places'] ? $knew['places'] : $is['places'],
+                    'by' => $was['by'] === $is['by'] ? $knew['by'] : $is['by'],
+                    'travelers' => $was['travelers'] === $is['travelers'] ? $knew['travelers'] : $is['travelers'],
+                    'names' => $was['names'] === $is['names'] ? $knew['names'] : $is['names'],
+                    'over' => $was['over'] === $is['over'] ? $knew['over'] : $is['over'],
+                ];
+            }
         }
+
+        return $known;
     }
 
     /**
