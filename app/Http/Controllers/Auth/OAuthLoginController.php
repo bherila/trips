@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Domain\Access\Sharing;
+use App\Domain\Access\TripLinks;
 use App\Models\User;
 use BWH\Auth\Http\Controllers\RelyingPartyLoginController;
 use BWH\Auth\OAuth\OAuthIdentity;
@@ -26,12 +27,16 @@ final class OAuthLoginController extends RelyingPartyLoginController
 {
     /**
      * Only for an address the provider says it has proven: the package refuses one reported
-     * unverified, but an absent claim is not proof either.
+     * unverified, but an absent claim is not proof either. A link does not depend on the address.
      */
     protected function afterSignIn(Request $request, Authenticatable $account, OAuthIdentity $identity): void
     {
         if ($account instanceof User && $identity->emailVerified === true) {
             app(Sharing::class)->applyPending($account, $identity->email);
+        }
+        if ($account instanceof User) {
+            // Trips of links they used at the provider, which is proof enough.
+            app(TripLinks::class)->claimFor($account);
         }
     }
 }

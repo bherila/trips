@@ -6,11 +6,13 @@ use App\Http\Controllers\CommentController;
 use App\Http\Controllers\CommentEmailsController;
 use App\Http\Controllers\ConnectedAppsController;
 use App\Http\Controllers\ForwardedEmailController;
+use App\Http\Controllers\JoinController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\SharedAiKeyController;
 use App\Http\Controllers\TravelerController;
 use App\Http\Controllers\TripController;
+use App\Http\Controllers\TripLinkController;
 use App\Http\Middleware\RequireConfiguredSignIn;
 use BWH\Auth\OAuth\Server\AgentOAuthServer;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -37,6 +39,11 @@ Route::middleware(RequireConfiguredSignIn::class)->group(function (): void {
 Route::post('/logout', [OAuthLoginController::class, 'logout'])
     ->middleware('throttle:sign-out')
     ->name('logout');
+
+// Where a trip link opens (App\Domain\Access\TripLinks). Opening it changes nothing, so a message
+// app's preview cannot use it up.
+Route::get('/join/{code}', [JoinController::class, 'show'])->where('code', JoinController::CODE)
+    ->middleware([RequireConfiguredSignIn::class, 'throttle:join'])->name('join');
 
 // "Stop these emails", from an email about a comment. The signature stands in for signing in, and a
 // mail program's one-click button (RFC 8058) sends the POST without a CSRF token.
@@ -79,6 +86,9 @@ Route::middleware('auth')->group(function (): void {
     Route::put('/members/{membership}', [MemberController::class, 'update'])->name('members.update');
     Route::post('/members/{membership}/send-again', [MemberController::class, 'sendAgain'])->middleware('throttle:invitations')->name('members.send-again');
     Route::delete('/members/{membership}', [MemberController::class, 'destroy'])->name('members.destroy');
+    Route::post('/trips/{trip}/links', [TripLinkController::class, 'store'])->middleware('throttle:invitations')->name('trips.links.store');
+    Route::delete('/trip-links/{link}', [TripLinkController::class, 'destroy'])->name('trip-links.destroy');
+    Route::post('/join/{code}', [JoinController::class, 'store'])->where('code', JoinController::CODE)->middleware('throttle:join')->name('join.store');
     Route::delete('/comments/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
 });
 

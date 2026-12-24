@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Access\InvitationStatus;
 use App\Domain\Access\Role;
 use App\Domain\Access\Sharing;
+use App\Domain\Access\TripLinks;
 use App\Domain\Access\Viewer;
 use App\Domain\Trips\Travelers;
 use App\Http\Requests\ChangeRoleRequest;
@@ -24,17 +25,21 @@ use Illuminate\Support\Facades\Mail;
 /** Who can open a trip. Who is going is TravelerController's; `index` lists both as one. */
 final class MemberController extends Controller
 {
-    public function __construct(private readonly Sharing $sharing, private readonly Travelers $travelers) {}
+    public function __construct(private readonly Sharing $sharing, private readonly Travelers $travelers, private readonly TripLinks $links) {}
 
     public function index(Trip $trip, #[CurrentUser] User $user): JsonResponse
     {
         $viewer = Viewer::of($user, $trip)->mustSee();
+        if ($viewer->isOwner()) {
+            $this->links->refresh($trip);
+        }
         $members = $trip->memberships()->with('user')->orderBy('id')->get()->keyBy('id');
         $people = $trip->travelers->map(fn (Traveler $t): array => self::person($viewer, $t, $members->pull($t->membership_id ?? 0)));
 
         return response()->json([
             'people' => $people->concat($members->values()->map(fn (Membership $m): array => self::person($viewer, null, $m)))->values(),
             'suggestions' => $viewer->isOwner() ? $this->sharing->suggestions($user) : [],
+            'links' => $viewer->isOwner() ? $this->links->waiting($trip)->load('traveler')->map(TripLinkController::present(...)) : [],
         ])->header('Cache-Control', 'no-store');
     }
 
