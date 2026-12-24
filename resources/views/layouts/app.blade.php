@@ -6,9 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {{-- The site has its own dark colours; this keeps the Dark Reader extension off. --}}
     <meta name="darkreader-lock">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="csrf-token" content="{{ ($plain ?? false) ? '' : csrf_token() }}">
     <title>@hasSection('title')@yield('title') · @endif{{ config('app.name') }}</title>
     <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1b1a1e" media="(prefers-color-scheme: dark)">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <script @cspNonce>
       (function() {
         try {
@@ -25,12 +30,17 @@
   </head>
   <body class="flex min-h-screen flex-col">
     <header class="site-header sticky top-0 z-30 h-14 border-b border-border">
+      @if ($plain ?? false)
+        {{-- Kept on devices for anyone, so nothing about who is signed in. --}}
+        <nav class="mx-auto max-w-7xl px-4 py-3"><a href="/" class="text-lg font-semibold tracking-tight text-foreground">{{ config('app.name') }}</a></nav>
+      @else
       <div id="navbar"
         data-authenticated="{{ auth()->check() ? 'true' : 'false' }}"
         data-sign-in-url="{{ \App\Support\SignIn::available() ? route('login') : '' }}"
         data-settings-url="{{ \App\Domain\Mail\TripAddress::domain() === null ? '' : route('settings') }}"
         data-sign-out-url="{{ route('logout') }}"
       ></div>
+      @endif
     </header>
 
     <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">

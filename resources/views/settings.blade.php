@@ -2,6 +2,7 @@
 @section('title', 'Settings')
 
 @section('content')
+  @include('trips._sync')
   <div id="live">
     <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
     <h2 class="mt-8 mb-3 text-lg font-medium">Your AI key</h2>

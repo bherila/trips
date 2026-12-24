@@ -2,6 +2,7 @@
 @section('title', $trip->title)
 
 @section('content')
+  @include('trips._sync')
   <div id="live">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>

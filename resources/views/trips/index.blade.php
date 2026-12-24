@@ -2,6 +2,7 @@
 @section('title', 'Trips')
 
 @section('content')
+  @include('trips._sync')
   <div id="live">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-semibold tracking-tight">Trips</h1>
