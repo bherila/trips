@@ -12,6 +12,9 @@ const weekday = (date: string) => new Date(`${date}T00:00Z`).toLocaleDateString(
 
 /** What people call a time zone at a moment. */
 function zoneName(at: number, zone: string): string {
+  // The server has not looked at it yet, so it may be a zone that does not exist.
+  if (Number.isNaN(at)) return '';
+
   return new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }).formatToParts(at).find(({ type }) => type === 'timeZoneName')?.value.replace('GMT', 'UTC') ?? '';
 }
 

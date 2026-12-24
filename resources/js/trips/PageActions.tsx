@@ -169,7 +169,7 @@ export function PageActions({ initial }: PageActionsProps) {
           onClose={close}
           onSave={(body) => (open.plan
             ? change(open.plan.id, { is: 'edit', before: tidy(open.plan), body, version: open.version, sent: null })
-            : change(newId(), { is: 'add', body }))}
+            : change(newId(), { is: 'add', body, sent: null }))}
           onDelete={() => { if (open.plan) setOpen({ is: 'delete-plan', plan: open.plan, version: open.version }); }}
         />
       )}

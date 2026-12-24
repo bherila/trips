@@ -2,7 +2,7 @@ import { ApiError, send } from '../api';
 import type { Comment, Plan } from '../types';
 import { combine, type PlanBody, sameBody, take, tidy } from './changes';
 import { connection } from './connection';
-import { arrived, type Change, drop, newId, posted, type Problem, queue, update, waiting } from './waiting';
+import { arrived, type Change, drop, newId, posted, type Problem, queue, UNKNOWN, update, waiting, type What } from './waiting';
 
 /** Longer than this and we do not know whether it arrived. It is safe to send again. */
 const PATIENCE = 20_000;
@@ -18,6 +18,28 @@ const changedNow = (problem: unknown): Changed | null => (problem instanceof Api
 /** No answer, or one that says nothing about the change itself: it can still arrive later. */
 export const tryLater = (problem: unknown) => problem instanceof ApiError && (problem.status === 0 || problem.status === 401 || problem.status === 419 || problem.status === 429 || problem.status >= 500);
 
+const withSent = (what: What): What => (what.is === 'add' || what.is === 'edit' ? { ...what, sent: what.sent ?? what.body } : what);
+
+function isZone(zone: string): boolean {
+  try {
+    return Intl.DateTimeFormat('en-US', { timeZone: zone }) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Queues it, unless the form can say now what the server would refuse later. */
+function keepForLater(change: Change): void {
+  const { what } = change;
+  if (what.is === 'add' || what.is === 'edit') {
+    for (const field of ['start_zone', 'end_zone'] as const) {
+      const zone = what.body[field];
+      if (zone !== null && !isZone(zone)) throw new ApiError('Choose a time zone from the list.', 422, { [field]: 'Choose a time zone from the list.' });
+    }
+  }
+  queue(change);
+}
+
 function lost(problem: unknown): void {
   if (!(problem instanceof ApiError)) return;
   if (problem.status === 0) connection.set('offline');
@@ -27,9 +49,12 @@ function lost(problem: unknown): void {
 /** Sends one change. Throws the server's refusal, except when someone else's change is the reason. */
 async function deliver({ id, trip, what }: Change): Promise<Outcome> {
   if (what.is === 'add') {
-    const { version } = await send<{ version: string }>('POST', `/trips/${trip}/plans`, { ...what.body, id }, PATIENCE);
+    // The same as the first time: the server keeps what it has. Later edits follow as a change to it.
+    const body = what.sent ?? what.body;
+    const { version } = await send<{ version: string }>('POST', `/trips/${trip}/plans`, { ...body, id }, PATIENCE);
 
-    return { is: 'done', version, body: what.body };
+    // If it was there already, someone else may have changed it since.
+    return { is: 'done', version: what.sent === null ? version : UNKNOWN, body };
   }
   if (what.is === 'comment') {
     posted(trip, await send<Comment>('POST', `/trips/${trip}/comments`, { body: what.text, id }, PATIENCE));
@@ -83,25 +108,40 @@ function settle(change: Change, outcome: Outcome): void {
  */
 export async function sendWaiting(): Promise<boolean> {
   let some = false;
-  for (const { id } of waiting.get()) {
-    const change = waiting.get().find((one) => one.id === id);
-    if (change === undefined || change.problem !== null) continue;
-    update(id, (now) => ({ ...now, tried: true, what: now.what.is === 'edit' ? { ...now.what, sent: now.what.sent ?? now.what.body } : now.what }));
-    try {
-      const outcome = await deliver(change);
-      settle(change, outcome);
-      some ||= outcome.is === 'done';
-    } catch (problem) {
-      if (tryLater(problem)) {
-        lost(problem);
-        break;
-      }
-      const message = problem instanceof Error ? problem.message : 'It could not be saved.';
-      update(id, (now) => (now.rev === change.rev ? { ...now, tried: false, problem: { is: 'refused', message } } : now));
+  // A change that was changed again on its way leaves a rest, which goes in the next round.
+  for (let round = 0; round < 3; round++) {
+    const ready = waiting.get().filter(({ problem }) => problem === null);
+    for (const { id } of ready) {
+      const change = waiting.get().find((one) => one.id === id);
+      if (change === undefined || change.problem !== null) continue;
+      const outcome = await attempt(change);
+      if (outcome === 'later') return some;
+      some ||= outcome === 'done';
     }
   }
 
   return some;
+}
+
+async function attempt(change: Change): Promise<'done' | 'problem' | 'later'> {
+  const { id } = change;
+  update(id, (now) => ({ ...now, tried: true, what: withSent(now.what) }));
+  try {
+    const outcome = await deliver(change);
+    settle(change, outcome);
+
+    return outcome.is;
+  } catch (problem) {
+    if (tryLater(problem)) {
+      lost(problem);
+
+      return 'later';
+    }
+    const message = problem instanceof Error ? problem.message : 'It could not be saved.';
+    update(id, (now) => (now.rev === change.rev ? { ...now, tried: false, problem: { is: 'refused', message }, what: now.what.is === 'add' ? { ...now.what, sent: null } : now.what } : now));
+
+    return 'problem';
+  }
 }
 
 /**
@@ -111,7 +151,7 @@ export async function sendWaiting(): Promise<boolean> {
 export async function save(change: Change): Promise<boolean> {
   const before = waiting.get().find(({ id }) => id === change.id);
   if (connection.get() !== 'online' || !navigator.onLine) {
-    queue(change);
+    keepForLater(change);
 
     return false;
   }
@@ -129,8 +169,7 @@ export async function save(change: Change): Promise<boolean> {
     // Someone still at the form can press Save again when the server is busy.
     if (!(problem instanceof ApiError) || ![0, 401, 419].includes(problem.status)) throw problem;
     lost(problem);
-    const { what } = change;
-    queue({ ...change, tried: true, what: what.is === 'edit' ? { ...what, sent: what.body } : what });
+    keepForLater({ ...change, tried: true, what: withSent(change.what) });
   }
 
   return false;
@@ -143,7 +182,7 @@ export function resolve(change: Change, choice: 'mine' | 'theirs' | 'drop'): voi
   if (problem.is === 'gone' && what.is === 'edit') {
     drop(id);
     // A new plan, because the old one cannot come back.
-    return queue({ ...change, id: newId(), tried: false, problem: null, what: { is: 'add', body: what.body } });
+    return queue({ ...change, id: newId(), tried: false, problem: null, what: { is: 'add', body: what.body, sent: null } });
   }
   if (problem.is !== 'clash') return update(id, (now) => ({ ...now, problem: null }));
   if (what.is === 'delete') {

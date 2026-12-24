@@ -65,21 +65,21 @@ describe('what waits', () => {
   });
 
   test('a new plan that is changed is still one new plan, and deleting it leaves nothing', () => {
-    queue(change({ is: 'add', body: dinner }));
+    queue(change({ is: 'add', body: dinner, sent: null }));
     queue(change(edit({ title: 'Late dinner' })));
-    expect(waiting.get()[0]?.what).toEqual({ is: 'add', body: body({ title: 'Late dinner' }) });
+    expect(waiting.get()[0]?.what).toEqual({ is: 'add', body: body({ title: 'Late dinner' }), sent: null });
     queue(change({ is: 'delete', body: dinner, version: null }));
     expect(waiting.get()).toEqual([]);
   });
 
   test('a new plan that may have arrived is deleted on the server too', () => {
-    queue(change({ is: 'add', body: dinner }, { tried: true }));
+    queue(change({ is: 'add', body: dinner, sent: null }, { tried: true }));
     queue(change({ is: 'delete', body: dinner, version: null }));
     expect(waiting.get()[0]?.what).toEqual({ is: 'delete', body: dinner, version: null });
   });
 
   test('it is kept by person, and signing out drops it all', () => {
-    queue(change({ is: 'add', body: dinner }));
+    queue(change({ is: 'add', body: dinner, sent: null }));
     open('2');
     expect(waiting.get()).toEqual([]);
     expect(countAll()).toBe(1);
@@ -98,7 +98,7 @@ describe('what waits', () => {
 describe('sending', () => {
   test('without a connection it waits, and then goes in order', async () => {
     goOffline();
-    expect(await save(change({ is: 'add', body: dinner }))).toBe(false);
+    expect(await save(change({ is: 'add', body: dinner, sent: null }))).toBe(false);
     expect(connection.get()).toBe('offline');
     expect(await save(change({ is: 'comment', text: 'Hi' }, { id: 'c1' }))).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -112,7 +112,7 @@ describe('sending', () => {
 
   test('what the server refuses at the form is said there, and nothing waits', async () => {
     fetchMock.mockResolvedValueOnce(answer(422, { message: 'No.', errors: { title: ['Too long.'] } }));
-    await expect(save(change({ is: 'add', body: dinner }))).rejects.toMatchObject({ fields: { title: 'Too long.' } });
+    await expect(save(change({ is: 'add', body: dinner, sent: null }))).rejects.toMatchObject({ fields: { title: 'Too long.' } });
     expect(waiting.get()).toEqual([]);
   });
 
@@ -155,13 +155,45 @@ describe('sending', () => {
     const sending = sendWaiting();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     queue(change(edit({ title: 'Late dinner', start_place: 'Home' }, body({ title: 'Late dinner' }))));
+    fetchMock.mockResolvedValueOnce(answer(200, { id: 'p1', version: 'v4' }));
     reply(answer(200, { id: 'p1', version: 'v3' }));
     await sending;
-
-    fetchMock.mockResolvedValueOnce(answer(200, { id: 'p1', version: 'v4' }));
-    await sendWaiting();
     expect(sent(2).body).toEqual({ ...body({ title: 'Late dinner', start_place: 'Home', notes: 'Bring wine' }), version: 'v3' });
     expect(waiting.get()).toEqual([]);
+  });
+
+  test('an edit of a new plan that may have arrived follows it, together with what someone else changed there', async () => {
+    goOffline();
+    await save(change({ is: 'add', body: dinner, sent: null }));
+    queue(change(edit({ title: 'Late dinner' })));
+    fetchMock.mockReset();
+    // The plan was there already, and the server keeps it as it is.
+    fetchMock.mockResolvedValueOnce(answer(201, { id: 'p1', version: 'v2' })).mockResolvedValueOnce(theyHave({ notes: 'Bring wine' })).mockResolvedValueOnce(answer(200, { id: 'p1', version: 'v3' }));
+    expect(await sendWaiting()).toBe(true);
+    expect(sent(0)).toEqual({ to: 'POST /trips/t1/plans', body: { ...dinner, id: 'p1' } });
+    expect(sent(1)).toEqual({ to: 'PUT /plans/p1', body: { ...body({ title: 'Late dinner' }), version: 'unknown' } });
+    expect(sent(2).body).toEqual({ ...body({ title: 'Late dinner', notes: 'Bring wine' }), version: 'v2' });
+    expect(waiting.get()).toEqual([]);
+  });
+
+  test('deleting a new plan while it is sent again deletes it', async () => {
+    queue(change({ is: 'add', body: dinner, sent: dinner }, { tried: true }));
+    let reply: (value: unknown) => void = () => {};
+    fetchMock.mockReturnValueOnce(new Promise((done) => { reply = done; })).mockResolvedValueOnce(answer(204));
+    const sending = sendWaiting();
+    queue(change({ is: 'delete', body: dinner, version: null }));
+    reply(answer(201, { id: 'p1', version: 'v2' }));
+    await sending;
+    expect(sent(1)).toEqual({ to: 'DELETE /plans/p1', body: null });
+    expect(waiting.get()).toEqual([]);
+  });
+
+  test('a time zone that does not exist is said at the form, and one that waits does not break the page', async () => {
+    connection.set('offline');
+    await expect(save(change({ is: 'add', body: body({ start_zone: 'America/New_Yrok' }), sent: null }))).rejects.toMatchObject({ fields: { start_zone: 'Choose a time zone from the list.' } });
+    expect(waiting.get()).toEqual([]);
+    const wrong = body({ kind: 'flight', start_zone: 'America/New_Yrok', end_date: '2026-12-24', end_time: '20:00', end_zone: 'UTC' });
+    expect(preview({ lanes: [], items: [], slots: [], only: null }, 't1', [change({ is: 'add', body: wrong, sent: null })]).items).toHaveLength(1);
   });
 
   test('a plan someone else deleted can be added again, and deleting it twice is fine', async () => {
@@ -198,7 +230,7 @@ test('a trip shows what waits: added, changed and deleted plans', () => {
   const item = (id: string, at: string) => ({ plan: { ...dinner, id, follows: false, when: '6:00 PM', route: null, price: null, can_edit: true }, leg: null, status: null, ride: null, version: 'v1', starts_at: at, ends_at: null });
   const data = { lanes: [lane], items: [item('p1', '2026-12-24T23:00:00Z'), item('p2', '2026-12-25T23:00:00Z')], slots: [{ plan_id: 'p2', edge: 'start', text: '', open: true, who: '', ride: null, travelers: [] }], only: null } as ItineraryData;
   const flight = body({ kind: 'flight', title: 'United 1', start_time: '08:00', start_zone: 'America/Los_Angeles', end_date: '2026-12-24', end_time: '16:25', end_zone: 'America/New_York', start_place: 'SFO', end_place: 'EWR', price_cents: 120450, currency: 'USD', travelers: ['b'] });
-  const shown = preview(data, 't1', [change({ is: 'add', body: flight }, { id: 'p3' }), change(edit({ title: 'Late dinner', end_date: '2026-12-25', end_time: '01:00', end_zone: 'America/New_York' })), change({ is: 'delete', body: dinner, version: 'v1' }, { id: 'p2' }), change({ is: 'add', body: dinner }, { id: 'p4', trip: 't2' })]);
+  const shown = preview(data, 't1', [change({ is: 'add', body: flight, sent: null }, { id: 'p3' }), change(edit({ title: 'Late dinner', end_date: '2026-12-25', end_time: '01:00', end_zone: 'America/New_York' })), change({ is: 'delete', body: dinner, version: 'v1' }, { id: 'p2' }), change({ is: 'add', body: dinner, sent: null }, { id: 'p4', trip: 't2' })]);
 
   expect(shown.items.map(({ plan }) => plan.title)).toEqual(['United 1', 'Late dinner']);
   // As PlanPresenter and Leg write them.

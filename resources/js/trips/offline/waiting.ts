@@ -15,7 +15,8 @@ export type Problem =
   | { is: 'refused'; message: string };
 
 export type What =
-  | { is: 'add'; body: PlanBody }
+  /** `sent` is what the first try sent. If it arrived, that is what the server has. */
+  | { is: 'add'; body: PlanBody; sent: PlanBody | null }
   /** `sent` is what an earlier try may have saved without an answer reaching us. */
   | { is: 'edit'; before: PlanBody; body: PlanBody; version: string | null; sent: PlanBody | null }
   /** Without a version it is deleted whatever it says, and it is fine if it is not there. */
@@ -39,6 +40,9 @@ export interface Change {
 }
 
 const KEY = 'trips.waiting.';
+
+/** A version that no plan has. The server answers with the plan as it is, so that nothing is overwritten unseen. */
+export const UNKNOWN = 'unknown';
 const NONE: Change[] = [];
 
 let user = '';
@@ -106,7 +110,7 @@ function together(old: Change, next: Change): Change | null {
   const now = { ...next, at: old.at, rev: old.rev + 1, tried: old.tried };
   const [from, to] = [old.what, next.what];
   if (from.is === 'add') {
-    if (to.is === 'edit') return { ...now, what: { is: 'add', body: to.body } };
+    if (to.is === 'edit') return { ...now, what: { ...from, body: to.body } };
     // It may be on the server already, so it has to be deleted there too.
     if (to.is === 'delete') return old.tried ? { ...now, what: { ...to, version: null } } : null;
   }
@@ -144,11 +148,13 @@ export function update(id: string, next: (one: Change) => Change): void {
 export function arrived(sent: Change, version: string | null, body: PlanBody | null): void {
   change((now) => now.flatMap((one) => {
     if (one.id !== sent.id) return [one];
-    if (one.rev === sent.rev || body === null) return [];
-    if (one.what.is === 'delete') return [{ ...one, tried: false, what: { ...one.what, version } }];
+    // The first try of a new plan may have had less in it than there is now.
+    const all = sent.what.is !== 'add' || body === null || sameBody(body, sent.what.body);
+    if ((one.rev === sent.rev && all) || body === null) return [];
+    if (one.what.is === 'delete') return [{ ...one, tried: false, what: { ...one.what, version: version === UNKNOWN ? null : version } }];
     if (one.what.is === 'comment' || sent.what.is === 'comment') return [];
     // Only what they changed since then, on top of what is there now.
-    const mine = combine(sent.what.body, one.what.body, body).body;
+    const mine = combine(sent.what.is === 'add' ? body : sent.what.body, one.what.body, body).body;
 
     return sameBody(mine, body) ? [] : [{ ...one, tried: false, what: { is: 'edit', before: body, body: mine, version, sent: null } }];
   }));
