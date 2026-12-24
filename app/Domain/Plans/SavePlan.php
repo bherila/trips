@@ -15,30 +15,46 @@ final class SavePlan
     /** Most plans on one trip. */
     public const MAX_PLANS = 300;
 
-    /** @param array<string, mixed> $data validated by App\Http\Requests\PlanRequest */
-    public function create(User $actor, Trip $trip, array $data): Plan
+    /**
+     * @param  array<string, mixed>  $data  validated by App\Http\Requests\PlanRequest
+     * @param  string|null  $id  the new plan's id; a repeat of it returns the plan already there
+     */
+    public function create(User $actor, Trip $trip, array $data, ?string $id = null): Plan
     {
         $viewer = Viewer::of($actor, $trip)->mustEdit();
 
-        return DB::transaction(function () use ($viewer, $trip, $data): Plan {
+        return DB::transaction(function () use ($viewer, $trip, $data, $id): Plan {
             Trip::query()->whereKey($trip->id)->lockForUpdate()->first();
+            $sent = $id === null ? null : Plan::query()->find($id);
+            if ($sent !== null) {
+                return $sent->trip_id === $trip->id ? $sent->load('travelers') : throw ValidationException::withMessages(['id' => 'Choose another id for this plan.']);
+            }
             if ($trip->plans()->count() >= self::MAX_PLANS) {
                 throw ValidationException::withMessages(['title' => 'This trip has reached its limit of '.self::MAX_PLANS.' plans.']);
             }
-            $plan = $trip->plans()->create(self::columns($data) + ['created_by_id' => $viewer->user->id]);
+            $plan = $trip->plans()->make(self::columns($data) + ['created_by_id' => $viewer->user->id]);
+            if ($id !== null) {
+                $plan->id = $id;
+            }
+            $plan->save();
             $this->syncTravelers($plan, $data['travelers'] ?? self::usualTravelers($viewer, $plan->kind));
 
             return $plan->load('travelers');
         });
     }
 
-    /** @param array<string, mixed> $data the whole plan, validated by App\Http\Requests\PlanRequest */
-    public function update(User $actor, Plan $plan, array $data): Plan
+    /**
+     * @param  array<string, mixed>  $data  the whole plan, validated by App\Http\Requests\PlanRequest
+     * @param  string|null  $version  what this person saw when they changed it; null to save whatever it is now
+     *
+     * @throws PlanChanged when it is no longer that
+     */
+    public function update(User $actor, Plan $plan, array $data, ?string $version = null): Plan
     {
         Viewer::of($actor, $plan->trip)->mustEdit();
 
-        return DB::transaction(function () use ($plan, $data): Plan {
-            $plan = Plan::query()->lockForUpdate()->findOrFail($plan->id);
+        return DB::transaction(function () use ($plan, $data, $version): Plan {
+            $plan = self::lockAt($plan, $version);
             $plan->fill(self::columns($data));
             // Moving a ride by hand unties it: its driver chose a time.
             if ($plan->follows_plan_id !== null && $plan->isDirty('starts_at')) {
@@ -54,10 +70,18 @@ final class SavePlan
         });
     }
 
-    public function delete(User $actor, Plan $plan): void
+    /** @throws PlanChanged as for update() */
+    public function delete(User $actor, Plan $plan, ?string $version = null): void
     {
         Viewer::of($actor, $plan->trip)->mustEdit();
-        $plan->delete();
+        DB::transaction(fn () => self::lockAt($plan, $version)->delete());
+    }
+
+    private static function lockAt(Plan $plan, ?string $version): Plan
+    {
+        $plan = Plan::query()->with('travelers')->lockForUpdate()->findOrFail($plan->id);
+
+        return $version === null || hash_equals(PlanVersion::of($plan), $version) ? $plan : throw new PlanChanged($plan);
     }
 
     /**

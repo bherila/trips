@@ -6,6 +6,7 @@ use App\Domain\Access\Viewer;
 use App\Domain\Plans\FlightStatus;
 use App\Domain\Plans\Leg;
 use App\Domain\Plans\PlanPresenter;
+use App\Domain\Plans\PlanVersion;
 use App\Models\Plan;
 use App\Models\Traveler;
 use Carbon\CarbonImmutable;
@@ -22,7 +23,7 @@ use Illuminate\Support\Carbon;
  *
  * @phpstan-type Ride array{plan_id: string, edge: 'end'|'start', ride_id: string|null, title: string, detail: string, choice: string, driver_id: string|null, driver_name: string|null, route: string|null, drivers: list<array{id: string, name: string}>}
  * @phpstan-type Slot array{plan_id: string, edge: 'end'|'start', text: string, open: bool, who: string, ride: Ride|null, travelers: list<string>}
- * @phpstan-type Item array{plan: PlanArray, leg: LegArray|null, status: string|null, ride: Ride|null, starts_at: string, ends_at: string|null}
+ * @phpstan-type Item array{plan: PlanArray, leg: LegArray|null, status: string|null, ride: Ride|null, version: string|null, starts_at: string, ends_at: string|null}
  * @phpstan-type Edge array{at: string|null, on: string|null}
  * @phpstan-type LaneArray array{id: string, name: string, detail: string, from: Edge, until: Edge}
  * @phpstan-type Gap array{plan_id: string, message: string, detail: string}
@@ -87,6 +88,7 @@ final class Itinerary
             'leg' => Leg::of($shown),
             'status' => FlightStatus::url($shown),
             'ride' => $ride,
+            'version' => $viewer->canEdit() ? PlanVersion::of($plan) : null,
             'starts_at' => $plan->starts_at->toIso8601ZuluString(),
             'ends_at' => $plan->ends_at?->toIso8601ZuluString(),
         ];

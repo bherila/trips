@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-final class CommentRequest extends SubjectRequest
+class CommentRequest extends SubjectRequest
 {
     /** @return array<string, mixed> */
     public function rules(): array
