@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
  *
  * @phpstan-import-type PlanArray from PlanPresenter
  *
- * @phpstan-type Ride array{plan_id: string, edge: 'end'|'start', ride_id: string|null, title: string, detail: string, choice: string, driver_id: string|null, driver_name: string|null, drivers: list<array{id: string, name: string}>}
+ * @phpstan-type Ride array{plan_id: string, edge: 'end'|'start', ride_id: string|null, title: string, detail: string, choice: string, driver_id: string|null, driver_name: string|null, route: string|null, drivers: list<array{id: string, name: string}>}
  * @phpstan-type Slot array{text: string, open: bool, who: string, ride: Ride|null, column: int, span: int, here: list<bool>, lanes: list<string>}
  * @phpstan-type Row array{plan: PlanArray, ride: Ride|null, before: list<Slot>, after: list<Slot>, column: int, span: int, everyone: bool, with: list<string>, here: list<bool>, lanes: list<string>}
  * @phpstan-type Block array{label: string, detail: string|null, rows: list<Row>, here: list<bool>}
@@ -185,6 +185,7 @@ final class Itinerary
             'choice' => $choice,
             'driver_id' => $choice === 'driver' ? $transfer->drivers()->first()?->id : null,
             'driver_name' => $choice === 'other' ? $transfer->by?->provider : null,
+            'route' => Transfer::route($transfer->by?->provider) ?: null,
             'drivers' => $on->isEmpty() ? [] : array_values($viewer->trip->travelers->whereNotIn('id', $on->pluck('id'))->map(fn (Traveler $t): array => ['id' => $t->id, 'name' => $t->name])->all()),
         ];
     }

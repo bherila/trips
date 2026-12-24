@@ -15,6 +15,9 @@ final readonly class Transfer
     /** The company on a ride nobody in particular drives. */
     public const RIDESHARE = 'Rideshare';
 
+    /** The same for public transit, with ": " and the line or route after it when someone says which. */
+    public const TRANSIT = 'Public transit';
+
     /** @param non-empty-list<Lane> $lanes */
     private function __construct(
         public Plan $plan,
@@ -122,13 +125,24 @@ final readonly class Transfer
             && $this->by->travelers->isNotEmpty() && $this->drivers()->count() <= 1);
     }
 
-    /** @return 'driver'|'none'|'open'|'other'|'rideshare' */
+    /** The line or route of a ride by public transit, empty when it does not say. Null for any other ride. */
+    public static function route(?string $provider): ?string
+    {
+        return match (true) {
+            $provider === self::TRANSIT => '',
+            $provider !== null && str_starts_with($provider, self::TRANSIT.': ') => mb_substr($provider, mb_strlen(self::TRANSIT) + 2),
+            default => null,
+        };
+    }
+
+    /** @return 'driver'|'none'|'open'|'other'|'rideshare'|'transit' */
     public function choice(): string
     {
         return match (true) {
             $this->by === null => $this->notNeeded() ? 'none' : 'open',
             $this->drivers()->isNotEmpty() => 'driver',
             $this->by->provider === self::RIDESHARE => 'rideshare',
+            self::route($this->by->provider) !== null => 'transit',
             default => 'other',
         };
     }
@@ -139,7 +153,7 @@ final readonly class Transfer
         $place = $this->place();
 
         return mb_substr(match (true) {
-            $by === self::RIDESHARE => $by.' for '.$this->names().($place === null ? '' : ($this->arrives() ? ' from ' : ' to ').$place),
+            $by === self::RIDESHARE || $by === self::TRANSIT => $by.' for '.$this->names().($place === null ? '' : ($this->arrives() ? ' from ' : ' to ').$place),
             $this->arrives() => $by.' picks up '.$this->names(),
             default => $by.' drives '.$this->names().($place === null ? '' : ' to '.$place),
         }, 0, 160);

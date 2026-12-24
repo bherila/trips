@@ -43,7 +43,12 @@ final class ArrangeRide
                     ?? throw ValidationException::withMessages(['driver_id' => 'Choose someone on this trip.']);
                 self::save($actor, $transfer, $driver->name, $driver);
             } else {
-                self::save($actor, $transfer, $data['choice'] === 'rideshare' ? Transfer::RIDESHARE : (string) $data['driver_name'], null);
+                $route = trim((string) ($data['route'] ?? ''));
+                self::save($actor, $transfer, match ($data['choice']) {
+                    'rideshare' => Transfer::RIDESHARE,
+                    'transit' => Transfer::TRANSIT,
+                    default => (string) $data['driver_name'],
+                }, null, $data['choice'] === 'transit' ? $route : '');
             }
             $transfer->plan->update([$transfer->arrives() ? 'no_ride_after' : 'no_ride_before' => $data['choice'] === 'none']);
         });
@@ -57,14 +62,17 @@ final class ArrangeRide
         return Lane::all($trip, $trip->plans()->with('travelers')->orderBy('starts_at')->orderBy('id')->get());
     }
 
-    /** @param Traveler|null $driver null when it is nobody on the trip */
-    private static function save(User $actor, Transfer $transfer, string $name, ?Traveler $driver): Plan
+    /**
+     * @param  Traveler|null  $driver  null when it is nobody on the trip
+     * @param  string  $route  for public transit
+     */
+    private static function save(User $actor, Transfer $transfer, string $name, ?Traveler $driver, string $route = ''): Plan
     {
         if ($driver !== null && ($transfer->plan->travelers->isEmpty() || $transfer->plan->travelers->contains('id', $driver->id))) {
             throw ValidationException::withMessages(['plan' => $driver->name.' is on it too.']);
         }
         $ride = $transfer->by ?? self::timed($actor, $transfer);
-        $ride->fill(['title' => $transfer->title($name), 'provider' => $driver === null ? $name : null])->save();
+        $ride->fill(['title' => $transfer->title($name), 'provider' => $driver === null ? $name.($route === '' ? '' : ': '.$route) : null])->save();
         $ride->travelers()->sync([...($driver === null ? [] : [$driver->id]), ...$transfer->riders()]);
 
         return $ride->load('travelers');

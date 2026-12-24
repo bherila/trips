@@ -158,6 +158,69 @@
   .plan-detail {
     @apply opacity-80;
   }
+  .plan-link {
+    @apply inline-block py-1 underline underline-offset-4;
+  }
+
+  /*
+   * A flight or train: its two ends with the way between them. In a narrow column the ends go under each
+   * other. It reaches under the edit button, which only the title has to leave room for.
+   */
+  .leg {
+    @apply -mr-8 max-w-sm py-2;
+    container-type: inline-size;
+  }
+  .leg-ends {
+    @apply flex items-start justify-between gap-3;
+  }
+  .leg-end {
+    @apply min-w-0 break-words;
+  }
+  .leg-end:last-child {
+    @apply text-right;
+  }
+  .leg-place {
+    @apply text-xl leading-tight font-semibold;
+  }
+  .leg-place-long {
+    @apply text-base;
+  }
+  .leg-time {
+    @apply tabular-nums;
+  }
+  .leg-zone,
+  .leg-day,
+  .leg-duration {
+    @apply opacity-80;
+  }
+  .leg-day {
+    @apply block whitespace-nowrap;
+  }
+  .leg-way {
+    @apply flex min-w-14 flex-1 flex-col items-center pt-1 text-xs;
+  }
+  .leg-line {
+    @apply flex w-full items-center gap-1.5 opacity-60;
+  }
+  .leg-line::before,
+  .leg-line::after {
+    content: '';
+    @apply h-px flex-1 bg-current;
+  }
+  @container (width < 14rem) {
+    .leg-ends {
+      @apply flex-col items-stretch gap-1;
+    }
+    .leg-end:last-child {
+      @apply text-left;
+    }
+    .leg-way {
+      @apply flex-row pt-0;
+    }
+    .leg-line {
+      @apply hidden;
+    }
+  }
   .plan-edit {
     @apply mt-1 cursor-pointer py-1 text-sm underline underline-offset-4 opacity-80 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-ring;
   }
@@ -363,6 +426,9 @@
   .plan-card {
     border: 1px solid hsl(var(--border));
     padding-right: 0.75rem;
+  }
+  .leg {
+    margin-right: 0;
   }
   .lane-head,
   .lane-cell,
