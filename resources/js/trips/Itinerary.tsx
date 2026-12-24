@@ -1,18 +1,35 @@
 import { Pencil, Plane, TrainFront } from 'lucide-react';
 import * as React from 'react';
 
-import { type Column, type Day, type Entry, layOut } from './days';
+import { type Column, type Day, type Entry, joinNames, layOut } from './days';
 import { clock } from './legs';
+import { alsoOn, type Draft, wayBack } from './quick';
 import type { Item, ItineraryData, Leg, RideSlot } from './types';
 
-interface ItineraryProps { data: ItineraryData; base: string }
+interface ItineraryProps {
+  data: ItineraryData;
+  base: string;
+  /** Which traveler the person looking is, if any. */
+  me?: string | null;
+  /** The trip's last day, once it has one. */
+  lastDay?: string | null;
+}
+
+/** The new plans that each flight or train offers to start, by its id. */
+const Drafts = React.createContext<Map<string, { back: Draft | null; also: Draft | null }>>(new Map());
 
 /** The days of a trip: a list for one traveler, columns for several. Its buttons are handled by PageActions. */
-export function Itinerary({ data, base }: ItineraryProps) {
+export function Itinerary({ data, base, me = null, lastDay = null }: ItineraryProps) {
   const days = React.useMemo(() => layOut(data), [data]);
+  const drafts = React.useMemo(() => new Map(data.items.map((item) => {
+    const { travelers } = item.plan;
+    const on = data.lanes.filter(({ id }) => travelers.length === 0 || travelers.includes(id));
+
+    return [item.plan.id, { back: wayBack(data.items, item, data.lanes, lastDay), also: alsoOn(data.items, item, me, joinNames(on.map(({ name }) => name))) }];
+  })), [data, me, lastDay]);
   if (days.length === 0) return null;
 
-  return data.only === null && data.lanes.length > 1 ? <Grid days={days} base={base} /> : <List days={days} />;
+  return <Drafts value={drafts}>{data.only === null && data.lanes.length > 1 ? <Grid days={days} base={base} /> : <List days={days} />}</Drafts>;
 }
 
 function List({ days }: { days: Day[] }) {
@@ -125,6 +142,7 @@ function Landing({ item: { plan, leg, status } }: { item: Item }) {
 function PlanDetails({ item: { plan, leg, ride, status, version, waiting } }: { item: Item }) {
   // A ride by public transit keeps its line in the provider (App\Domain\Trips\Transfer::TRANSIT).
   const provider = plan.provider?.replace(/^Public transit(: |$)/, '');
+  const { back, also } = React.use(Drafts).get(plan.id) ?? { back: null, also: null };
   const facts = [provider && !plan.title.includes(provider) ? provider : null, plan.confirmation && `Confirmation ${plan.confirmation}`, plan.price].filter(Boolean);
 
   return (
@@ -137,6 +155,12 @@ function PlanDetails({ item: { plan, leg, ride, status, version, waiting } }: { 
       {facts.length > 0 && <div className='plan-detail'>{facts.join(' · ')}</div>}
       {plan.notes && <div className='plan-detail whitespace-pre-wrap break-words'>{plan.notes}</div>}
       <StatusLink title={plan.title} url={status} />
+      {(also ?? back) !== null && (
+        <div className='no-print flex flex-wrap gap-x-4'>
+          {also !== null && <DraftButton draft={also} after={plan.title}>I'm on this {plan.kind} too</DraftButton>}
+          {back !== null && <DraftButton draft={back} after={plan.title}>Add return {plan.kind}</DraftButton>}
+        </div>
+      )}
       {plan.can_edit && (
         <button type='button' className='icon-button' title='Edit' aria-label={`Edit ${plan.title}`} data-action={ride ? 'ride' : 'edit-plan'} data-plan={JSON.stringify(plan)} data-version={version ?? ''} data-ride={ride ? JSON.stringify(ride) : ''}>
           <Pencil className='size-4 shrink-0' aria-hidden />
@@ -144,6 +168,11 @@ function PlanDetails({ item: { plan, leg, ride, status, version, waiting } }: { 
       )}
     </>
   );
+}
+
+/** Opens the plan form with what is already known. `after` tells apart the buttons of several flights. */
+function DraftButton({ draft, after, children }: { draft: Draft; after: string; children: React.ReactNode }) {
+  return <button type='button' className='plan-link cursor-pointer text-left' data-action='add-like' data-draft={JSON.stringify(draft)}>{children}<span className='sr-only'>: {after}</span></button>;
 }
 
 function StatusLink({ title, url }: { title: string; url: string | null }) {

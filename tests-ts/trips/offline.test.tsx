@@ -226,7 +226,7 @@ describe('sending', () => {
 });
 
 test('a trip shows what waits: added, changed and deleted plans', () => {
-  const lane = { id: 'b', name: 'Benjamin', detail: '', from: { at: null, on: null }, until: { at: null, on: null } };
+  const lane = { id: 'b', name: 'Benjamin', detail: '', from: { at: null, on: null }, until: { at: null, on: null }, homeward: false };
   const item = (id: string, at: string) => ({ plan: { ...dinner, id, follows: false, when: '6:00 PM', route: null, price: null, can_edit: true }, leg: null, flight: null, status: null, ride: null, version: 'v1', starts_at: at, ends_at: null });
   const data = { lanes: [lane], items: [item('p1', '2026-12-24T23:00:00Z'), item('p2', '2026-12-25T23:00:00Z')], slots: [{ plan_id: 'p2', edge: 'start', text: '', open: true, who: '', ride: null, travelers: [] }], only: null } as ItineraryData;
   const flight = body({ kind: 'flight', title: 'United 1', start_time: '08:00', start_zone: 'America/Los_Angeles', end_date: '2026-12-24', end_time: '16:25', end_zone: 'America/New_York', start_place: 'SFO', end_place: 'EWR', price_cents: 120450, currency: 'USD', travelers: ['b'] });

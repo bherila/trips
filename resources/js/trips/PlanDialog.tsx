@@ -4,6 +4,7 @@ import { AirportField, type Suggested } from './AirportField';
 import { CheckField, FormDialog, MoreFields, SelectField, TextAreaField, TextField } from './form';
 import { type Airport, airportCode, dayWords, endDate, findAirports, loadAirportNames, loadAirports, moment, tripAirports } from './legs';
 import { type PlanBody, tidy } from './offline/changes';
+import type { Draft } from './quick';
 import type { Plan, PlanKind, Traveler } from './types';
 
 interface Words { name: string; title: string; example: string; start: string; end: string | null; from: string; to: string | null; provider: string | null }
@@ -58,7 +59,7 @@ function airportOf({ kind, start_place, end_place }: { kind: PlanKind; start_pla
   return kind === 'car' ? surely(start_place) : kind === 'ride' ? surely(start_place) ?? surely(end_place) : null;
 }
 
-function initial(plan: Plan | null, date: string, zone: string) {
+function initial(plan: Plan | PlanBody | null, date: string, zone: string) {
   return {
     kind: plan?.kind ?? 'flight' as PlanKind,
     title: plan?.title ?? '',
@@ -87,6 +88,8 @@ const usualEnd = (form: Pick<ReturnType<typeof initial>, 'start_date' | 'start_t
 
 interface Props {
   plan: Plan | null;
+  /** What a new plan starts from, when it is like one already there. */
+  draft: Draft | null;
   date: string;
   travelers: Traveler[];
   me: string | null;
@@ -101,9 +104,9 @@ interface Props {
   onDelete: () => void;
 }
 
-export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onClose, onSave, onDelete }: Props) {
+export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zone, onClose, onSave, onDelete }: Props) {
   const [typed, setTyped] = React.useState(() => {
-    const now = initial(plan, date, zone ?? hereZone);
+    const now = initial(plan ?? draft?.body ?? null, date, zone ?? hereZone);
 
     return endsSoon(now.kind) && now.end_date === usualEnd(now) ? { ...now, end_date: null } : now;
   });
@@ -133,6 +136,8 @@ export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onC
     return { start: at('start'), end: at('end') };
   }, [plans, plan, recent, startsIn, endsIn]);
   const words = KINDS[typed.kind];
+  /** Seldom changed, so it goes with the rest of what most people skip. */
+  const kindKnown = plan !== null || draft !== null;
   const travels = typed.kind === 'flight' || typed.kind === 'train';
   const soon = endsSoon(typed.kind);
   const zoneOf = (edge: Edge) => {
@@ -165,14 +170,14 @@ export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onC
 
   /** What is in the closed part of the form, so nothing in it is a surprise. */
   const filled = [
-    form.confirmation && `Confirmation ${form.confirmation}`,
+    draft?.confirm !== true && form.confirmation && `Confirmation ${form.confirmation}`,
     words.provider !== null && form.provider,
     form.price && `${form.price} ${form.currency}`,
     form.kind === 'lodging' && (form.start_time !== '' || form.end_time !== '') && 'Times',
     form.kind === 'car' && form.end_place && `Return to ${form.end_place}`,
     form.notes && 'Notes',
   ].filter(Boolean);
-  const moreErrors = ['provider', 'confirmation', 'price', 'price_cents', 'currency', 'notes', ...(plan ? ['kind'] : []), ...(form.kind === 'lodging' ? ['start_time', 'end_time', 'start_zone'] : []), ...(form.kind === 'car' ? ['end_place'] : [])].some((name) => name in errors);
+  const moreErrors = ['provider', 'confirmation', 'price', 'price_cents', 'currency', 'notes', ...(kindKnown ? ['kind'] : []), ...(form.kind === 'lodging' ? ['start_time', 'end_time', 'start_zone'] : []), ...(form.kind === 'car' ? ['end_place'] : [])].some((name) => name in errors);
   const field = (name: keyof typeof form) => ({ value: (form[name] ?? '') as string, onChange: set(name), error: errors[name] });
 
   const save = async () => {
@@ -204,6 +209,9 @@ export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onC
   );
   /** What the form worked out for one end. Pressing it shows the fields that set it. */
   const worked = (edge: Edge, text: string) => <button type='button' className='cursor-pointer text-left text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground' aria-label={`${text}. Change`} onClick={() => open(edge)}>{text}</button>;
+  /** The one thing to fill in when the rest is copied, so it goes first. */
+  const confirms = draft?.confirm === true;
+  const confirmation = <TextField label='Confirmation number' maxLength={120} autoComplete='off' {...field('confirmation')} />;
   const zoneHint = 'Or type an airport code, such as EWR.';
   const startTime = <TextField label={`${words.start} at`} type='time' action={!showStart && worked('start', `${place(form.start_zone)} time`)} {...field('start_time')} />;
   const startZoneField = showStart && <TextField label={travels ? 'Time zone of departure' : 'Time zone'} className='col-span-2' list='time-zones' hint={zoneHint} required {...field('start_zone')} />;
@@ -222,8 +230,9 @@ export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onC
     const code = airportOf(form, edge);
     const theirs = code === null ? undefined : airports?.get(code);
     const zoneHere = form[`${edge}_zone`];
+    // Without a date nobody can say what a clock shows.
     const at = (zoneThere: string) => moment((edge === 'start' ? form.start_date : endsOn) || form.start_date, form[`${edge}_time`] || '12:00', zoneThere);
-    if (theirs !== undefined && isZone(zoneHere) && at(theirs) !== at(zoneHere)) {
+    if (theirs !== undefined && isZone(zoneHere) && Math.abs(at(theirs) - at(zoneHere)) > 0) {
       return {
         hint: `${code} is on ${place(theirs)} time, not ${place(zoneHere)} time.`,
         action: <button type='button' className='cursor-pointer underline underline-offset-4' onClick={() => setMoved((now) => ({ ...now, [edge]: true }))}>Use {place(theirs)} time</button>,
@@ -257,7 +266,8 @@ export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onC
 
   return (
     <FormDialog
-      title={plan ? `Edit ${words.name.toLowerCase()}` : 'Add plan'}
+      title={plan ? `Edit ${words.name.toLowerCase()}` : draft?.title ?? 'Add plan'}
+      {...(draft?.description ? { description: draft.description } : {})}
       {...(plan?.follows ? { description: 'This ride moves when the flight or train moves. Changing its start time here stops that.' } : {})}
       submit={plan ? 'Save' : 'Add'}
       onClose={onClose}
@@ -266,8 +276,9 @@ export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onC
       extra={plan && <button type='button' className='btn sm:mr-auto' onClick={onDelete}>Delete</button>}
     >
       <div className='grid grid-cols-2 gap-3'>
-        {!plan && kind}
-        <TextField label={words.title} required maxLength={160} placeholder={words.example} className={plan ? 'col-span-2' : ''} {...field('title')} />
+        {!kindKnown && kind}
+        <TextField label={words.title} required maxLength={160} placeholder={words.example} className={kindKnown && !confirms ? 'col-span-2' : ''} {...field('title')} />
+        {confirms && confirmation}
         <TextField label={`${words.start} on`} type='date' required className={travels ? 'col-span-2' : ''} {...field('start_date')} />
         {travels && (
           <>
@@ -310,11 +321,11 @@ export function PlanDialog({ plan, date, travelers, me, plans, recent, zone, onC
         <div className='grid grid-cols-2 gap-3'>
           {form.kind === 'lodging' && <>{startTime}{endTime}{startZoneField}</>}
           {form.kind === 'car' && to}
-          <TextField label='Confirmation number' maxLength={120} autoComplete='off' {...field('confirmation')} />
+          {!confirms && confirmation}
           {words.provider !== null && <TextField label={words.provider} maxLength={80} {...field('provider')} />}
           <TextField label='Price' inputMode='decimal' {...field('price')} error={errors.price ?? errors.price_cents} />
           {(form.price !== '' || 'currency' in errors) && <TextField label='Currency' maxLength={3} {...field('currency')} />}
-          {plan && kind}
+          {kindKnown && kind}
         </div>
         <TextAreaField label='Notes' maxLength={4000} {...field('notes')} />
       </MoreFields>

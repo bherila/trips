@@ -123,19 +123,32 @@ class TripDaysTest extends TestCase
         $ben = $trip->travelers()->firstOrFail();
         $kath = $this->travels($trip, 'Katherine', $this->share($trip, $katherine, Role::Editor));
         $detail = fn (): array => array_column($this->itinerary($benjamin, $trip)['lanes'], 'detail', 'name');
+        $homeward = fn (): bool => array_column($this->itinerary($benjamin, $trip)['lanes'], 'homeward', 'name')['Benjamin'];
 
         $this->plan($trip, PlanKind::Flight, 'There', '2026-12-20 09:00', '2026-12-20 14:40', 'America/Denver', ['start_place' => 'DEN', 'end_place' => 'EWR'], [$kath]);
         $there = $this->plan($trip, PlanKind::Flight, 'There too', '2026-12-23 08:00', '2026-12-23 16:25', 'America/Los_Angeles', ['start_place' => 'SFO', 'end_place' => 'JFK'], [$ben]);
         self::assertSame('From SFO, Dec 23', $detail()['Benjamin']);
+        self::assertFalse($homeward());
 
         // Home, because someone landed where it leaves from.
         $there->update(['start_place' => 'EWR', 'end_place' => 'SFO']);
         self::assertSame('Dec 20 to 23', $detail()['Benjamin']);
+        self::assertTrue($homeward());
 
         // Home, because it comes after what everyone does there.
         $there->update(['start_place' => 'JFK']);
         self::assertSame('From JFK, Dec 23', $detail()['Benjamin']);
+        self::assertFalse($homeward());
         $this->plan($trip, PlanKind::Event, 'Dinner', '2026-12-21 18:00');
         self::assertSame('Dec 20 to 23', $detail()['Benjamin']);
+        self::assertTrue($homeward());
+
+        // The browser cannot tell by the moments when there are none.
+        $there->update(['start_has_time' => false, 'end_has_time' => false]);
+        self::assertTrue($homeward());
+
+        // A flight there as well makes it one of two.
+        $this->plan($trip, PlanKind::Flight, 'At last', '2026-12-20 08:00', '2026-12-20 16:25', more: ['start_place' => 'SFO', 'end_place' => 'JFK'], for: [$ben]);
+        self::assertFalse($homeward());
     }
 }
