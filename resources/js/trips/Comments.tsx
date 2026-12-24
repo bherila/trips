@@ -2,6 +2,7 @@ import * as React from 'react';
 
 import { ApiError, send } from './api';
 import { CheckField } from './form';
+import { latestComments } from './live';
 import { connection } from './offline/connection';
 import { useStore } from './offline/store';
 import { sync } from './offline/sync';
@@ -10,19 +11,55 @@ import type { Comment } from './types';
 
 const when = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-interface CommentsProps { base: string; /** The trip's. */ title?: string; isOwner: boolean; emails: boolean; initial: Comment[] }
+interface EmailChoiceProps { label: string; url: string; initial: boolean; onError: (message: string | null) => void }
 
-export function Comments({ base, title = '', isOwner, emails, initial }: CommentsProps) {
+/** Turns one kind of email about this trip on or off. */
+function EmailChoice({ label, url, initial, onError }: EmailChoiceProps) {
+  const [on, setOn] = React.useState(initial);
+  // One at a time, so that the last answer saved is the one shown.
+  const [saving, setSaving] = React.useState(false);
+
+  const change = async (next: boolean) => {
+    setOn(next);
+    setSaving(true);
+    onError(null);
+    try {
+      await send('PUT', url, { on: next });
+    } catch (problem) {
+      setOn(!next);
+      onError(problem instanceof Error ? problem.message : 'That was not saved. Try again.');
+    }
+    setSaving(false);
+  };
+
+  return <CheckField label={label} checked={on} disabled={saving} onChange={(event) => { void change(event.target.checked); }} />;
+}
+
+interface CommentsProps { base: string; /** The trip's. */ title?: string; isOwner: boolean; emails: boolean; /** Null for someone who is not traveling. */ rideEmails?: boolean | null; initial: Comment[] }
+
+export function Comments({ base, title = '', isOwner, emails, rideEmails = null, initial }: CommentsProps) {
   const [comments, setComments] = React.useState(initial);
   const [body, setBody] = React.useState('');
   const [sending, setSending] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [emailMe, setEmailMe] = React.useState(emails);
   const id = React.useId();
   const trip = base.split('/').pop() ?? '';
   const later = useStore(waiting).filter((change) => change.trip === trip && change.what.is === 'comment' && change.problem === null);
 
-  const add = React.useCallback((saved: Comment) => setComments((now) => (now.some((one) => one.id === saved.id) ? now : [...now, saved])), []);
+  /** What was posted and deleted here, and when: an answer asked for before that does not know. */
+  const here = React.useRef(new Map<number, { at: number; comment: Comment | null }>());
+  const note = React.useCallback((id: number, comment: Comment | null) => { here.current.set(id, { at: performance.now(), comment }); }, []);
+  const add = React.useCallback((saved: Comment) => {
+    note(saved.id, saved);
+    setComments((now) => (now.some((one) => one.id === saved.id) ? now : [...now, saved]));
+  }, [note]);
+  const latest = useStore(latestComments);
+  React.useEffect(() => {
+    if (latest === null) return;
+    const since = [...here.current].filter(([, { at }]) => at > latest.asked);
+    const known = new Set(since.map(([key]) => key));
+    setComments([...latest.comments.filter((one) => !known.has(one.id)), ...since.flatMap(([, { comment }]) => comment ?? [])].toSorted((a, b) => a.id - b.id));
+  }, [latest]);
   React.useEffect(() => onPosted((where, comment) => { if (where === trip) add(comment); }), [trip, add]);
 
   const post = async (event: React.FormEvent) => {
@@ -57,20 +94,10 @@ export function Comments({ base, title = '', isOwner, emails, initial }: Comment
     setError(null);
     try {
       await send('DELETE', `/comments/${comment.id}`);
+      note(comment.id, null);
       setComments((now) => now.filter((other) => other.id !== comment.id));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'The comment was not deleted. Try again.');
-    }
-  };
-
-  const changeEmails = async (on: boolean) => {
-    setEmailMe(on);
-    setError(null);
-    try {
-      await send('PUT', `${base}/comment-emails`, { on });
-    } catch (problem) {
-      setEmailMe(!on);
-      setError(problem instanceof Error ? problem.message : 'That was not saved. Try again.');
     }
   };
 
@@ -104,7 +131,8 @@ export function Comments({ base, title = '', isOwner, emails, initial }: Comment
         <button type='submit' className='btn mt-2' disabled={sending !== null || body.trim() === ''}>Comment</button>
       </form>
       <div className='no-print mt-4 w-fit'>
-        <CheckField label='Email me about new comments' checked={emailMe} onChange={(event) => { void changeEmails(event.target.checked); }} />
+        <EmailChoice label='Email me about new comments' url={`${base}/comment-emails`} initial={emails} onError={setError} />
+        {rideEmails !== null && <EmailChoice label='Email me when my rides change' url={`${base}/ride-emails`} initial={rideEmails} onError={setError} />}
       </div>
     </>
   );

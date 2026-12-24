@@ -2,6 +2,7 @@
 
 namespace App\Domain\Access;
 
+use App\Domain\Trips\RideNews;
 use App\Domain\Trips\Travelers;
 use App\Models\Membership;
 use App\Models\Traveler;
@@ -89,7 +90,7 @@ final class Sharing
             throw ValidationException::withMessages(['member' => 'The owner cannot leave. Delete the trip instead.']);
         }
 
-        DB::transaction(function () use ($membership): void {
+        RideNews::watch($actor, $membership->trip, function () use ($membership): void {
             Travelers::forgetMember($membership);
             // Read again under a lock: the provider's answer may have landed since it was loaded.
             $current = Membership::query()->lockForUpdate()->find($membership->id);

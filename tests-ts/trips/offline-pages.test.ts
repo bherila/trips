@@ -111,6 +111,22 @@ describe('what is kept', () => {
     expect(stores.get('trips-files')!.entries.has(`${HERE}/build/assets/a-1.js`)).toBe(true);
   });
 
+  test('a built file that could not be fetched is tried again the next time', async () => {
+    site({ '/build/assets/a-1.js': new Error('gone') });
+    await keepTrips(state());
+    expect(stores.get('trips-files')!.entries.has(`${HERE}/build/assets/a-1.js`)).toBe(false);
+    site();
+    await keepTrips(state());
+    expect(stores.get('trips-files')!.entries.has(`${HERE}/build/assets/a-1.js`)).toBe(true);
+  });
+
+  test('a past trip that was only opened for one traveler is kept whole at once', async () => {
+    await keepTrips(state());
+    await stores.get('trips-pages')!.put(`/trips/${OLD}?traveler=x`, new FakeResponse('one'));
+    await keepTrips(state());
+    expect(pages()).toEqual(['/offline', '/trips', `/trips/${ONE}`, `/trips/${TWO}`, `/trips/${OLD}`]);
+  });
+
   test('pages over the limit go, because their files will', async () => {
     const many = Array.from({ length: 45 }, (_, i) => `01${String(i).padStart(24, '0')}`);
     await keepTrips(state());

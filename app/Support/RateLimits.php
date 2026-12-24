@@ -34,6 +34,9 @@ final class RateLimits
 
     public const COMMENTS_PER_MINUTE = 20;
 
+    /** Calendar apps reading plans, from one address. A calendar service reads many people's from the same one. */
+    public const CALENDARS_PER_MINUTE = 300;
+
     /** Reading an email calls an AI service: per person. */
     public const EMAIL_READS_PER_HOUR = 30;
 
@@ -103,6 +106,8 @@ final class RateLimits
 
         RateLimiter::for('inbound-mail', fn (Request $request): Limit => Limit::perMinute(self::INBOUND_MAIL_PER_MINUTE)
             ->by('ip:'.$request->ip()));
+
+        RateLimiter::for('calendars', fn (Request $request): Limit => Limit::perMinute(self::CALENDARS_PER_MINUTE)->by('ip:'.$request->ip()));
 
         RateLimiter::for('comments', fn (Request $request): Limit => Limit::perMinute(self::COMMENTS_PER_MINUTE)
             ->by(self::actor($request)));

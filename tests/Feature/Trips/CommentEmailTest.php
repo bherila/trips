@@ -12,6 +12,7 @@ use App\Mail\SharedWithYouMail;
 use App\Models\Comment;
 use App\Models\ForwardedEmail;
 use App\Models\Membership;
+use App\Models\PostedReply;
 use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -249,9 +250,9 @@ final class CommentEmailTest extends TestCase
     {
         foreach (Route::getRoutes()->getRoutes() as $route) {
             $checked = in_array(PreventRequestForgery::class, app(Router::class)->gatherRouteMiddleware($route), true);
-            if (str_starts_with($route->uri(), 'comment-emails/') && in_array('POST', $route->methods(), true)) {
+            if (preg_match('#^(comment|ride)-emails/#', $route->uri()) === 1 && in_array('POST', $route->methods(), true)) {
                 self::assertFalse($checked);
-            } elseif ($route->getName() === 'trips.comment-emails') {
+            } elseif (in_array($route->getName(), ['trips.comment-emails', 'trips.ride-emails'], true)) {
                 self::assertTrue($checked);
             }
         }
@@ -269,6 +270,21 @@ final class CommentEmailTest extends TestCase
         self::assertSame(1, Comment::query()->count());
         $this->sentTo($this->owner);
         $this->reply(['MessageId' => '<r2@example.test>'])->assertJson(['filed' => 1]);
+    }
+
+    public function test_a_deleted_reply_stays_deleted_when_it_is_delivered_again(): void
+    {
+        $this->reply()->assertJson(['filed' => 1]);
+        $this->actingAs($this->mary)->deleteJson('/comments/'.Comment::query()->sole()->id)->assertNoContent();
+        $this->reply()->assertExactJson(['filed' => 0, 'failed' => 0]);
+        self::assertSame(0, Comment::query()->count());
+
+        $this->travel(PostedReply::KEEP_DAYS - 1)->days();
+        Artisan::call('model:prune', ['--model' => [PostedReply::class]]);
+        self::assertSame(1, PostedReply::query()->count());
+        $this->travel(2)->days();
+        Artisan::call('model:prune', ['--model' => [PostedReply::class]]);
+        self::assertSame(0, PostedReply::query()->count());
     }
 
     public function test_a_reply_that_cannot_be_trusted_posts_nothing_and_gets_no_answer(): void

@@ -5,6 +5,8 @@ use App\Api\V1\Http\McpController;
 use App\Api\V1\Http\OpenApiController;
 use App\Api\V1\Operations;
 use App\Api\V1\Scopes;
+use App\Domain\Trips\CalendarLink;
+use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\InboundMailController;
 use App\Http\Middleware\VerifyInboundMailToken;
 use Bherila\McpLaravelBridge\Http\McpHttpSecurityMiddleware;
@@ -27,6 +29,11 @@ Route::options('/v1/mcp', static fn () => response()->noContent())->middleware(M
 Route::match(['POST', 'DELETE'], '/v1/mcp', McpController::class)
     ->middleware([McpHttpSecurityMiddleware::class, ExpectOAuthResource::class.':mcp', 'auth:api', CheckToken::using(Scopes::MCP_USE), 'throttle:mcp'])
     ->name('api.v1.mcp');
+
+// Someone's plans for their calendar app, which only has this address (docs/CALENDAR.md). Here and not
+// with the pages, because it needs no session.
+Route::get('/calendars/{token}.ics', [CalendarController::class, 'feed'])->where('token', CalendarLink::PATTERN)
+    ->middleware('throttle:calendars')->name('calendar');
 
 // Mail for the trips' addresses (docs/MAIL.md). 404 until TRIP_MAIL_DOMAIN and TRIP_MAIL_BREVO_TOKEN are set.
 Route::post('/inbound-mail/brevo', InboundMailController::class)

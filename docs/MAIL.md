@@ -82,6 +82,19 @@ trip, under its comments or with the link in any of these emails.
 - `IncomingReply` drops automatic answers and bounces, and `ReplyText` keeps only what the person typed.
   `PostReply` posts it if the `From` address is that person's own, they can sign in, and they are still
   on the trip. Up to 30 an hour for one person. Anything else is dropped, and nothing is sent back.
-- The email's id is kept on the comment, so a repeated delivery posts nothing.
+- The email's id is kept for 30 days (`PostedReply`), also when the comment is deleted, so a repeated delivery posts nothing.
 - An email sent to both a trip's address and a reply address is only read as a confirmation: its text
   can hold numbers that not everyone on the trip may see.
+
+## Emails about rides
+
+The driver and the passengers of a ride hear when it is new, changed or gone, for example because the
+flight it follows moved. The person who made the change does not. Each can turn this off for a trip,
+under its comments or with the link in any of these emails.
+
+- Whatever may change a ride runs inside `App\Domain\Trips\RideNews::watch()`, which compares the rides
+  before and after. The day, time, places, who provides it and who is on it count. A new title or note does
+  not, nor does a ride that is over.
+- `EmailAboutRides` waits five minutes and then says how the person's rides differ from before the first
+  change. Several changes are one email, and changes that were undone are none.
+- Up to 24 a day for one person and trip. The change is saved whether or not the email can be sent.

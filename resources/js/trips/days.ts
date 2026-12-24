@@ -1,4 +1,4 @@
-import { addDays } from './legs';
+import { addDays, airportCode } from './legs';
 import type { Item, ItineraryData, Lane, RideSlot } from './types';
 
 /**
@@ -50,6 +50,21 @@ export function joinNames(names: string[]): string {
 
 const isTravel = ({ plan }: Item) => plan.kind === 'flight' || plan.kind === 'train';
 
+const place = (name: string) => airportCode(name) ?? name.trim().toLowerCase();
+
+/**
+ * The flight or train itself, which is the same for people who booked it separately: its number, its
+ * day and both places. A plan that does not say all of that is only the same as itself.
+ */
+export function journey({ plan, flight }: Item): string {
+  // An airline the server does not know, or a train: "Amtrak 171", or "Train 171" with the company in its own field.
+  const [, name = '', number = null] = /^(.*?)\s*#?(\d+)$/.exec(plan.title.trim()) ?? [];
+  if (number === null || !plan.start_place || !plan.end_place) return plan.id;
+  const company = /^(flight|train)?$/i.test(name) ? plan.provider ?? '' : name;
+
+  return [plan.kind, flight ?? `${company.trim().toLowerCase()} ${Number(number)}`, plan.start_date, place(plan.start_place), place(plan.end_place)].join('|');
+}
+
 /** The day a flight or train arrives when that is after the day it leaves, as a red-eye does. */
 export function landsLater(item: Item): string | null {
   const { start_date: leaves, end_date: lands } = item.plan;
@@ -81,7 +96,7 @@ function party(legs: Item[], day: string): string | null {
   const latest = taken.at(-1) ?? legs[0];
   const today = legs.filter((leg) => leg.plan.start_date <= day && day <= (landsLater(leg) ?? leg.plan.start_date));
 
-  return latest === undefined ? null : [latest, ...today].map(({ plan }) => plan.id).join(' ');
+  return latest === undefined ? null : [latest, ...today].map(journey).join(' ');
 }
 
 /** Above this many people, trying every order costs too much. */
@@ -122,7 +137,8 @@ export function layOut({ lanes, items, slots, only }: ItineraryData): Day[] {
   const covers = (travelers: string[]) => (travelers.length === 0 ? lanes : lanes.filter(({ id }) => travelers.includes(id)));
   const order = bestOrder(ids, items.map(({ plan }) => covers(plan.travelers).map(({ id }) => id)));
   const travels = items.filter(isTravel);
-  const legs = new Map(ids.map((id) => [id, travels.filter(({ plan }) => covers(plan.travelers).some((lane) => lane.id === id))]));
+  // One flight that someone has two plans for, such as their own booking and the family's, counts once.
+  const legs = new Map(ids.map((id) => [id, [...new Map(travels.filter(({ plan }) => covers(plan.travelers).some((lane) => lane.id === id)).map((leg) => [journey(leg), leg])).values()]]));
   // The colour follows the order people were added, so it stays put when columns move.
   const tone = (people: Lane[]) => Math.max(0, lanes.findIndex((lane) => people.includes(lane))) % 4 + 1;
 
@@ -140,7 +156,7 @@ export function layOut({ lanes, items, slots, only }: ItineraryData): Day[] {
     });
   };
 
-  const place = (travelers: string[], columns: Column[], date: string, at: number): Place => {
+  const put = (travelers: string[], columns: Column[], date: string, at: number): Place => {
     const people = covers(travelers);
     const inColumns = columns.flatMap((column, i) => (column.lanes.some((lane) => people.includes(lane)) ? [i] : []));
     const first = inColumns[0] ?? 0;
@@ -200,7 +216,7 @@ export function layOut({ lanes, items, slots, only }: ItineraryData): Day[] {
     const next = columnsOn(date);
     const regrouped = previous !== null && !same(next);
     columns = next;
-    const entries = rows.toSorted((a, b) => a.sort - b.sort).flatMap(({ cards }) => cards).map(({ travelers, at, make }) => make(place(travelers, next, date, at)));
+    const entries = rows.toSorted((a, b) => a.sort - b.sort).flatMap(({ cards }) => cards).map(({ travelers, at, make }) => make(put(travelers, next, date, at)));
     result.push({ key: date, label: `${weekday(date)}, ${monthDay(date)}`, detail: null, columns, regrouped, entries, here: [] });
     previous = date;
   }

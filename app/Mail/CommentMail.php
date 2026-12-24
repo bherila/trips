@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Domain\Mail\EmailsAbout;
 use App\Domain\Mail\ReplyAddress;
 use App\Models\Comment;
 use App\Models\Membership;
@@ -10,7 +11,6 @@ use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Mail\Mailables\Headers;
-use Illuminate\Support\Facades\URL;
 
 /** A new comment, to one person on the trip. App\Jobs\EmailAboutComment sends it. */
 final class CommentMail extends Mailable
@@ -37,12 +37,7 @@ final class CommentMail extends Mailable
 
         return new Headers(references: [$thread], text: [
             'In-Reply-To' => '<'.$thread.'>',
-            // So that out-of-office replies are not sent back.
-            'Auto-Submitted' => 'auto-generated',
-            'X-Auto-Response-Suppress' => 'All',
-            'List-Unsubscribe' => '<'.$this->stopUrl().'>',
-            'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
-        ]);
+        ] + EmailsAbout::Comments->headers($this->recipient));
     }
 
     public function content(): Content
@@ -53,7 +48,7 @@ final class CommentMail extends Mailable
             'title' => $this->title(),
             'body' => $this->comment->body,
             'url' => route('trips.show', $this->comment->trip_id).'#comments',
-            'stopUrl' => $this->stopUrl(),
+            'stopUrl' => EmailsAbout::Comments->stopUrl($this->recipient),
         ]);
     }
 
@@ -65,11 +60,5 @@ final class CommentMail extends Mailable
     private function title(): string
     {
         return OneLine::of($this->comment->trip->title);
-    }
-
-    /** Signed for this person and trip. It works without signing in, and can only turn these emails off. */
-    private function stopUrl(): string
-    {
-        return url(URL::signedRoute('comment-emails.stop', ['member' => $this->recipient->id], absolute: false));
     }
 }

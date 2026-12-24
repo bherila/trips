@@ -22,19 +22,21 @@ use Illuminate\Support\Carbon;
  * @property int|null $provider_invitation_id
  * @property InvitationStatus|null $invitation_status
  * @property bool $comment_emails whether they get emails about new comments
+ * @property bool $ride_emails and about their own rides (App\Domain\Trips\RideNews)
+ * @property string|null $calendar_token part of the address of their calendar (App\Domain\Trips\CalendarLink)
  * @property string|null $reply_token part of the address their replies go to
  * @property-read Trip $trip
  * @property-read User|null $user
  */
 class Membership extends Model
 {
-    protected $fillable = ['trip_id', 'user_id', 'email', 'role', 'invited_by_id', 'joined_at', 'invitation_status', 'comment_emails'];
+    protected $fillable = ['trip_id', 'user_id', 'email', 'role', 'invited_by_id', 'joined_at', 'invitation_status', 'comment_emails', 'ride_emails'];
 
-    protected $hidden = ['reply_token'];
+    protected $hidden = ['reply_token', 'calendar_token', 'calendar_hash'];
 
     protected function casts(): array
     {
-        return ['role' => Role::class, 'joined_at' => 'datetime', 'invitation_status' => InvitationStatus::class, 'comment_emails' => 'boolean'];
+        return ['role' => Role::class, 'joined_at' => 'datetime', 'invitation_status' => InvitationStatus::class, 'comment_emails' => 'boolean', 'ride_emails' => 'boolean', 'calendar_token' => 'encrypted'];
     }
 
     protected static function booted(): void

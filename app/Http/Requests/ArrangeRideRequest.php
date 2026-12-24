@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-/** `ride_id` is the ride the person was looking at, if there was one, so a newer choice is not overwritten. */
+/** `ride_id` and `version` are the ride and the answer the person was looking at, so a newer one is not overwritten. */
 final class ArrangeRideRequest extends SubjectRequest
 {
     /** @return array<string, mixed> */
@@ -12,6 +12,8 @@ final class ArrangeRideRequest extends SubjectRequest
             'plan_id' => ['required', 'string', 'ulid'],
             'edge' => ['required', 'in:start,end'],
             'ride_id' => ['nullable', 'string', 'ulid'],
+            // A page from before there were versions sends none.
+            'version' => ['nullable', 'string', 'size:32'],
             'choice' => ['required', 'in:driver,transit,rideshare,other,none,open'],
             'driver_id' => ['nullable', 'required_if:choice,driver', 'string', 'ulid'],
             'driver_name' => ['nullable', 'required_if:choice,other', 'string', 'max:80'],

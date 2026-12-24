@@ -16,6 +16,7 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="btn" data-action="people">People</button>
+        <button type="button" class="btn" data-action="calendar">Calendar</button>
         @if ($canEdit)
           <button type="button" class="btn" data-action="edit-trip">Edit trip</button>
           @if ($hasMail)

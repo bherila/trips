@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-final class CommentEmailsRequest extends SubjectRequest
+final class EmailChoiceRequest extends SubjectRequest
 {
     /** @return array<string, mixed> */
     public function rules(): array

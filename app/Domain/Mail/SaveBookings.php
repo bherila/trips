@@ -38,6 +38,8 @@ final class SaveBookings
             }
             $trip = $email->trip()->firstOrFail();
             $viewer = Viewer::of($actor, $trip)->mustEdit();
+            // Before its plans, in the order everything else locks them.
+            Trip::query()->whereKey($trip->id)->lockForUpdate()->first();
             $plans = $trip->plans()->with(['trip', 'travelers'])->orderBy('starts_at')->lockForUpdate()->get()->keyBy('id')->all();
 
             $changes = $added = $changed = $cancelled = [];
@@ -104,7 +106,7 @@ final class SaveBookings
 
                     continue;
                 }
-                $change['before'] === null ? $plan->delete() : $this->save->update($actor, $plan, $change['before']);
+                $change['before'] === null ? $this->save->delete($actor, $plan) : $this->save->update($actor, $plan, $change['before']);
             }
             $kept === []
                 ? $email->finish(EmailStatus::Undone, null)

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { AiKeyDialog } from './AiKeyDialog';
 import { send } from './api';
+import { CalendarDialog } from './CalendarDialog';
 import { FormDialog } from './form';
 import { Itinerary } from './Itinerary';
 import { refreshLive } from './live';
@@ -22,13 +23,13 @@ import { TripDialog } from './TripDialog';
 import type { ItineraryData, PageProps, Plan, Ride } from './types';
 
 type Open =
-  | { is: 'new-trip' | 'edit-trip' | 'people' | 'mail' | 'ai-key' | 'shared-ai-key' }
+  | { is: 'new-trip' | 'edit-trip' | 'people' | 'calendar' | 'mail' | 'ai-key' | 'shared-ai-key' }
   | { is: 'plan'; plan: Plan | null; version: string | null; date: string }
   | { is: 'ride'; ride: Ride; plan: Plan | null; version: string | null }
   | { is: 'delete-plan'; plan: Plan; version: string | null }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
-const SIMPLE = ['new-trip', 'edit-trip', 'people', 'mail', 'ai-key', 'shared-ai-key'] as const;
+const SIMPLE = ['new-trip', 'edit-trip', 'people', 'calendar', 'mail', 'ai-key', 'shared-ai-key'] as const;
 
 /** Without a connection, one traveler's plans come from the saved page of the whole trip, so the address decides. */
 function onlyFor(data: ItineraryData): ItineraryData {
@@ -156,6 +157,7 @@ export function PageActions({ initial }: PageActionsProps) {
         />
       )}
       {open?.is === 'people' && trip && <PeopleDialog base={base} isOwner={trip.isOwner} canEdit={trip.canEdit} onClose={close} onChanged={() => { void refresh(); }} />}
+      {open?.is === 'calendar' && trip && <CalendarDialog base={base} onClose={close} />}
       {open?.is === 'mail' && trip?.mail && <MailDialog base={base} mail={trip.mail} onClose={close} onChanged={refresh} />}
       {open?.is === 'ai-key' && props.page === 'settings' && <AiKeyDialog providers={props.providers} onClose={close} onSaved={saved} />}
       {open?.is === 'shared-ai-key' && props.page === 'settings' && <SharedAiKeyDialog providers={props.providers} saved={props.shared} onClose={close} onSaved={saved} />}
@@ -183,7 +185,7 @@ export function PageActions({ initial }: PageActionsProps) {
           onSubmit={() => change(open.plan.id, { is: 'delete', body: tidy(open.plan), version: open.version })}
         />
       )}
-      {open?.is === 'ride' && <RideDialog ride={open.ride} base={base} me={trip?.me ?? null} onClose={close} onSaved={saved} onDetails={open.plan ? () => setOpen({ is: 'plan', plan: open.plan, version: open.version, date: '' }) : null} />}
+      {open?.is === 'ride' && <RideDialog ride={open.ride} base={base} me={trip?.me ?? null} onClose={close} onSaved={saved} onStale={() => { void refresh(); }} onDetails={open.plan ? () => setOpen({ is: 'plan', plan: open.plan, version: open.version, date: '' }) : null} />}
       {open?.is === 'confirm' && (
         <FormDialog
           title={open.title}

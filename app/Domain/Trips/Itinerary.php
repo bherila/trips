@@ -21,9 +21,9 @@ use Illuminate\Support\Carbon;
  * @phpstan-import-type PlanArray from PlanPresenter
  * @phpstan-import-type LegArray from Leg
  *
- * @phpstan-type Ride array{plan_id: string, edge: 'end'|'start', ride_id: string|null, title: string, detail: string, choice: string, driver_id: string|null, driver_name: string|null, route: string|null, drivers: list<array{id: string, name: string}>}
+ * @phpstan-type Ride array{plan_id: string, edge: 'end'|'start', ride_id: string|null, version: string, title: string, detail: string, choice: string, driver_id: string|null, driver_name: string|null, route: string|null, drivers: list<array{id: string, name: string}>}
  * @phpstan-type Slot array{plan_id: string, edge: 'end'|'start', text: string, open: bool, who: string, ride: Ride|null, travelers: list<string>}
- * @phpstan-type Item array{plan: PlanArray, leg: LegArray|null, status: string|null, ride: Ride|null, version: string|null, starts_at: string, ends_at: string|null}
+ * @phpstan-type Item array{plan: PlanArray, leg: LegArray|null, flight: string|null, status: string|null, ride: Ride|null, version: string|null, starts_at: string, ends_at: string|null}
  * @phpstan-type Edge array{at: string|null, on: string|null}
  * @phpstan-type LaneArray array{id: string, name: string, detail: string, from: Edge, until: Edge}
  * @phpstan-type Gap array{plan_id: string, message: string, detail: string}
@@ -86,6 +86,7 @@ final class Itinerary
         return [
             'plan' => $shown,
             'leg' => Leg::of($shown),
+            'flight' => FlightStatus::flight($shown),
             'status' => FlightStatus::url($shown),
             'ride' => $ride,
             'version' => $viewer->canEdit() ? PlanVersion::of($plan) : null,
@@ -116,6 +117,7 @@ final class Itinerary
             'plan_id' => $transfer->plan->id,
             'edge' => $transfer->edge,
             'ride_id' => $transfer->by?->id,
+            'version' => $transfer->version(),
             'title' => 'Ride '.($transfer->arrives() ? 'from ' : 'to ').$transfer->where(),
             'detail' => $transfer->names().' '.($transfer->arrives() ? 'arrives' : 'leaves').' on '.$transfer->local()->format('l, M j').($transfer->hasTime() ? ' at '.$transfer->local()->format('g:i A') : '').'.',
             'choice' => $choice,

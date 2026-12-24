@@ -212,6 +212,51 @@ final class RidesTest extends TestCase
         self::assertSame([true, '2026-12-23 16:50'], [$ride->refresh()->start_has_time, $ride->starts_local->format('Y-m-d H:i')]);
     }
 
+    public function test_a_ride_goes_to_the_new_day_of_a_flight_without_a_time(): void
+    {
+        $c = $this->christmas();
+        $input = fn (string $day, ?string $time, bool $lands = true): array => $this->planInput(['kind' => 'flight', 'title' => 'United 1234', 'start_date' => $day, 'start_time' => null, 'start_zone' => 'America/Los_Angeles'] + ($lands ? ['end_date' => $day, 'end_time' => $time, 'end_zone' => 'America/New_York'] : []));
+        $save = fn (array $input) => $this->putJson("/plans/{$c['flight']->id}", $input)->assertOk();
+        $this->actingAs($c['benjamin']);
+        $save($input('2026-12-23', null));
+        $this->choose($c['flight'], 'end', 'rideshare')->assertOk();
+        $ride = $this->ride($c['flight']);
+        $now = fn (): array => [$ride->refresh()->start_has_time, $ride->starts_local->format('Y-m-d H:i'), $ride->follows_plan_id];
+
+        $save($input('2026-12-22', null));
+        self::assertSame([false, '2026-12-22 00:00', $c['flight']->id], $now());
+        // The day the arrival is on when only the departure is known.
+        $save($input('2026-12-21', null, false));
+        self::assertSame([false, '2026-12-21 00:00', $c['flight']->id], $now());
+        $save($input('2026-12-21', '16:25'));
+        self::assertSame([true, '2026-12-21 16:50', $c['flight']->id], $now());
+        // A new day without a time: the old time says nothing about it.
+        $save($input('2026-12-24', null));
+        self::assertSame([false, '2026-12-24 00:00', $c['flight']->id], $now());
+        self::assertSame(1, Plan::query()->where('follows_plan_id', $c['flight']->id)->count());
+    }
+
+    public function test_an_older_dialog_does_not_undo_a_newer_answer(): void
+    {
+        $c = $this->christmas();
+        $this->actingAs($c['mary']);
+        $version = fn (): string => (string) (collect($this->itinerary($c['mary'], $c['trip'])['slots'])->first(fn (array $s): bool => $s['plan_id'] === $c['flight']->id && $s['edge'] === 'end')['ride']['version'] ?? '');
+        $open = $version();
+        $this->choose($c['flight'], 'end', 'none', ['version' => $open])->assertOk();
+        $this->choose($c['flight'], 'end', 'rideshare', ['version' => $open])->assertJsonValidationErrors(['plan' => 'has changed']);
+        self::assertTrue($c['flight']->refresh()->no_ride_after);
+        $this->choose($c['flight'], 'end', 'driver', ['version' => $version(), 'driver_id' => $c['travelers']['mary']->id])->assertOk();
+
+        // The ride stays the same one when its driver changes.
+        $ride = $this->ride($c['flight']);
+        $shown = collect($this->itinerary($c['mary'], $c['trip'])['items'])->firstWhere('plan.id', $ride->id)['ride']['version'] ?? '';
+        $as = ['ride_id' => $ride->id, 'version' => $shown];
+        $this->choose($c['flight'], 'end', 'driver', $as + ['driver_id' => $c['travelers']['katherine']->id])->assertOk();
+        $this->choose($c['flight'], 'end', 'open', $as)->assertJsonValidationErrors(['plan' => 'has changed']);
+        self::assertSame('Katherine picks up Benjamin', $ride->refresh()->title);
+        $this->choose($c['flight'], 'end', 'open', ['version' => 'x'] + $as)->assertJsonValidationErrors('version');
+    }
+
     public function test_only_people_and_rides_of_this_trip_and_moment_are_accepted(): void
     {
         $c = $this->christmas();

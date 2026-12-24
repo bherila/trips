@@ -67,6 +67,19 @@ final class FlightCardTest extends TestCase
         }
     }
 
+    public function test_a_flight_is_known_by_its_number_however_it_is_written_and_on_any_day(): void
+    {
+        $this->travelTo('2026-01-01 12:00');
+        $flight = $this->flight();
+        foreach (['United 649', 'UA 649', 'UA0649', 'United Airlines #649'] as $title) {
+            self::assertSame('UA 649', FlightStatus::flight(['title' => $title] + $flight), $title);
+        }
+        self::assertSame('UA 649', FlightStatus::flight(['title' => 'Flight 649', 'provider' => 'United'] + $flight));
+        foreach ([['title' => 'Flight home'], ['title' => 'Grandpa Air 7'], ['kind' => 'train']] as $change) {
+            self::assertNull(FlightStatus::flight($change + $flight));
+        }
+    }
+
     public function test_the_page_shows_both(): void
     {
         $this->travelTo('2026-12-22 12:00');

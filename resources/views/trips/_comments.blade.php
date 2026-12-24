@@ -3,6 +3,7 @@
   data-base="{{ $props['base'] }}"
   data-owner="{{ $isOwner ? 'true' : 'false' }}"
   data-emails="{{ $commentEmails ? 'true' : 'false' }}"
+  data-ride-emails="{{ $rideEmails === null ? '' : ($rideEmails ? 'true' : 'false') }}"
   data-comments="{{ json_encode($comments, JSON_THROW_ON_ERROR) }}"
 >
   <h2 class="text-lg font-medium">Comments</h2>

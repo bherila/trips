@@ -56,7 +56,7 @@ final class Travelers
     public function remove(User $actor, Traveler $traveler): void
     {
         Viewer::of($actor, $traveler->trip)->mustEdit();
-        DB::transaction(fn () => self::forget($traveler));
+        RideNews::watch($actor, $traveler->trip, fn () => self::forget($traveler));
     }
 
     /** Someone who loses access is not going either. */

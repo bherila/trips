@@ -1,10 +1,12 @@
 <?php
 
+use App\Domain\Mail\EmailsAbout;
 use App\Http\Controllers\AiKeyController;
 use App\Http\Controllers\Auth\OAuthLoginController;
+use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CommentController;
-use App\Http\Controllers\CommentEmailsController;
 use App\Http\Controllers\ConnectedAppsController;
+use App\Http\Controllers\EmailChoiceController;
 use App\Http\Controllers\ForwardedEmailController;
 use App\Http\Controllers\JoinController;
 use App\Http\Controllers\MemberController;
@@ -46,12 +48,14 @@ Route::post('/logout', [OAuthLoginController::class, 'logout'])
 Route::get('/join/{code}', [JoinController::class, 'show'])->where('code', JoinController::CODE)
     ->middleware([RequireConfiguredSignIn::class, 'throttle:join'])->name('join');
 
-// "Stop these emails", from an email about a comment. The signature stands in for signing in, and a
+// "Stop these emails", from an email about a comment or a ride. The signature stands in for signing in, and a
 // mail program's one-click button (RFC 8058) sends the POST without a CSRF token.
 Route::middleware('signed:relative')->whereNumber('member')->group(function (): void {
-    Route::get('/comment-emails/{member}/stop', [CommentEmailsController::class, 'ask'])->name('comment-emails.stop');
-    Route::post('/comment-emails/{member}/stop', [CommentEmailsController::class, 'stop'])
-        ->withoutMiddleware(PreventRequestForgery::class);
+    foreach (EmailsAbout::cases() as $about) {
+        Route::get("/{$about->value}/{member}/stop", [EmailChoiceController::class, 'ask'])->defaults('about', $about->value)->name("{$about->value}.stop");
+        Route::post("/{$about->value}/{member}/stop", [EmailChoiceController::class, 'stop'])->defaults('about', $about->value)
+            ->withoutMiddleware(PreventRequestForgery::class);
+    }
 });
 
 // Without a connection (docs/OFFLINE.md). Neither says anything about anyone.
@@ -71,7 +75,12 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/trips/{trip}/members', [MemberController::class, 'index'])->name('trips.members.index');
     Route::post('/trips/{trip}/members', [MemberController::class, 'store'])->middleware('throttle:invitations')->name('trips.members.store');
     Route::post('/trips/{trip}/comments', [CommentController::class, 'store'])->middleware('throttle:comments')->name('trips.comments.store');
-    Route::put('/trips/{trip}/comment-emails', [CommentEmailsController::class, 'update'])->name('trips.comment-emails');
+    foreach (EmailsAbout::cases() as $about) {
+        Route::put("/trips/{trip}/{$about->value}", [EmailChoiceController::class, 'update'])->defaults('about', $about->value)->name("trips.{$about->value}");
+    }
+    Route::get('/trips/{trip}/calendar', [CalendarController::class, 'show'])->name('trips.calendar.show');
+    Route::post('/trips/{trip}/calendar', [CalendarController::class, 'store'])->name('trips.calendar.store');
+    Route::delete('/trips/{trip}/calendar', [CalendarController::class, 'destroy'])->name('trips.calendar.destroy');
     Route::put('/trips/{trip}/rides', [PlanController::class, 'arrangeRide'])->name('trips.rides');
     Route::post('/trips/{trip}/travelers', [TravelerController::class, 'store'])->name('trips.travelers.store');
     Route::put('/travelers/{traveler}', [TravelerController::class, 'update'])->name('travelers.update');
