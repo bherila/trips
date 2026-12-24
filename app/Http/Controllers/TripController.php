@@ -9,6 +9,7 @@ use App\Domain\Mail\TripAddress;
 use App\Domain\Trips\Itinerary;
 use App\Domain\Trips\SaveTrip;
 use App\Domain\Trips\TripDays;
+use App\Domain\Trips\TripStatus;
 use App\Http\Requests\TripRequest;
 use App\Models\Comment;
 use App\Models\ForwardedEmail;
@@ -37,13 +38,14 @@ final class TripController extends Controller
             'travelers' => $trip->travelers->pluck('name')->join(', '),
             'destination' => $trip->destination,
             'dates' => self::dates(TripDays::of($trip)),
-            'past' => TripDays::of($trip)->areOver(),
+            'status' => TripDays::of($trip)->status(),
             'owner' => $trip->owner()?->user_id === $user->id ? null : $trip->owner()?->user?->name,
         ]);
 
         return view('trips.index', [
-            'upcoming' => $cards->where('past', false)->values()->all(),
-            'past' => $cards->where('past', true)->reverse()->values()->all(),
+            'inProgress' => $cards->where('status', TripStatus::InProgress)->values()->all(),
+            'upcoming' => $cards->where('status', TripStatus::Upcoming)->values()->all(),
+            'past' => $cards->where('status', TripStatus::Past)->reverse()->values()->all(),
             'props' => ['page' => 'index', 'myName' => $user->name],
         ]);
     }

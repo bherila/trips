@@ -8,6 +8,15 @@
       <button type="button" class="btn btn-primary" data-action="new-trip">New trip</button>
     </div>
 
+    @if ($inProgress !== [])
+      <h2 class="mt-8 mb-3 text-lg font-medium">In progress</h2>
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        @foreach ($inProgress as $trip)
+          @include('trips._card')
+        @endforeach
+      </ul>
+    @endif
+
     <h2 class="mt-8 mb-3 text-lg font-medium">Upcoming</h2>
     @if ($upcoming === [])
       <p>No upcoming trips. Start one, then add your flights and plans.</p>

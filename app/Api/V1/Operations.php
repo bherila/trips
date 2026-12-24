@@ -12,6 +12,7 @@ use App\Domain\Mail\BookingReport;
 use App\Domain\Mail\SaveBookings;
 use App\Domain\Plans\PlanKind;
 use App\Domain\Plans\SavePlans;
+use App\Domain\Trips\TripStatus;
 use App\Http\Requests\CommentRequest;
 use App\Http\Requests\PlanRequest;
 use App\Http\Requests\TripRequest;
@@ -49,7 +50,7 @@ final class Operations
 
             self::operation('trips.list', 'List trips', 'The trips this person can open, soonest first. Trips that have ended are listed only with when=past.',
                 Effect::Read, new Requirement([Scopes::TRIPS_READ]), 'GET', '/trips', [TripHandler::class, 'index'],
-                ['when' => Schema::enum(['upcoming', 'past'], 'upcoming, the default, includes a trip under way.')], [],
+                ['when' => Schema::enum(self::tripStatuses(), 'in_progress lists only trips under way. upcoming, the default, includes them too.')], [],
                 Schema::list(Schema::object(self::tripFields() + ['travelers' => Schema::list(Schema::string())]))),
 
             self::operation('trips.get', 'Get a trip', 'One trip: its plans in order, who is going and when, rides nobody has arranged, and the newest comments. Times are local to each place, with the time zone. A confirmation number or price is null when there is none, or when the owner hides them from this person.',
@@ -190,6 +191,12 @@ final class Operations
         return array_map(fn (PlanKind $kind): string => $kind->value, PlanKind::cases());
     }
 
+    /** @return list<string> */
+    private static function tripStatuses(): array
+    {
+        return array_column(TripStatus::cases(), 'value');
+    }
+
     /** @return array<string, array<string, mixed>> */
     private static function tripFields(): array
     {
@@ -199,6 +206,7 @@ final class Operations
             'destination' => Schema::string(nullable: true),
             'starts_on' => Schema::string('Null while a trip has no dates and no plans.', nullable: true),
             'ends_on' => Schema::string(nullable: true),
+            'status' => Schema::enum(self::tripStatuses(), 'in_progress from the first day until a day after the last. A trip without days is upcoming.'),
             'dates_from_plans' => Schema::boolean('The days follow the plans, because nobody set them.'),
             'url' => Schema::string('Its page, for the person to open.'),
             'role' => Schema::enum(array_map(fn (Role $role): string => $role->value, Role::cases()), 'What this person is on it. A viewer can comment but not change it.'),

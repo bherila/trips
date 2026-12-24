@@ -37,10 +37,17 @@ final readonly class TripDays
             : self::between($plans->min('starts_local'), $plans->max(fn (Plan $p): Carbon => $p->ends_local ?? $p->starts_local));
     }
 
-    /** With a day of grace: it may still be that day where the person is. A trip without days is yet to come. */
-    public function areOver(): bool
+    /**
+     * Past only after a day of grace: it may still be the last day where the person is. A trip
+     * without days is yet to come.
+     */
+    public function status(): TripStatus
     {
-        return $this->last !== null && $this->last->format('Y-m-d') < now()->subDay()->format('Y-m-d');
+        return match (true) {
+            $this->first === null || $this->first->format('Y-m-d') > now()->format('Y-m-d') => TripStatus::Upcoming,
+            $this->last !== null && $this->last->format('Y-m-d') < now()->subDay()->format('Y-m-d') => TripStatus::Past,
+            default => TripStatus::InProgress,
+        };
     }
 
     /** For sorting: a trip without days goes after the others. */

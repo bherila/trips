@@ -80,7 +80,19 @@ class TripDaysTest extends TestCase
         $this->plan($sooner, PlanKind::Lodging, 'Hotel', '2026-12-01', '2026-12-12');
         $this->plan($past, PlanKind::Event, 'Dinner', '2026-12-01 18:00');
 
-        $this->actingAs($mary)->get('/trips')->assertSeeInOrder(['Upcoming', 'Sooner', 'Later', 'Empty', 'Past', 'Long ago']);
+        $this->actingAs($mary)->get('/trips')->assertSeeInOrder(['In progress', 'Sooner', 'Upcoming', 'Later', 'Empty', 'Past', 'Long ago']);
+        $sooner->plans()->sole()->delete();
+        $this->get('/trips')->assertDontSee('In progress');
+    }
+
+    public function test_a_trip_is_in_progress_from_its_first_day_until_a_day_after_its_last(): void
+    {
+        $trip = $this->trip($this->person('Mary'), '2026-12-20', '2026-12-28');
+
+        foreach (['2026-12-19 23:59' => 'upcoming', '2026-12-20 00:00' => 'in_progress', '2026-12-29 23:59' => 'in_progress', '2026-12-30 00:00' => 'past'] as $now => $status) {
+            $this->travelTo($now);
+            self::assertSame($status, TripDays::of($trip)->status()->value, $now);
+        }
     }
 
     public function test_an_empty_trip_with_several_travelers_opens(): void
