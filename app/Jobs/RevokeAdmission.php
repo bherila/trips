@@ -4,12 +4,8 @@ namespace App\Jobs;
 
 use App\Models\Membership;
 use App\Models\User;
-use BWH\Auth\OAuth\Invitations\ApplicationInvitationConflict;
+use BWH\Auth\OAuth\Invitations\AddressInvitations;
 use BWH\Auth\OAuth\Invitations\ApplicationInvitationException;
-use BWH\Auth\OAuth\Invitations\ApplicationInvitationNotFound;
-use BWH\Auth\OAuth\Invitations\ApplicationInvitationRateLimited;
-use BWH\Auth\OAuth\Invitations\ApplicationInvitations;
-use BWH\Auth\OAuth\Invitations\ApplicationInvitationUnavailable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,7 +25,7 @@ final class RevokeAdmission implements ShouldBeEncrypted, ShouldQueue
         public readonly int $inviterId,
     ) {}
 
-    public function handle(ApplicationInvitations $provider): void
+    public function handle(AddressInvitations $invitations): void
     {
         $actor = User::query()->whereKey($this->inviterId)->first()?->oauth_subject;
         if ($actor === null) {
@@ -37,17 +33,21 @@ final class RevokeAdmission implements ShouldBeEncrypted, ShouldQueue
         }
 
         try {
-            AdmitInvitedPerson::exclusively($this->email, function () use ($provider, $actor): void {
+            // One already accepted or gone needs nothing: signing in then opens nothing here.
+            $invitations->exclusively($this->email, function () use ($invitations, $actor): void {
                 if (! Membership::waitingFor($this->email)->exists()) {
-                    $provider->revoke($actor, $this->invitationId);
+                    $invitations->revoke($actor, $this->invitationId);
                 }
             });
-        } catch (ApplicationInvitationNotFound|ApplicationInvitationConflict) {
-            // Already over: revoked or accepted. Signing in then opens nothing here.
-        } catch (LockTimeoutException|ApplicationInvitationUnavailable|ApplicationInvitationRateLimited) {
-            $this->attempts() < $this->tries ? $this->release(300) : Log::warning('invitations: not revoked', ['invitation_id' => $this->invitationId]);
-        } catch (ApplicationInvitationException $refused) {
-            Log::warning('invitations: revoke refused', ['invitation_id' => $this->invitationId, 'error' => $refused->error->value]);
+        } catch (LockTimeoutException|ApplicationInvitationException $failure) {
+            $delay = AddressInvitations::retryDelay($failure, $this->attempts());
+            if ($delay !== null && $this->attempts() < $this->tries) {
+                $this->release($delay);
+
+                return;
+            }
+            Log::warning('invitations: not revoked', ['invitation_id' => $this->invitationId,
+                'error' => $failure instanceof ApplicationInvitationException ? $failure->error->value : 'busy']);
         }
     }
 }
