@@ -90,7 +90,7 @@ Every flight or train has a place for a ride to it and from it, except at a conn
 
 A flight's or train's card offers up to two buttons to people who can edit (`quick.ts`). Each opens the plan form partly filled in, and nothing is saved until they press Add.
 
-- **Add return flight**: on the last flight someone has, while they are still on the way there: every flight and train before it was a connection of less than 8 hours, and it does not end where they set out. It goes from there to where they set out, for those on the flight who have no way back. Its day is the trip's last, or empty when that is no later than the flight. The airline is filled in, without the number. After a flight and then a train, it only goes back over the train.
+- **Add return flight**: on the last flight someone has, while they are still on the way there: every flight and train before it was a connection of less than 8 hours, and it does not end where they set out. It goes from there to where they set out, for those on the flight who have no way back. Someone's only flight may be the one home: the server tells by the dates and the other plans (`Lane::isHomeward`), and then there is no button. Its day is the trip's last, or empty when that is no later than the flight. The airline is filled in, without the number. After a flight and then a train, it only goes back over the train.
 - **I'm on this flight too**: for a traveler who is not on it, whether by this plan or their own booking. It copies the flight, its times and its airports for them alone, not the confirmation number, price or notes. The two bookings then share a column, as above.
 
 ## Time zones and airports

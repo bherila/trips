@@ -25,7 +25,7 @@ export function Itinerary({ data, base, me = null, lastDay = null }: ItineraryPr
     const { travelers } = item.plan;
     const on = data.lanes.filter(({ id }) => travelers.length === 0 || travelers.includes(id));
 
-    return [item.plan.id, { back: wayBack(data.items, item, data.lanes.map(({ id }) => id), lastDay), also: alsoOn(data.items, item, me, joinNames(on.map(({ name }) => name))) }];
+    return [item.plan.id, { back: wayBack(data.items, item, data.lanes, lastDay), also: alsoOn(data.items, item, me, joinNames(on.map(({ name }) => name))) }];
   })), [data, me, lastDay]);
   if (days.length === 0) return null;
 

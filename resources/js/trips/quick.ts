@@ -1,7 +1,7 @@
 import { journey } from './days';
 import { airportCode } from './legs';
 import type { PlanBody } from './offline/changes';
-import type { Item } from './types';
+import type { Item, Lane } from './types';
 
 /** A new plan that starts from one already on the trip. The rules are in docs/ITINERARY.md. */
 export interface Draft {
@@ -47,10 +47,10 @@ function setOut(items: Item[], item: Item, id: string): Item | null {
 }
 
 /** The way back from a flight or train, for those on it who have none. `lastDay` is the trip's. */
-export function wayBack(items: Item[], item: Item, people: string[], lastDay: string | null): Draft | null {
+export function wayBack(items: Item[], item: Item, lanes: Lane[], lastDay: string | null): Draft | null {
   const { plan } = item;
   if (!isTravel(item) || !plan.can_edit) return null;
-  const going = people.filter((id) => covers(item, id)).flatMap((id) => {
+  const going = lanes.filter(({ id, homeward }) => !homeward && covers(item, id)).flatMap(({ id }) => {
     const first = setOut(items, item, id);
 
     return first === null ? [] : [{ id, first }];
@@ -75,7 +75,7 @@ export function wayBack(items: Item[], item: Item, people: string[], lastDay: st
       start_place: plan.end_place,
       end_place: to.start_place,
       provider: plan.provider,
-      travelers: together.length === people.length ? plan.travelers : together,
+      travelers: together.length === lanes.length ? plan.travelers : together,
     },
   };
 }

@@ -123,7 +123,13 @@ export interface RideSlot {
 /** When someone is there: a moment when their flight says, and always the day if it is known. */
 interface Edge { at: string | null; on: string | null }
 
-export interface Lane extends Traveler { detail: string; from: Edge; until: Edge }
+export interface Lane extends Traveler {
+  detail: string;
+  from: Edge;
+  until: Edge;
+  /** Whether the only journey they have is the way home. */
+  homeward: boolean;
+}
 
 /** App\Domain\Trips\Itinerary, which days.ts lays out by day and column. */
 export interface ItineraryData {

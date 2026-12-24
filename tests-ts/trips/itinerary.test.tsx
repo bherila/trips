@@ -5,7 +5,7 @@ import { Itinerary } from '@/trips/Itinerary';
 import { alsoOn, wayBack } from '@/trips/quick';
 import type { Item, ItineraryData, Lane, RideSlot } from '@/trips/types';
 
-const lane = (name: string, more: Partial<Lane> = {}): Lane => ({ id: name[0]!.toLowerCase(), name, detail: '', from: { at: null, on: '2026-12-20' }, until: { at: null, on: '2026-12-30' }, ...more });
+const lane = (name: string, more: Partial<Lane> = {}): Lane => ({ id: name[0]!.toLowerCase(), name, detail: '', from: { at: null, on: '2026-12-20' }, until: { at: null, on: '2026-12-30' }, homeward: false, ...more });
 const [william, mary, katherine, jack] = [lane('William'), lane('Mary'), lane('Katherine'), lane('Jack')];
 
 /** A plan with its times in UTC. "wm" is for William and Mary; none is for everyone. */
@@ -173,18 +173,17 @@ test('a landing says when and where, and a viewer sees a missing ride without a 
   expect(screen.getByText('5h 24m')).toBeInTheDocument();
 });
 
-const people = ['w', 'm', 'k', 'j'];
-const back = (items: Item[], of: Item, lastDay: string | null = null) => {
-  const body = wayBack(items, of, people, lastDay)?.body;
+const back = (items: Item[], of: Item, lanes = everyone) => {
+  const body = wayBack(items, of, lanes, null)?.body;
 
   return body === undefined ? null : `${body.kind} ${body.start_place}-${body.end_place} ${body.travelers?.join('') ?? ''}`;
 };
 
 test('a way back is offered from the last flight there, to where they set out', () => {
-  expect(wayBack([out], out, people, '2026-12-27')?.body).toMatchObject({ kind: 'flight', title: '', start_date: '2026-12-27', start_place: 'EWR', end_place: 'SFO', travelers: ['w', 'm'], confirmation: null, start_time: null, end_date: null });
+  expect(wayBack([out], out, everyone, '2026-12-27')?.body).toMatchObject({ kind: 'flight', title: '', start_date: '2026-12-27', start_place: 'EWR', end_place: 'SFO', travelers: ['w', 'm'], confirmation: null, start_time: null, end_date: null });
   const united = item('United 1234', 'w', '2026-12-20 17:00', '2026-12-20 21:25', ['SFO', 'EWR'], { start_zone: 'America/Los_Angeles', end_zone: 'America/New_York', provider: 'United', confirmation: 'ABC123', price_cents: 100 });
   // The trip ends the day they land, so nobody has said when they go back.
-  expect(wayBack([united], united, people, '2026-12-20')?.body).toMatchObject({ title: 'United ', start_date: '', start_zone: 'America/New_York', end_zone: 'America/Los_Angeles', provider: 'United', confirmation: null, price_cents: null });
+  expect(wayBack([united], united, everyone, '2026-12-20')?.body).toMatchObject({ title: 'United ', start_date: '', start_zone: 'America/New_York', end_zone: 'America/Los_Angeles', provider: 'United', confirmation: null, price_cents: null });
 
   const first = item('One', 'w', '2026-12-20 06:00', '2026-12-20 10:00', ['SFO', 'ORD']);
   const second = item('Two', 'w', '2026-12-20 12:00', '2026-12-20 14:00', ['ORD', 'EWR']);
@@ -198,6 +197,9 @@ test('no way back is offered to someone who has one, on the way home, or to a vi
   // William goes home, to another airport nearby. Mary still has no flight.
   expect([back([out, home], out), back([out, home], home)]).toEqual(['flight EWR-SFO m', null]);
   expect(back([out, dinner], dinner)).toBeNull();
+  // Their only flight is the one home, which the server can tell by the trip's dates.
+  const leaving = item('Leaving', 'wm', '2026-12-27 09:00', '2026-12-27 12:00', ['EWR', 'SFO']);
+  expect([back([leaving], leaving, [{ ...william, homeward: true }, { ...mary, homeward: true }]), back([leaving], leaving, [{ ...william, homeward: true }, mary])]).toEqual([null, 'flight SFO-EWR m']);
   const seen = item('Seen', 'w', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'], { can_edit: false });
   expect(back([seen], seen)).toBeNull();
   const all = item('All', '', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR']);

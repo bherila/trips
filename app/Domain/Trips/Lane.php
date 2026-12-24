@@ -121,6 +121,12 @@ final readonly class Lane
         return self::isNearerEnd($leaves, $from, $until) || ($from->equalTo($until) && $leaves > $until);
     }
 
+    /** Whether the only journey they have is the way home. */
+    public function isHomeward(): bool
+    {
+        return $this->arrival === null && $this->departure !== null;
+    }
+
     /** The moment of arrival, or null when only its date is known. */
     public function arrivesAt(): ?Carbon
     {

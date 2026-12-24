@@ -229,7 +229,7 @@ test("a flight suggests the trip's airports and then the person's own", async ()
 
 test('a flight already on the trip starts a new one: the way back, or your own booking of it', async () => {
   const item = { plan: { ...flight, kind: 'flight' as const, end_zone: 'America/New_York', travelers: ['m'], when: '', route: null, price: null, can_edit: true }, leg: null, flight: 'UA 1', status: null, ride: null, version: null, starts_at: '2026-12-24T06:30:00Z', ends_at: '2026-12-24T11:45:00Z' };
-  const lanes = props.travelers.map((person) => ({ ...person, detail: '', from: { at: null, on: null }, until: { at: null, on: null } }));
+  const lanes = props.travelers.map((person) => ({ ...person, detail: '', from: { at: null, on: null }, until: { at: null, on: null }, homeward: false }));
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><div id="itinerary"></div></div>');
   render(<PageActions initial={{ ...props, itinerary: { ...props.itinerary, lanes, items: [item] } }} />);
 

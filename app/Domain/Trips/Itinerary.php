@@ -25,7 +25,7 @@ use Illuminate\Support\Carbon;
  * @phpstan-type Slot array{plan_id: string, edge: 'end'|'start', text: string, open: bool, who: string, ride: Ride|null, travelers: list<string>}
  * @phpstan-type Item array{plan: PlanArray, leg: LegArray|null, flight: string|null, status: string|null, ride: Ride|null, version: string|null, starts_at: string, ends_at: string|null}
  * @phpstan-type Edge array{at: string|null, on: string|null}
- * @phpstan-type LaneArray array{id: string, name: string, detail: string, from: Edge, until: Edge}
+ * @phpstan-type LaneArray array{id: string, name: string, detail: string, from: Edge, until: Edge, homeward: bool}
  * @phpstan-type Gap array{plan_id: string, message: string, detail: string}
  * @phpstan-type View array{lanes: list<LaneArray>, items: list<Item>, slots: list<Slot>, gaps: list<Gap>, zone: string|null, together: string|null}
  */
@@ -72,6 +72,7 @@ final class Itinerary
             'detail' => self::laneDetail($lane),
             'from' => ['at' => $lane->arrivesAt()?->toIso8601ZuluString(), 'on' => $from === [] ? null : max($from)],
             'until' => ['at' => $lane->leavesAt()?->toIso8601ZuluString(), 'on' => $until === [] ? null : min($until)],
+            'homeward' => $lane->isHomeward(),
         ];
     }
 
