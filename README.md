@@ -4,7 +4,7 @@ Trip itineraries for families: flights, stays and plans for everyone on a trip, 
 
 ## Features
 
-- Trips with flights, trains, stays, cars, rides and events, in the local time of each place
+- Trips with flights, trains, drives, stays, cars, rides and events, in the local time of each place
 - Trip dates that follow the plans, unless you set them
 - A column for each traveler once there is more than one, or one for people who travel together, with shared plans ([docs/ITINERARY.md](docs/ITINERARY.md))
 - A place for a ride before and after each flight: someone on the trip, public transit, a rideshare, or anyone else by name

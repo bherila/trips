@@ -45,10 +45,20 @@ describe('combining two changes', () => {
     expect(combine(dinner, { ...unsaid, title: 'Late dinner' }, body({ travelers: ['m'] })).body).toEqual(body({ title: 'Late dinner', travelers: ['m'] }));
   });
 
+  test('who rents a car is a part of its own, which only a car that says so has', () => {
+    const car = body({ kind: 'car', renters: ['b', 'm'] });
+    expect(combine(car, { ...car, renters: ['m'] }, { ...car, notes: 'Snow tires' })).toEqual({ body: { ...car, renters: ['m'], notes: 'Snow tires' }, clashes: [] });
+    expect(combine(car, { ...car, renters: ['m'] }, { ...car, renters: ['b'] }).clashes).toEqual(['Who rents it']);
+    const { renters: _, ...unsaid } = car;
+    expect(changedParts(unsaid, car)).toEqual([]);
+    expect(tidy({ ...car, kind: 'ride' })).not.toHaveProperty('renters');
+  });
+
   test('a part is said in words', () => {
     expect(say(dinner, 'Dates and times', {})).toBe('2026-12-24 18:00');
     expect(say(body({ price_cents: 1250, currency: 'EUR' }), 'Price', {})).toBe('12.50 EUR');
     expect(say(body({ travelers: ['m'] }), 'Who it is for', { m: 'Mary' })).toBe('Mary');
+    expect(say(body({ kind: 'car', renters: ['b', 'm'] }), 'Who rents it', { b: 'Benjamin', m: 'Mary' })).toBe('Benjamin or Mary');
     expect(say(dinner, 'Notes', {})).toBe('none');
   });
 });

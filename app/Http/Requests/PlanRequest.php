@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 /**
  * The whole plan, on create and on update. What the person may change is decided in the action.
  * `travelers` is who it is for, and empty means everyone; left out, a new plan gets the usual people
- * (SavePlan) and a saved one keeps its own. App\Domain\Mail\SaveBookings holds bookings read from an email to the same rules.
+ * (SavePlan) and a saved one keeps its own. `renters` is who rents a car, and counts for no other kind. App\Domain\Mail\SaveBookings holds bookings read from an email to the same rules.
  */
 class PlanRequest extends SubjectRequest
 {
@@ -46,6 +46,8 @@ class PlanRequest extends SubjectRequest
             'notes' => ['nullable', 'string', 'max:4000'],
             'travelers' => ['sometimes', 'array', 'max:'.Travelers::MAX],
             'travelers.*' => ['string', 'ulid'],
+            'renters' => ['sometimes', 'array', 'max:'.Travelers::MAX],
+            'renters.*' => ['string', 'ulid'],
         ];
     }
 }

@@ -40,6 +40,20 @@ final class SavePlansTest extends TestCase
         self::assertSame($c['mary']->id, Plan::query()->where('title', 'Skating')->sole()->created_by_id);
     }
 
+    public function test_it_adds_a_drive_and_says_who_may_rent_the_car(): void
+    {
+        $c = $this->christmas();
+        $this->connect($c['mary']);
+        [$ben, $mary] = [$c['travelers']['benjamin']->id, $c['travelers']['mary']->id];
+        $both = ['start_date' => '2026-12-25', 'travelers' => [$ben, $mary]];
+        $plans = [
+            $this->planInput($both + ['kind' => 'drive', 'title' => 'Drive to Boston', 'start_place' => 'Newark', 'end_place' => 'Boston']),
+            $this->planInput($both + ['kind' => 'car', 'title' => 'SUV', 'renters' => [$mary, $ben]]),
+        ];
+        $this->save($c['trip'], $plans)->assertOk()->assertJsonPath('data.0.route', 'Newark to Boston')->assertJsonPath('data.1.renter_names', ['Benjamin', 'Mary']);
+        $this->tool($c['trip'], $plans)->assertJsonPath('result.isError', false)->assertJsonPath('result.structuredContent.data.1.renter_names', ['Benjamin', 'Mary']);
+    }
+
     public function test_one_mistake_saves_nothing_and_every_mistake_is_named(): void
     {
         $c = $this->christmas();

@@ -1,4 +1,9 @@
+import type { PlanKind } from './types';
+
 /** What a form can work out about a trip from one place to another, so nobody has to type it. */
+
+/** Goes from one place to another with a time at each end (PlanKind::isJourney). */
+export const isJourney = (kind: PlanKind) => kind === 'flight' || kind === 'train' || kind === 'drive';
 
 type Airports = Map<string, string>;
 
@@ -82,6 +87,14 @@ export function onlyAirport(airports: Airport[], text: string): Airport | null {
   const there = found.filter(({ city }) => plain(city) === sought);
 
   return there.length === 1 ? there[0] ?? null : found.length === 1 ? first : null;
+}
+
+/** The airport to leave from in a place someone named, "Salt Lake City, UT" or "SLC": its largest. Null when it has none. */
+export function airportIn(airports: Airport[], place: string): Airport | null {
+  const code = airportCode(place);
+  const city = plain(place.split(',')[0] ?? '');
+
+  return airports.find((airport) => airport.code === code) ?? airports.find((airport) => airport.city !== '' && plain(airport.city) === city) ?? null;
 }
 
 /**

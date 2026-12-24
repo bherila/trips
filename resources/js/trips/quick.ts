@@ -1,5 +1,5 @@
 import { journey } from './days';
-import { airportCode } from './legs';
+import { airportCode, isJourney } from './legs';
 import type { PlanBody } from './offline/changes';
 import type { Item, Lane } from './types';
 
@@ -8,6 +8,8 @@ export interface Draft {
   title: string;
   description: string;
   body: PlanBody;
+  /** Where they drove after the flight, if its airport is a better one to leave from than where they landed. */
+  droveTo?: string | null;
   /** Whether the confirmation number is what is left to fill in. */
   confirm: boolean;
 }
@@ -17,59 +19,72 @@ const CONNECTION = 8 * 3_600_000;
 
 const EMPTY = { start_time: null, end_date: null, end_time: null, confirmation: null, price_cents: null, currency: null, notes: null };
 
-const isTravel = ({ plan }: Item) => plan.kind === 'flight' || plan.kind === 'train';
 const covers = ({ plan }: Item, id: string) => plan.travelers.length === 0 || plan.travelers.includes(id);
 const same = (a: string, b: string) => (airportCode(a) ?? a.trim().toLowerCase()) === (airportCode(b) ?? b.trim().toLowerCase());
 
 /** "United 1234" → "United ", for the number of another flight. */
 const airline = (title: string) => (/^(.*\D)\d+\s*$/.exec(title)?.[1] ?? '').replace(/[\s#]+$/, ' ').trimStart();
 
-/** Someone's flights and trains, each once, in the order they leave. */
+/** Someone's flights, trains and drives, each once, in the order they leave. */
 function legsOf(items: Item[], id: string): Item[] {
-  return [...new Map(items.filter((item) => isTravel(item) && covers(item, id)).toReversed().map((item) => [journey(item), item])).values()].toSorted((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+  return [...new Map(items.filter((item) => isJourney(item.plan.kind) && covers(item, id)).toReversed().map((item) => [journey(item), item])).values()].toSorted((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
 }
 
-/** Where someone set out, if this flight ends the way there and they have none back. Null otherwise. */
-function setOut(items: Item[], item: Item, id: string): Item | null {
+/**
+ * Where someone set out, and where they are now, if this ends the way there and they have none back.
+ * Driving on afterwards is not the way back: they then leave from where the last drive took them.
+ */
+function wayThere(items: Item[], item: Item, id: string): { first: Item; last: Item } | null {
   const legs = legsOf(items, id);
-  const last = legs.at(-1);
-  if (last === undefined || journey(last) !== journey(item)) return null;
-  const oneWay = legs.every((leg, i) => {
-    const before = legs[i - 1];
+  const at = legs.findIndex((leg) => journey(leg) === journey(item));
+  const [there, after] = [legs.slice(0, at + 1), legs.slice(at + 1)];
+  if (at < 0 || (item.plan.kind === 'drive' ? after.length > 0 : after.some(({ plan }) => plan.kind !== 'drive'))) return null;
+  const oneWay = there.every((leg, i) => {
+    const before = there[i - 1];
 
     return before === undefined || Date.parse(leg.starts_at) - Date.parse(before.ends_at ?? before.starts_at) < CONNECTION;
   });
-
   // A train taken after a flight goes back to the airport, not to where the flight left.
-  const first = legs[legs.findLastIndex(({ plan }) => plan.kind !== item.plan.kind) + 1] ?? last;
+  const first = there[there.findLastIndex(({ plan }) => plan.kind !== item.plan.kind) + 1] ?? item;
+  const on: Item[] = [];
+  for (const drive of after) {
+    // Out for the day and back is no way on.
+    const back = on.findIndex(({ plan }) => same(plan.start_place ?? '', drive.plan.end_place ?? ''));
+    if (back >= 0) on.splice(back);
+    else on.push(drive);
+  }
+  const last = on.at(-1) ?? item;
+  const [home, here] = [first.plan.start_place, item.plan.end_place];
 
-  return oneWay && first.plan.start_place && item.plan.end_place && !same(first.plan.start_place, item.plan.end_place) ? first : null;
+  return oneWay && home && here && !same(home, here) && !same(home, last.plan.end_place ?? here) ? { first, last } : null;
 }
 
-/** The way back from a flight or train, for those on it who have none. `lastDay` is the trip's. */
+/** The way back from a flight, train or drive, for those on it who have none. `lastDay` is the trip's. */
 export function wayBack(items: Item[], item: Item, lanes: Lane[], lastDay: string | null): Draft | null {
   const { plan } = item;
-  if (!isTravel(item) || !plan.can_edit) return null;
+  if (!isJourney(plan.kind) || !plan.can_edit) return null;
   const going = lanes.filter(({ id, homeward }) => !homeward && covers(item, id)).flatMap(({ id }) => {
-    const first = setOut(items, item, id);
+    const way = wayThere(items, item, id);
 
-    return first === null ? [] : [{ id, first }];
+    return way === null ? [] : [{ id, ...way }];
   });
-  const to = going[0]?.first.plan;
-  if (to === undefined) return null;
-  // People who met at a connection go back to different places.
-  const together = going.filter(({ first }) => same(first.plan.start_place ?? '', to.start_place ?? '')).map(({ id }) => id);
+  const lead = going[0];
+  if (lead === undefined) return null;
+  const [to, last] = [lead.first.plan, lead.last.plan];
+  // People who met at a connection go back to different places, and those who drove elsewhere from another.
+  const together = going.filter(({ first, last: theirs }) => same(first.plan.start_place ?? '', to.start_place ?? '') && same(theirs.plan.end_place ?? '', last.end_place ?? '')).map(({ id }) => id);
 
   return {
     title: `Add return ${plan.kind}`,
     description: '',
     confirm: false,
+    droveTo: plan.kind === 'flight' && last.id !== plan.id ? last.end_place : null,
     body: {
       ...EMPTY,
       kind: plan.kind,
-      title: airline(plan.title),
+      title: plan.kind === 'drive' ? '' : airline(plan.title),
       // Nobody has said when, unless the trip ends later.
-      start_date: lastDay !== null && lastDay > (plan.end_date ?? plan.start_date) ? lastDay : '',
+      start_date: lastDay !== null && lastDay > (last.end_date ?? last.start_date) ? lastDay : '',
       start_zone: plan.end_zone ?? plan.start_zone,
       end_zone: to.start_zone,
       start_place: plan.end_place,
@@ -83,7 +98,7 @@ export function wayBack(items: Item[], item: Item, lanes: Lane[], lastDay: strin
 /** The same flight or train for someone who booked it separately and is not on it yet. `whose` names the people on it. */
 export function alsoOn(items: Item[], item: Item, me: string | null, whose: string): Draft | null {
   const { plan } = item;
-  if (me === null || !isTravel(item) || !plan.can_edit || items.some((other) => journey(other) === journey(item) && covers(other, me))) return null;
+  if (me === null || plan.kind === 'drive' || !isJourney(plan.kind) || !plan.can_edit || items.some((other) => journey(other) === journey(item) && covers(other, me))) return null;
 
   return {
     title: `Add your ${plan.kind}`,

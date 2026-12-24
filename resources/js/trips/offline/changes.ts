@@ -5,7 +5,7 @@ import type { Plan, PlanKind } from '../types';
  * meanwhile. Plain functions; the rules are in docs/OFFLINE.md.
  */
 
-/** A plan as the form sends it. `travelers` is left out when the server knows who it is for. */
+/** A plan as the form sends it. `travelers` is left out when the server knows who it is for, and `renters` unless it is a rental car. */
 export interface PlanBody {
   kind: PlanKind;
   title: string;
@@ -23,6 +23,7 @@ export interface PlanBody {
   currency: string | null;
   notes: string | null;
   travelers?: string[];
+  renters?: string[];
 }
 
 /** Fields that only make sense together count as one. */
@@ -37,6 +38,7 @@ const PARTS = {
   Price: ['price_cents', 'currency'],
   Notes: ['notes'],
   'Who it is for': ['travelers'],
+  'Who rents it': ['renters'],
 } as const satisfies Record<string, readonly (keyof PlanBody)[]>;
 
 export type Part = keyof typeof PARTS;
@@ -64,14 +66,22 @@ export function tidy(body: PlanBody | Plan): PlanBody {
     currency: body.price_cents === null ? null : body.currency ?? 'USD',
     notes: text(body.notes),
     ...(body.travelers === undefined ? {} : { travelers: body.travelers.toSorted() }),
+    ...(body.kind !== 'car' || body.renters === undefined ? {} : { renters: body.renters.toSorted() }),
   };
 }
 
 const pick = (body: PlanBody, part: Part) => JSON.stringify(PARTS[part].map((field) => body[field as keyof PlanBody] ?? null));
 
-/** What differs. A body that does not say who it is for changes nothing about that. */
+/** What only some bodies say. One that leaves it out changes nothing about it. */
+const SOMETIMES: Partial<Record<Part, 'travelers' | 'renters'>> = { 'Who it is for': 'travelers', 'Who rents it': 'renters' };
+
+/** What differs. */
 export function changedParts(before: PlanBody, after: PlanBody): Part[] {
-  return (Object.keys(PARTS) as Part[]).filter((part) => (part !== 'Who it is for' || (before.travelers !== undefined && after.travelers !== undefined)) && pick(before, part) !== pick(after, part));
+  return (Object.keys(PARTS) as Part[]).filter((part) => {
+    const field = SOMETIMES[part];
+
+    return (field === undefined || (before[field] !== undefined && after[field] !== undefined)) && pick(before, part) !== pick(after, part);
+  });
 }
 
 export function sameBody(a: PlanBody, b: PlanBody): boolean {
@@ -103,6 +113,7 @@ export function describe(body: PlanBody, part: Part, names: Record<string, strin
     return `${body.start_date} ${body.start_time ?? ''}`.trimEnd() + (end === ' to' ? '' : end);
   }
   if (part === 'Price') return body.price_cents === null ? 'none' : `${(body.price_cents / 100).toFixed(2)} ${body.currency}`;
+  if (part === 'Who rents it') return (body.renters ?? []).map((id) => names[id] ?? 'someone').join(' or ') || 'nobody yet';
   if (part === 'Who it is for') return (body.travelers ?? []).map((id) => names[id] ?? 'someone').join(', ') || 'everyone';
 
   return String(body[PARTS[part][0]] ?? '') || 'none';

@@ -55,7 +55,7 @@ final class CalendarFeed
             'UID:'.strtolower($shown['id']).'@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost'),
             $changed,
             ...self::times($plan, $shown['start_date'], $shown['end_date']),
-            'SUMMARY:'.self::text($shown['title'].($plan->kind->isTravel() && $shown['route'] !== null ? ', '.$shown['route'] : '')),
+            'SUMMARY:'.self::text($shown['title'].($plan->kind->isJourney() && $shown['route'] !== null ? ', '.$shown['route'] : '')),
             ...(($shown['start_place'] ?? $shown['end_place']) === null ? [] : ['LOCATION:'.self::text((string) ($shown['start_place'] ?? $shown['end_place']))]),
             'DESCRIPTION:'.self::text(implode("\n", $about)),
             'URL:'.$url,

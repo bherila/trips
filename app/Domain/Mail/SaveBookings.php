@@ -102,7 +102,8 @@ final class SaveBookings
                 if ($plan === null) {
                     continue;
                 }
-                if (PlanRequest::of($plan, $viewer) != $change['after']) {
+                // Only what the plan form had when the email was read: it may have more fields since.
+                if (array_intersect_key(PlanRequest::of($plan, $viewer), $change['after']) != $change['after']) {
                     $kept[] = $plan->title;
 
                     continue;
@@ -118,7 +119,7 @@ final class SaveBookings
     /** @return array<string, mixed> the plan form's rules for the plan itself */
     private static function rules(): array
     {
-        return Arr::except((new PlanRequest)->rules(), ['travelers', 'travelers.*']);
+        return Arr::except((new PlanRequest)->rules(), ['travelers', 'travelers.*', 'renters', 'renters.*']);
     }
 
     /**

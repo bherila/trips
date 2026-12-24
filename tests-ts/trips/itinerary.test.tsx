@@ -110,6 +110,34 @@ test('a side trip that ends where it began brings someone back', () => {
   expect(heads(data([william, mary], [out, ...side, brunch]))).toEqual(['20 wm', '*22 w m', '23 w m', '24 w m', '*25 wm']);
 });
 
+const drive = (who: string, start: string, end: string, places: [string, string]) => item(`Drive to ${places[1]} (${who})`, who, start, end, places, { kind: 'drive' });
+
+/** William flies in and out of different places. The others drive there, Mary after a flight, and Jack drives home early. */
+const roadTrip = [
+  item('Flight 1', 'm', '2026-12-20 09:00', '2026-12-20 12:00', ['EWR', 'DEN'], {}, 'UA 1'),
+  drive('kjm', '2026-12-21 09:00', '2026-12-21 12:00', ['Denver', 'Vail']),
+  item('Ski day', 'kjm', '2026-12-21 13:00'),
+  drive('kjm', '2026-12-22 09:00', '2026-12-22 12:00', ['Vail', 'Aspen']),
+  item('Flight 2', 'w', '2026-12-22 09:00', '2026-12-22 12:30', ['SFO', 'ASE'], {}, 'UA 2'),
+  item('Dinner', '', '2026-12-23 18:00'),
+  drive('j', '2026-12-26 09:00', '2026-12-26 13:00', ['Aspen', 'Denver']),
+  drive('wmk', '2026-12-26 10:00', '2026-12-26 17:00', ['Aspen', 'Salt Lake City']),
+  item('Museum', 'wmk', '2026-12-27 11:00'),
+];
+
+test('people in one car share a column, and those in another do not', () => {
+  const trip = data(everyone, roadTrip);
+  expect(heads(trip)).toEqual(['20 w m kj', '*21 w mkj', '22 w mkj', '23 w mkj', '*26 wmk j', '27 wmk j']);
+  const home = item('Flight 3', 'w', '2026-12-29 15:00', '2026-12-29 17:00', ['SLC', 'SFO'], {}, 'UA 3');
+  expect(heads(data(everyone, [...roadTrip, home])).at(-1)).toBe('*29 w mk j');
+});
+
+test('two cars that set out together are two drives', () => {
+  const [one, other] = [drive('w', '2026-12-20 09:00', '2026-12-20 12:00', ['Denver', 'Aspen']), drive('m', '2026-12-20 09:00', '2026-12-20 12:00', ['Denver', 'Aspen'])];
+  const named = (car: Item, id: string): Item => ({ ...car, plan: { ...car.plan, id, title: 'Drive on I 70' } });
+  expect(heads(data([william, mary], [named(one, 'a'), named(other, 'b')]))).toEqual(['20 w m']);
+});
+
 test('people without a flight each have a column, and one flight for everyone makes one', () => {
   expect(heads(data([william, mary], [dinner]))).toEqual(['24 w m']);
   expect(heads(data([william, mary], [item('Out', '', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'])]))).toEqual(['20 wm']);
@@ -192,6 +220,25 @@ test('a way back is offered from the last flight there, to where they set out', 
   expect([back([first, second, train], second), back([first, second, train], train)]).toEqual([null, 'train Boston-Newark w']);
 });
 
+test('the way back is from where they drove on to, and a drive has one too', () => {
+  const [fly, on, jacks] = [roadTrip[4]!, roadTrip[7]!, roadTrip[6]!];
+  const there = roadTrip.slice(0, 6);
+  expect(wayBack(there, fly, everyone, '2026-12-28')).toMatchObject({ droveTo: null, body: { start_date: '2026-12-28', start_place: 'ASE', end_place: 'SFO' } });
+  // The last day is the one they drive on, so nobody has said when they go back.
+  expect(wayBack(roadTrip, fly, everyone, '2026-12-26')).toMatchObject({ droveTo: 'Salt Lake City', body: { start_date: '', start_place: 'ASE', end_place: 'SFO', travelers: ['w'] } });
+  expect(wayBack(roadTrip, roadTrip[0]!, everyone, '2026-12-28')).toMatchObject({ droveTo: 'Salt Lake City', body: { end_place: 'EWR', travelers: ['m'] } });
+  // A day out by car changes nothing.
+  const day = [drive('w', '2026-12-24 09:00', '2026-12-24 10:00', ['Aspen', 'Snowmass']), drive('w', '2026-12-24 16:00', '2026-12-24 17:00', ['Snowmass', 'Aspen'])];
+  expect(wayBack([...there, ...day], fly, everyone, null)?.droveTo).toBeNull();
+
+  const straight = drive('kj', '2026-12-22 09:00', '2026-12-22 13:00', ['Denver', 'Aspen']);
+  expect(back([straight], straight)).toBe('drive Aspen-Denver kj');
+  expect(back([straight, jacks], straight)).toBe('drive Aspen-Denver k');
+  const named = { ...straight, plan: { ...straight.plan, title: 'Drive on I 70' } };
+  expect(wayBack([named], named, everyone, null)?.body.title).toBe('');
+  expect([back(roadTrip, on), alsoOn(roadTrip, on, 'j', '')]).toEqual([null, null]);
+});
+
 test('no way back is offered to someone who has one, on the way home, or to a viewer', () => {
   const home = item('Home', 'w', '2026-12-27 09:00', '2026-12-27 12:00', ['EWR', 'OAK']);
   // William goes home, to another airport nearby. Mary still has no flight.
@@ -211,4 +258,14 @@ test('someone who is not on a flight can add their own booking of it', () => {
   expect(alsoOn([united], united, 'w', 'Katherine')).toMatchObject({ confirm: true, description: "Copied from Katherine's booking. Add your own confirmation number.", body: { title: 'United 1', start_time: '09:00', end_place: 'EWR', travelers: ['w'], confirmation: null, price_cents: null, notes: null } });
   const own = item('UA 1', 'w', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'], {}, 'UA 1');
   expect([alsoOn([united, own], united, 'w', ''), alsoOn([united], united, 'k', ''), alsoOn([united], united, null, ''), alsoOn([dinner], dinner, 'w', '')]).toEqual([null, null, null, null]);
+});
+
+test('a drive has both ends, and a car says who may rent it', () => {
+  const [straight] = [{ ...drive('kj', '2026-12-22 22:00', '2026-12-23 02:00', ['Denver', 'Aspen']), leg: { from: { place: 'Denver', time: '10:00 PM', zone: null, day: null }, to: { place: 'Aspen', time: '2:00 AM', zone: null, day: 'Wed, Dec 23' }, duration: '4h' } }];
+  const car = (id: string, names: string[]) => item(id, 'kj', '2026-12-23 09:00', null, null, { kind: 'car', renter_names: names });
+  render(<Itinerary base='/trips/t1' data={data([katherine, jack], [straight, car('SUV', ['Katherine', 'Jack']), car('Van', ['Jack'])])} />);
+  expect(screen.getByText('4h')).toBeInTheDocument();
+  expect(screen.getByText('Drive to Aspen (kj) arrives')).toBeInTheDocument();
+  expect(screen.getByText('Rented by Katherine or Jack, not decided yet')).toBeInTheDocument();
+  expect(screen.getByText('Rented by Jack')).toBeInTheDocument();
 });

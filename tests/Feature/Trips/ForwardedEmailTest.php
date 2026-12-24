@@ -164,6 +164,17 @@ final class ForwardedEmailTest extends TestCase
         self::assertSame(EmailStatus::Undone, $this->email()->status);
     }
 
+    public function test_an_email_read_before_plans_had_another_field_can_still_be_undone(): void
+    {
+        $this->modelFinds([self::FLIGHT]);
+        $this->deliver();
+        $email = $this->email();
+        $email->update(['changes' => array_map(fn (array $change): array => ['after' => array_diff_key($change['after'], ['renters' => true])] + $change, $email->changes ?? [])]);
+
+        $this->actingAs($this->owner)->postJson("/emails/{$email->id}/undo")->assertOk();
+        self::assertSame([0, EmailStatus::Undone], [Plan::query()->count(), $this->email()->status]);
+    }
+
     public function test_undo_removes_added_plans_but_keeps_one_changed_since(): void
     {
         $this->modelFinds([self::FLIGHT, ['kind' => 'lodging', 'title' => 'Hotel', 'start_date' => '2026-12-23', 'start_zone' => 'America/New_York', 'end_date' => '2026-12-27']]);
