@@ -3,6 +3,7 @@
 namespace App\Api\V1\Handlers;
 
 use App\Domain\Access\Viewer;
+use App\Domain\Plans\Airports;
 use App\Domain\Plans\PlanPresenter;
 use App\Domain\Plans\SavePlan;
 use App\Domain\Plans\SavePlans;
@@ -21,12 +22,12 @@ final class PlanHandler
 
     public function store(PlanRequest $request, Trip $trip, #[CurrentUser] User $user): JsonResponse
     {
-        return self::answer($this->save->create($user, $trip, $request->validated()), $trip, $user, 201);
+        return self::answer($this->save->create($user, $trip, Airports::checked($request->validated())), $trip, $user, 201);
     }
 
     public function update(PlanChangesRequest $request, Plan $plan, #[CurrentUser] User $user): JsonResponse
     {
-        return self::answer($this->save->update($user, $plan, $request->validated()), $plan->trip, $user);
+        return self::answer($this->save->update($user, $plan, Airports::checked($request->validated(), PlanRequest::of($plan, Viewer::of($user, $plan->trip)))), $plan->trip, $user);
     }
 
     public function save(SavePlansRequest $request, Trip $trip, SavePlans $save, #[CurrentUser] User $user): JsonResponse

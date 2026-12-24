@@ -85,3 +85,20 @@ Every flight or train has a place for a ride to it and from it, except at a conn
 - An answer is saved only if the ride is still as the person saw it (`Transfer::version`). Otherwise they are told, and the page shows what is there now.
 - The driver and the passengers get an email when a ride is new, changed or gone (docs/MAIL.md).
 - Someone who can only view the trip sees just the rides that are missing where the trip is.
+
+## Time zones and airports
+
+The plan form (`PlanDialog.tsx`, `AirportField.tsx`, `legs.ts`) works out the time zone from the airport.
+
+- A flight's From and To find an airport by any part of its code, city or name. The field shows "SFO - San Francisco"; the plan keeps "SFO". Leaving the field is enough when the text can only mean one airport. Other text is kept, for a place without a code, and the form says to check the time zone.
+- Matches come in this order: the code, a city of that name, the start of either, anywhere in them, then in the airport's name. Among those, suggested airports go first and then large ones.
+- Before anyone types, the field suggests the airports of the trip's other flights, those most used at that end first, and then those of the person's own recent flights. The browser takes the first from the itinerary. The second come from the server (`RecentAirports`): flights the person added or is on, only on trips they can still open. Someone who can only view the trip gets none.
+- A ride and a rental car use an airport code only in capitals ("EWR"), so that "zoo" stays a place. A ride goes by either of its ends. Trains do not: stations have codes that are other places' airports.
+- A time zone someone sets stands until they change the place. When its clock is not the airport's, the form says so and offers the right one. That also shows for a saved plan.
+- The time zone field takes an airport code too.
+- `airports.json` (code and time zone) and `airport-names.json` (code, city, name, country, the large airports first) are static lists made by `scripts/airports/build.py`. The names are fetched only for a flight's form.
+
+The form warns and lets the person decide. Elsewhere `App\Domain\Plans\Airports` checks a flight by the same list:
+
+- The API and AI apps get a mistake for an airport that is not on the list, or a time zone whose clock is not the airport's (see [AI_CONNECTION.md](AI_CONNECTION.md)).
+- A flight read in a forwarded email is put on its airports' clocks, because the times in it are local.

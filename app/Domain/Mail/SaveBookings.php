@@ -3,6 +3,7 @@
 namespace App\Domain\Mail;
 
 use App\Domain\Access\Viewer;
+use App\Domain\Plans\Airports;
 use App\Domain\Plans\PlanKind;
 use App\Domain\Plans\SavePlan;
 use App\Http\Requests\PlanRequest;
@@ -147,6 +148,7 @@ final class SaveBookings
         if ($data['end_date'] === null) {
             $data['end_time'] = $data['end_zone'] = null;
         }
+        $data = Airports::corrected($data);
         if (Validator::make($data, $rules)->fails()) {
             return null;
         }

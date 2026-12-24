@@ -239,6 +239,14 @@ final class ForwardedEmailTest extends TestCase
         self::assertStringContainsString('4 bookings could not be added.', (string) $this->email()->note);
     }
 
+    public function test_a_flight_in_an_email_is_on_its_airports_clocks(): void
+    {
+        $this->modelFinds([['start_zone' => 'America/New_York', 'end_zone' => 'Mars/Base', 'start_place' => 'sfo'] + self::FLIGHT]);
+        $this->deliver();
+        $plan = Plan::query()->sole();
+        self::assertSame(['SFO', 'America/Los_Angeles', '08:00', 'America/New_York', '16:25'], [$plan->start_place, $plan->start_zone, $plan->starts_local->format('H:i'), $plan->end_zone, $plan->ends_local?->format('H:i')]);
+    }
+
     public function test_a_saved_key_is_encrypted_and_never_shown_again(): void
     {
         $this->actingAs($this->owner)->putJson('/ai-key', ['provider' => 'gemini', 'key' => 'my-own-key-0123456789'])->assertOk();

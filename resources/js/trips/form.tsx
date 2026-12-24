@@ -6,7 +6,7 @@ import { ApiError } from './api';
 
 const control = 'w-full min-h-9 rounded-md border border-input bg-card px-3 py-1.5 text-base text-foreground sm:text-sm focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive';
 
-interface FieldProps {
+export interface FieldProps {
   label: string;
   error?: string | undefined;
   hint?: string | undefined;
@@ -20,7 +20,7 @@ interface ControlProps { id: string; className: string; 'aria-invalid': boolean;
 interface FieldWrapperProps extends FieldProps { children: (props: ControlProps) => React.ReactNode }
 
 /** A labelled control with its error. The child gets the id and the ARIA attributes. */
-function Field({ label, error, hint, action, className, children }: FieldWrapperProps) {
+export function Field({ label, error, hint, action, className, children }: FieldWrapperProps) {
   const id = React.useId();
   const note = error ?? hint;
 

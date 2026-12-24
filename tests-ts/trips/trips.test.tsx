@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { Comments } from '@/trips/Comments';
-import { airportCode, dayWords, endDate, loadAirports } from '@/trips/legs';
+import { airportCode, airportLabel, dayWords, endDate, findAirports, loadAirportNames, loadAirports, onlyAirport, tripAirports } from '@/trips/legs';
 import { refreshLive } from '@/trips/live';
 import { PageActions } from '@/trips/PageActions';
 import { toCents } from '@/trips/PlanDialog';
@@ -153,6 +153,110 @@ test('an airport is found by its code', async () => {
   expect(['ewr', 'Newark (EWR)', 'Newark', '', 'Rye (NY)'].map(airportCode)).toEqual(['EWR', 'EWR', null, null, null]);
   const airports = await loadAirports();
   expect(['EWR', 'PHX', 'LHR', 'QQQ'].map((code) => airports.get(code))).toEqual(['America/New_York', 'America/Phoenix', 'Europe/London', undefined]);
+});
+
+test('an airport is found by any part of its code, city or name', async () => {
+  const airports = await loadAirportNames();
+  const codes = (text: string, suggested: string[] = []) => findAirports(airports, text, suggested).map(({ code }) => code);
+  expect(codes('sf')).toContain('SFO');
+  expect([codes('SFO')[0], codes('San Francisco')[0], codes('san fr')[0], codes('n francisco')[0], codes('ancisc')[0], codes('SFO - San Francisco')[0]]).toEqual(Array(6).fill('SFO'));
+  expect(codes('newark')[0]).toBe('EWR');
+  expect(codes('são paulo')).toEqual(codes('Sao Paulo'));
+  expect(codes('heathrow')).toEqual(['LHR']);
+  expect(codes('london').slice(0, 4).toSorted()).toEqual(['LGW', 'LHR', 'LTN', 'STN']);
+  expect(codes('london', ['LCY'])[0]).toBe('LCY');
+  expect([codes('qqqq'), codes(''), codes(' - ')]).toEqual([[], [], []]);
+  expect(codes('San').length).toBe(20);
+  expect(airportLabel(airports.find(({ code }) => code === 'SFO')!)).toBe('SFO - San Francisco');
+  expect(['ewr', 'Newark', 'heathrow', 'London', 'Lond', ''].map((text) => onlyAirport(airports, text)?.code ?? null)).toEqual(['EWR', 'EWR', 'LHR', null, null, null]);
+  // Both lists have the same airports.
+  expect(airports.map(({ code }) => code).toSorted()).toEqual([...(await loadAirports()).keys()].toSorted());
+});
+
+test('the airports of a trip are suggested where they are used most', () => {
+  const flights = [['SFO', 'EWR'], ['EWR', 'SFO'], ['DEN', 'EWR'], ['Somewhere', null]].map(([start_place = null, end_place = null]) => ({ start_place, end_place }));
+  expect(tripAirports(flights, 'end')).toEqual(['EWR', 'SFO', 'DEN']);
+  expect(tripAirports(flights.slice(1), 'start')).toEqual(['EWR', 'DEN', 'SFO']);
+});
+
+const airportOptions = () => screen.queryAllByRole('option').filter((option) => option.dataset.slot === 'autocomplete-item');
+const options = () => airportOptions().map((option) => option.firstChild?.textContent);
+
+test('a flight finds its airport, and so its time zone, as someone types', async () => {
+  openAddPlan();
+  await screen.findByLabelText('Flight');
+  type('Flight', 'United 1');
+  // A browser says how text got there, and the list only opens for typing.
+  fireEvent.input(screen.getByLabelText('From'), { target: { value: 'san franc' }, inputType: 'insertText' });
+  await waitFor(() => expect(options()[0]).toBe('SFO - San Francisco'));
+  fireEvent.click(airportOptions()[0]!);
+  expect(screen.getByLabelText('From')).toHaveValue('SFO - San Francisco');
+  expect(screen.getByText('San Francisco International Airport')).toBeInTheDocument();
+  expect(screen.getByText('Los Angeles time')).toBeInTheDocument();
+  // Leaving the field is enough when it can only be one airport.
+  type('To', 'newark');
+  fireEvent.blur(screen.getByLabelText('To'));
+  expect(screen.getByLabelText('To')).toHaveValue('EWR - Newark');
+  expect(await savedBody('Add')).toMatchObject({ start_place: 'SFO', start_zone: 'America/Los_Angeles', end_place: 'EWR', end_zone: 'America/New_York' });
+});
+
+test('a flight keeps a place that is not an airport', async () => {
+  openAddPlan();
+  await screen.findByLabelText('Flight');
+  type('Flight', 'Charter');
+  type('From', 'London');
+  expect(await screen.findByText('Choose the airport, so the time zone is right.')).toBeInTheDocument();
+  type('To', "Bob's airstrip");
+  fireEvent.blur(screen.getByLabelText('To'));
+  expect(screen.getByText('No airport found. Check the time zone.')).toBeInTheDocument();
+  expect(await savedBody('Add')).toMatchObject({ start_place: 'London', end_place: "Bob's airstrip" });
+});
+
+test("a flight suggests the trip's airports and then the person's own", async () => {
+  const item = { plan: { ...flight, kind: 'flight' as const, when: '', route: null, price: null, can_edit: true }, leg: null, flight: null, status: null, ride: null, version: null, starts_at: '2026-12-23T00:00:00Z', ends_at: null };
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');
+  render(<PageActions initial={{ ...props, airports: ['EWR', 'LHR'], itinerary: { ...props.itinerary, items: [item] } }} />);
+  fireEvent.click(screen.getByText('Add plan'));
+  const to = await screen.findByLabelText('To');
+  await act(async () => { await loadAirportNames(); });
+  fireEvent.mouseDown(to);
+  await waitFor(() => expect(options()).toEqual(['EWR - Newark', 'SFO - San Francisco', 'LHR - London']));
+  expect(screen.getByText('On this trip')).toBeInTheDocument();
+  expect(screen.getByText('From your recent flights')).toBeInTheDocument();
+  fireEvent.click(airportOptions()[0]!);
+  expect(to).toHaveValue('EWR - Newark');
+});
+
+test('a flight in another time zone than its airport says so, and one press puts it right', async () => {
+  openEdit({ ...flight, end_zone: 'America/Chicago' });
+  expect(await screen.findByText('EWR is on New York time, not Chicago time.')).toBeInTheDocument();
+  expect(screen.queryByText(/^SFO is on/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Use New York time' }));
+  expect(screen.queryByText(/^EWR is on/)).toBeNull();
+  expect(await savedBody('Save')).toMatchObject({ start_zone: 'America/Los_Angeles', end_zone: 'America/New_York' });
+});
+
+test('a ride and a rental car take the time zone of an airport in capitals', async () => {
+  openAddPlan();
+  fireEvent.change(await screen.findByLabelText('Kind'), { target: { value: 'ride' } });
+  type('Ride', 'Home');
+  type('From', 'zoo');
+  type('To', 'HNL');
+  expect(await screen.findByText('Honolulu time')).toBeInTheDocument();
+  type('From', 'DEN');
+  expect(screen.getByText('Denver time')).toBeInTheDocument();
+  type('From', 'den');
+  expect(screen.getByText('Honolulu time')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Honolulu time. Change' }));
+  type('Time zone', 'LHR');
+  expect(screen.getByLabelText('Time zone')).toHaveValue('Europe/London');
+  type('Time zone', 'EST');
+  expect(screen.getByLabelText('Time zone')).toHaveValue('EST');
+  type('Time zone', 'Europe/London');
+  fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'car' } });
+  type('Car', 'SUV');
+  type('Pick-up place', 'Counter 3 (PHX)');
+  expect(await savedBody('Add')).toMatchObject({ kind: 'car', start_zone: 'America/Phoenix' });
 });
 
 test('a plan starts out for the usual people, until someone chooses', async () => {

@@ -7,6 +7,7 @@ use App\Domain\Mail\EmailStatus;
 use App\Domain\Mail\ReaderKey;
 use App\Domain\Mail\TripAddress;
 use App\Domain\Trips\Itinerary;
+use App\Domain\Trips\RecentAirports;
 use App\Domain\Trips\SaveTrip;
 use App\Domain\Trips\TripDays;
 use App\Domain\Trips\TripStatus;
@@ -97,6 +98,7 @@ final class TripController extends Controller
                 'travelers' => $trip->travelers->map(fn (Traveler $t): array => ['id' => $t->id, 'name' => $t->name])->values()->all(),
                 'me' => $viewer->traveler()?->id,
                 'zone' => $view['zone'],
+                'airports' => $viewer->canEdit() ? RecentAirports::of($user) : [],
                 'itinerary' => ['lanes' => $view['lanes'], 'items' => $view['items'], 'slots' => $view['slots'], 'only' => $only?->id],
             ],
         ]);
