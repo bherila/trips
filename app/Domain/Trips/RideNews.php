@@ -86,31 +86,51 @@ final class RideNews
     }
 
     /**
-     * What to tell someone now, and what they knew until now, which is null when nothing waits. What
-     * others change after this waits for another email. Pass what they knew to putBack() if this one fails.
+     * What to tell someone now. Call told() once they were. Until then it is all still to be told,
+     * except what they change themselves.
      *
-     * @return array{list<Change>, array<string, RideArray>|null}
+     * @return list<Change>
      */
-    public static function take(Membership $member): array
+    public static function untold(Membership $member): array
     {
-        return DB::transaction(function () use ($member): array {
-            Trip::query()->whereKey($member->trip_id)->lockForUpdate()->first();
-            $now = Membership::query()->with(['user', 'trip'])->find($member->id);
-            $known = $now?->ride_news;
-            if ($now === null || $known === null) {
-                return [[], null];
-            }
-            $now->update(['ride_news' => null]);
-            $traveler = Traveler::query()->where('membership_id', $now->id)->first();
+        return self::locked($member, function (Membership $to, ?array $rides): array {
+            $known = $to->ride_news['unsent'] ?? $to->ride_news['known'] ?? null;
+            $changes = $known === null || $rides === null || ! $to->ride_emails ? [] : self::changes($known, $rides);
+            $to->update(['ride_news' => $changes === [] ? null : ['known' => $rides, 'unsent' => $known]]);
 
-            return [$traveler === null || $now->user === null ? [] : self::changes($known, self::rides(Viewer::of($now->user, $now->trip), $traveler->id)), $known];
+            return $changes;
+        }) ?? [];
+    }
+
+    /** They know what untold() said. What others changed since then waits for the next email. */
+    public static function told(Membership $member): void
+    {
+        self::locked($member, function (Membership $to, ?array $rides): void {
+            $known = $to->ride_news['known'] ?? null;
+            $to->update(['ride_news' => $known === null || $rides === null || self::changes($known, $rides) === [] ? null : ['known' => $known, 'unsent' => null]]);
         });
     }
 
-    /** @param array<string, RideArray>|null $known from take() */
-    public static function putBack(Membership $member, ?array $known): void
+    /**
+     * With the trip locked, so that nobody changes a ride meanwhile.
+     *
+     * @template T
+     *
+     * @param  Closure(Membership, array<string, RideArray>|null): T  $work  gets their rides now, or null when they are not traveling or may not sign in
+     * @return T|null
+     */
+    private static function locked(Membership $member, Closure $work): mixed
     {
-        Membership::query()->find($member->id)?->update(['ride_news' => $known]);
+        return DB::transaction(function () use ($member, $work): mixed {
+            Trip::query()->whereKey($member->trip_id)->lockForUpdate()->first();
+            $to = Membership::query()->with(['user', 'trip'])->find($member->id);
+            if ($to === null) {
+                return null;
+            }
+            $traveler = Traveler::query()->where('membership_id', $to->id)->first();
+
+            return $work($to, $traveler === null || $to->user?->canLogin() !== true ? null : self::rides(Viewer::of($to->user, $to->trip), $traveler->id));
+        });
     }
 
     /**
@@ -129,11 +149,12 @@ final class RideNews
             if ($member->user_id === $viewer->user->id) {
                 // They know what they do themselves, so an email that waits leaves it out.
                 if ($member->ride_news !== null) {
-                    $member->update(['ride_news' => self::learn($member->ride_news, $had, $has)]);
+                    ['known' => $known, 'unsent' => $unsent] = $member->ride_news;
+                    $member->update(['ride_news' => ['known' => self::learn($known, $had, $has), 'unsent' => $unsent === null ? null : self::learn($unsent, $had, $has)]]);
                 }
             } elseif ($member->ride_emails && self::changes($had, $has) !== []) {
                 if ($member->ride_news === null) {
-                    $member->update(['ride_news' => $had]);
+                    $member->update(['ride_news' => ['known' => $had, 'unsent' => null]]);
                 }
                 // The change is saved whether or not anyone can be told about it.
                 DB::afterCommit(fn () => rescue(function () use ($member): void {

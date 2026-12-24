@@ -26,7 +26,7 @@ use Illuminate\Support\Carbon;
  * @property InvitationStatus|null $invitation_status
  * @property bool $comment_emails whether they get emails about new comments
  * @property bool $ride_emails and about their own rides (App\Domain\Trips\RideNews)
- * @property array<string, RideArray>|null $ride_news their rides as they last knew them, while an email about changes waits
+ * @property array{known: array<string, RideArray>, unsent: array<string, RideArray>|null}|null $ride_news their rides as they last knew them, while an email about changes waits. While it is being sent, `unsent` is as they knew them before it, and `known` after
  * @property string|null $calendar_token part of the address of their calendar (App\Domain\Trips\CalendarLink)
  * @property string|null $reply_token part of the address their replies go to
  * @property-read Trip $trip

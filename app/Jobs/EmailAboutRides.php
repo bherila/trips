@@ -10,7 +10,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
-use Throwable;
 
 /**
  * Tells one person what changed about their rides on a trip. While one waits, later changes start no
@@ -48,17 +47,16 @@ final class EmailAboutRides implements ShouldBeUniqueUntilProcessing, ShouldQueu
         if ($to === null) {
             return;
         }
-        [$changes, $known] = RideNews::take($to);
-        $key = 'ride-emails:'.$to->id;
-        if ($changes === [] || $to->user === null || ! $to->ride_emails || ! $to->user->canLogin() || RateLimiter::tooManyAttempts($key, self::PER_DAY)) {
+        $changes = RideNews::untold($to);
+        if ($changes === [] || $to->user === null) {
             return;
         }
-        try {
+        $key = 'ride-emails:'.$to->id;
+        if (! RateLimiter::tooManyAttempts($key, self::PER_DAY)) {
+            // When this fails nothing was told, and the next try says it all.
             Mail::to($to->user->email)->send(new RidesMail($to, $changes));
-        } catch (Throwable $problem) {
-            RideNews::putBack($to, $known);
-            throw $problem;
+            RateLimiter::hit($key, 86400);
         }
-        RateLimiter::hit($key, 86400);
+        RideNews::told($to);
     }
 }

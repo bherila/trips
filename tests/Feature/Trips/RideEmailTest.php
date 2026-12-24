@@ -12,12 +12,15 @@ use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
 use App\Support\RateLimits;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\PendingMail;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -144,14 +147,60 @@ final class RideEmailTest extends TestCase
         $this->maryDrives($this->c['benjamin']);
         $marys = Membership::query()->where('user_id', $this->c['mary']->id)->sole();
         $works = Mail::getFacadeRoot();
-        Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('The mail provider is down.'));
+        Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('The mail provider is down.'));
         try {
             (new EmailAboutRides($marys->id))->handle();
             self::fail('The queue has to know, to try again.');
-        } catch (\RuntimeException) {
+        } catch (RuntimeException) {
         }
         Mail::swap($works);
         self::assertStringContainsString('New: Mary picks up Benjamin', $this->sent()['mary@example.test']);
+    }
+
+    public function test_changes_while_an_email_is_being_sent_are_kept_apart(): void
+    {
+        $ride = $this->maryDrives($this->c['mary']);
+        $this->sent();
+        $marys = Membership::query()->where('user_id', $this->c['mary']->id)->sole();
+        $input = $this->planInput(['kind' => 'ride', 'title' => 'Mary picks up Benjamin', 'start_date' => '2026-12-23', 'start_time' => '16:50', 'start_place' => 'EWR', 'travelers' => [$this->c['travelers']['benjamin']->id, $this->c['travelers']['mary']->id]]);
+        $save = fn (User $as, array $change) => $this->actingAs($as)->putJson("/plans/{$ride->id}", $change + $input)->assertOk();
+        $sendWhile = function (Closure $meanwhile, bool $fails) use ($marys): void {
+            $works = Mail::getFacadeRoot();
+            Mail::shouldReceive('to')->once()->andReturnUsing(function (string $to) use ($meanwhile, $fails, $works): PendingMail {
+                $meanwhile();
+
+                return $fails ? throw new RuntimeException('The mail provider is down.') : $works->to($to);
+            });
+            try {
+                (new EmailAboutRides($marys->id))->handle();
+                self::assertFalse($fails);
+            } catch (RuntimeException) {
+                self::assertTrue($fails);
+            }
+            Mail::swap($works);
+        };
+
+        // Mary moves the ride while the email about its place fails: the next one is only about the place.
+        $save($this->c['benjamin'], ['start_place' => 'JFK']);
+        $sendWhile(fn () => $save($this->c['mary'], ['start_place' => 'JFK', 'start_time' => '18:00']), true);
+        $sent = $this->sent()['mary@example.test'];
+        self::assertStringContainsString("Now: Wednesday, Dec 23 at 6:00 PM EST, from JFK. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 6:00 PM EST, from EWR.", $sent);
+        self::assertNull($marys->refresh()->ride_news);
+
+        // Both change it while one is sent: the next one is only about what Benjamin did since.
+        $save($this->c['benjamin'], ['start_place' => 'LGA', 'start_time' => '18:00']);
+        $sendWhile(function () use ($save): void {
+            $save($this->c['mary'], ['start_place' => 'LGA', 'start_time' => '19:00']);
+            $save($this->c['benjamin'], ['start_place' => 'HPN', 'start_time' => '19:00']);
+        }, false);
+        self::assertCount(1, Mail::sent(RidesMail::class));
+        Mail::fake();
+        self::assertStringContainsString("Now: Wednesday, Dec 23 at 7:00 PM EST, from HPN. On it: Benjamin and Mary.\nBefore: Wednesday, Dec 23 at 7:00 PM EST, from LGA.", $this->sent()['mary@example.test']);
+
+        // Only Mary changes it while one is sent: nothing is left to tell.
+        $save($this->c['benjamin'], ['start_place' => 'EWR', 'start_time' => '19:00']);
+        $sendWhile(fn () => $save($this->c['mary'], ['start_time' => '20:00']), false);
+        self::assertNull($marys->refresh()->ride_news);
     }
 
     public function test_changes_that_may_send_email_have_one_limit_on_the_site(): void
