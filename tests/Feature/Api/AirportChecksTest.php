@@ -90,6 +90,20 @@ final class AirportChecksTest extends TestCase
         self::assertSame('LAX', $flight->refresh()->start_place);
     }
 
+    public function test_an_older_code_in_small_letters_is_not_a_change(): void
+    {
+        $c = $this->christmas();
+        $flight = $c['flight'];
+        $flight->forceFill(['start_place' => 'sfo', 'start_zone' => 'UTC'])->save();
+        Passport::actingAs($c['mary'], Scopes::mcp());
+        $this->withToken('test');
+
+        $this->patchJson("/api/v1/plans/{$flight->id}", ['notes' => 'Seat 4A'])->assertOk()->assertJsonPath('data.start_place', 'SFO');
+        $flight->refresh()->forceFill(['start_place' => 'sfo'])->save();
+        $this->patchJson("/api/v1/trips/{$c['trip']->id}/plans", ['plans' => [['id' => $flight->id, 'notes' => 'Seat 4B']]])->assertOk();
+        $this->patchJson("/api/v1/plans/{$flight->id}", ['start_place' => 'LAX'])->assertUnprocessable();
+    }
+
     public function test_the_website_leaves_the_choice_to_the_person(): void
     {
         $c = $this->christmas();
@@ -109,10 +123,16 @@ final class AirportChecksTest extends TestCase
         $membership = $this->share($other, $c['katherine'], Role::Viewer);
         $katherine = $this->travels($other, 'Kate', $membership);
         $this->plan($other, PlanKind::Flight, 'United 9', '2026-12-21 08:00', more: ['start_place' => 'lhr', 'end_place' => 'London'], for: [$katherine]);
-        $this->plan($other, PlanKind::Flight, 'Not theirs', '2026-12-21 08:00', more: ['start_place' => 'CDG', 'end_place' => 'NRT']);
+        $this->plan($other, PlanKind::Flight, 'Not theirs', '2026-12-21 08:00', more: ['start_place' => 'CDG', 'end_place' => 'NRT'], for: [$other->travelers()->where('name', 'Mary')->firstOrFail()]);
         self::assertSame(['LHR', 'DEN', 'EWR'], RecentAirports::of($c['katherine']));
         $this->actingAs($c['katherine'])->get("/trips/{$c['trip']->id}")->assertOk()->assertSee(e('"airports":["LHR","DEN","EWR"]'), false);
         $this->get("/trips/{$other->id}")->assertOk()->assertSee(e('"airports":[]'), false);
+
+        // A flight for everyone is for whoever is going, not for someone who can only see the trip.
+        $this->plan($other, PlanKind::Flight, 'All of us', '2026-12-22 08:00', more: ['start_place' => 'OSL', 'end_place' => 'LHR']);
+        $this->share($other, $c['benjamin'], Role::Editor);
+        self::assertSame(['OSL', 'LHR', 'DEN', 'EWR'], RecentAirports::of($c['katherine']));
+        self::assertSame(['EWR', 'SFO'], RecentAirports::of($c['benjamin']));
 
         $membership->delete();
         self::assertSame(['DEN', 'EWR'], RecentAirports::of($c['katherine']), 'Not from a trip they can no longer open.');

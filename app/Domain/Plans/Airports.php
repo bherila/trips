@@ -47,7 +47,8 @@ final class Airports
         if (($plan['kind'] ?? null) !== PlanKind::Flight->value) {
             return $plan;
         }
-        $plan = self::capitals($plan);
+        // Both, or an older "sfo" would count as a change.
+        [$plan, $before] = [self::capitals($plan), $before === null ? null : self::capitals($before)];
         $changed = fn (string ...$fields): bool => $before === null || array_any($fields, fn (string $field): bool => ($plan[$field] ?? null) !== ($before[$field] ?? null));
         $mistakes = [];
         foreach (['start', 'end'] as $edge) {

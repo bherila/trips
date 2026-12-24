@@ -20,12 +20,14 @@ final class RecentAirports
     /** @return list<string> their codes */
     public static function of(User $user): array
     {
+        $them = fn (): Builder => Traveler::query()->join('memberships', 'memberships.id', '=', 'travelers.membership_id')->where('memberships.user_id', $user->id);
         $flights = Plan::query()
             ->where('kind', PlanKind::Flight)
             ->whereIn('trip_id', Trip::query()->sharedWith($user)->select('id'))
             ->where(fn (Builder $mine) => $mine->where('created_by_id', $user->id)
-                ->orWhereHas('travelers', fn (Builder $t) => $t->whereIn('travelers.id', Traveler::query()->select('travelers.id')
-                    ->join('memberships', 'memberships.id', '=', 'travelers.membership_id')->where('memberships.user_id', $user->id))))
+                ->orWhereHas('travelers', fn (Builder $t) => $t->whereIn('travelers.id', $them()->select('travelers.id')))
+                // No travelers means everyone who is going.
+                ->orWhere(fn (Builder $all) => $all->whereDoesntHave('travelers')->whereIn('trip_id', $them()->select('travelers.trip_id'))))
             ->latest('id')->limit(self::FLIGHTS)->get(['id', 'start_place', 'end_place']);
         $codes = [];
         foreach ($flights as $flight) {
