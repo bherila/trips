@@ -1,4 +1,4 @@
-import { forgetPages, keepTrips, type State } from '@/trips/offline/keep';
+import { forgetPages, generation, keepPage, keepTrips, type State } from '@/trips/offline/keep';
 
 /** Which pages are on the device, and when they are shown. Browsers have the real Cache; this has its rules. */
 
@@ -68,6 +68,7 @@ beforeEach(() => {
     open: async (name: string) => stores.get(name) ?? stores.set(name, new FakeCache()).get(name),
     match: async (url: string) => stores.get('trips-pages')?.match(url),
   };
+  Object.assign(globalThis.crypto, { randomUUID: () => String(Math.random()) });
   Object.assign(globalThis, { caches, fetch: fetchMock, Response: FakeResponse, Headers: Map });
   fetchMock.mockReset();
   localStorage.clear();
@@ -108,6 +109,23 @@ describe('what is kept', () => {
     site({ '/build/manifest.json': new FakeResponse(JSON.stringify({ a: { file: 'assets/a-2.js' } })), [`/trips/${ONE}`]: new Error('gone') });
     await keepTrips(state({ build: 'b2' }));
     expect(stores.get('trips-files')!.entries.has(`${HERE}/build/assets/a-1.js`)).toBe(true);
+  });
+
+  test('pages over the limit go, because their files will', async () => {
+    const many = Array.from({ length: 45 }, (_, i) => `01${String(i).padStart(24, '0')}`);
+    await keepTrips(state());
+    for (const trip of many) await stores.get('trips-pages')!.put(`/trips/${trip}`, new FakeResponse('old'));
+    await keepTrips(state({ build: 'b2', trips: many, current: [] }));
+    expect(pages().filter((url) => url.startsWith('/trips/'))).toHaveLength(40);
+  });
+
+  test('a page that another tab asked for before the pages were deleted is not kept', async () => {
+    const asked = await generation();
+    await forgetPages();
+    await keepPage(`/trips/${ONE}`, new FakeResponse('late') as unknown as Response, asked);
+    expect(pages()).toEqual([]);
+    await keepPage(`/trips/${ONE}`, new FakeResponse('new') as unknown as Response, await generation());
+    expect(pages()).toEqual([`/trips/${ONE}`]);
   });
 
   test('someone else on this device starts with nothing', async () => {
@@ -172,6 +190,19 @@ describe('the service worker', () => {
     reply(new FakeResponse('<html lang="en">late'));
     expect((await opened).body).toContain('data-kept-at');
     expect(stores.get('trips-pages')!.entries.get(`${HERE}/trips/${ONE}`)?.body).toBe('<html lang="en">late');
+  });
+
+  test('an answer that comes after someone signed out is not kept', async () => {
+    let reply: (value: FakeResponse) => void = () => {};
+    fetchMock.mockReturnValue(new Promise((done) => { reply = done; }));
+    jest.useFakeTimers();
+    const opened = visit(`/trips/${ONE}`);
+    await jest.advanceTimersByTimeAsync(4000);
+    jest.useRealTimers();
+    await forgetPages();
+    reply(new FakeResponse('<html lang="en">late'));
+    await opened;
+    expect(pages()).toEqual(['/offline']);
   });
 
   test('it leaves everything else alone', () => {

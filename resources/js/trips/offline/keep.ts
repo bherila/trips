@@ -34,19 +34,38 @@ function last(): Last | null {
 /** Set when someone signs out, so that a page still on its way is not kept. */
 let stopped = false;
 
-export async function keepPage(url: string, answer: Response): Promise<void> {
+const STATE = 'trips-state';
+const GENERATION = '/generation';
+
+/**
+ * Changes whenever the saved pages are deleted. Whoever saves a page (here, live.ts and worker.js)
+ * reads it before asking the server, because an answer that was asked for before someone signed out
+ * may arrive after it, also in another tab.
+ */
+export async function generation(): Promise<string> {
+  if (!('caches' in window)) return '';
+  const cache = await caches.open(STATE);
+
+  return await (await cache.match(GENERATION))?.text() ?? '';
+}
+
+/** `asked` is the generation from before the page was asked for. */
+export async function keepPage(url: string, answer: Response, asked: string): Promise<void> {
   if (stopped || !('caches' in window) || !KEPT.test(new URL(url, window.location.href).pathname)) return;
   const headers = new Headers(answer.headers);
   headers.set('X-Kept-At', new Date().toISOString());
   const cache = await caches.open(PAGES);
   await cache.put(url, new Response(await answer.blob(), { status: 200, headers }));
+  // Looked at afterwards: a page saved before the generation changed is deleted with the others.
+  if (await generation() !== asked) await cache.delete(url);
 }
 
 async function fetchPage(url: string): Promise<boolean> {
   try {
+    const asked = await generation();
     const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
     if (!answer.ok || answer.redirected) return false;
-    await keepPage(url, answer);
+    await keepPage(url, answer, asked);
 
     return true;
   } catch {
@@ -87,6 +106,8 @@ export async function keepTrips(state: State): Promise<void> {
   const opened = kept.map(tripOf).filter((trip) => trip !== null && theirs.has(trip)) as string[];
   const trips = [...new Set([...state.current, ...opened])].slice(0, MOST);
   const wanted = [OFFLINE, '/trips', ...trips.map((trip) => `/trips/${trip}`)];
+  // A page over the limit is not refreshed, so after a release its files would be gone.
+  for (const url of kept) if (!wanted.includes(url.pathname)) await pages.delete(url.href);
   const have = new Set(kept.map(({ pathname }) => pathname));
   const everything = before === null || before.user !== state.user || before.build !== state.build || Date.now() - before.at > FRESH;
   const files = await caches.open(FILES);
@@ -111,6 +132,7 @@ export async function forgetPages(forGood = false): Promise<void> {
   stopped ||= forGood;
   localStorage.removeItem(LAST);
   if (!('caches' in window)) return;
+  await (await caches.open(STATE)).put(GENERATION, new Response(crypto.randomUUID()));
   const pages = await caches.open(PAGES);
   for (const { url } of await pages.keys()) if (new URL(url).pathname !== OFFLINE) await pages.delete(url);
 }

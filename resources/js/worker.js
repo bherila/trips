@@ -6,6 +6,7 @@
 const PAGES = 'trips-pages';
 const FILES = 'trips-files';
 const OFFLINE = '/offline';
+const STATE = 'trips-state';
 /** How long to wait for the network when there is a copy. */
 const PATIENCE = 4000;
 
@@ -39,20 +40,21 @@ async function file(request) {
 }
 
 async function page(event, url) {
+  const asked = generation();
   const network = fetch(event.request).catch(() => null);
   const path = url.pathname === '/' ? '/trips' : url.pathname;
   const kept = isKept(url.pathname) ? await copy(path, url.search) : undefined;
   if (kept === undefined) {
     const answer = await network;
     if (answer !== null) {
-      event.waitUntil(keep(answer.clone(), url));
+      event.waitUntil(keep(answer.clone(), url, asked));
       return answer;
     }
 
     return (await caches.match(OFFLINE)) ?? Response.error();
   }
   // The answer is kept for next time even when it comes too late for this one.
-  event.waitUntil(network.then((answer) => answer !== null && keep(answer.clone(), url)));
+  event.waitUntil(network.then((answer) => answer !== null && keep(answer.clone(), url, asked)));
   const answer = await Promise.race([network, new Promise((resolve) => { setTimeout(resolve, PATIENCE, null); })]);
 
   return answer !== null && answer.status < 500 ? answer : marked(kept);
@@ -65,7 +67,14 @@ async function copy(path, search) {
   return (await cache.match(path + search)) ?? cache.match(path);
 }
 
-async function keep(answer, url) {
+/** Changes when the saved pages are deleted (keep.ts). */
+async function generation() {
+  const kept = await (await caches.open(STATE)).match('/generation');
+
+  return kept === undefined ? '' : kept.text();
+}
+
+async function keep(answer, url, asked) {
   if (!isKept(url.pathname) || url.pathname === '/') return;
   const cache = await caches.open(PAGES);
   // The trip is gone, or no longer shared with this person.
@@ -74,6 +83,8 @@ async function keep(answer, url) {
   const headers = new Headers(answer.headers);
   headers.set('X-Kept-At', new Date().toISOString());
   await cache.put(url.pathname + url.search, new Response(await answer.blob(), { status: 200, headers }));
+  // Someone signed out while this was on its way.
+  if (await generation() !== await asked) await cache.delete(url.pathname + url.search);
 }
 
 /** Tells the page that it is a copy, and from when. Its security policy comes with it. */

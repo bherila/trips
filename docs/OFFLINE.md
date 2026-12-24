@@ -13,7 +13,7 @@ Trips can be installed (`public/manifest.json`) and works without a connection o
 
 A change that cannot be sent waits in `localStorage` (`offline/waiting.ts`) and is shown in the itinerary as "Waiting to be sent". It is sent when the connection is back, in the order it was made (`offline/sync.ts`, `offline/send.ts`). Several changes to one plan are one change.
 
-**Nothing is added twice.** The browser chooses the ULID of a new plan. When the answer got lost and it is sent again, `SavePlan` returns the plan that is already there. A comment's id goes into `comments.source_key`.
+**Nothing is added twice.** The browser chooses the ULID of a new plan. When the answer got lost and it is sent again, `SavePlan` returns the plan that is already there. The browser then sends the same plan as the first time, and what was edited since as a change to it. A comment's id goes into `comments.source_key`.
 
 **Nobody's change is lost silently.** Whoever may change a plan gets its version, a hash of what the form shows (`PlanVersion`). A change sent with an older version is refused with 409 and the plan as it is now. The browser then puts the two together (`offline/changes.ts`):
 
@@ -27,6 +27,6 @@ What the server refuses, for example because the person may no longer change the
 
 ## What stays on the device
 
-Saved pages contain what the person can see, including confirmation numbers and prices, and are not encrypted beyond what the device does. They stay readable after the session ends, because nobody can sign in without a connection. Signing out deletes them and everything that waits, after a warning. So does someone else signing in, for the pages. Someone removed from a trip keeps their copy until that device next connects.
+Saved pages contain what the person can see, including confirmation numbers and prices, and are not encrypted beyond what the device does. They stay readable after the session ends, because nobody can sign in without a connection. Signing out deletes them and everything that waits, after a warning. A page that was asked for before that and arrives later is not saved (`generation` in `offline/keep.ts`). So does someone else signing in, for the pages. Someone removed from a trip keeps their copy until that device next connects.
 
 Safari deletes the data of a site that was not used for about a week, but not that of an installed app. An installed app on an iPhone has its own sign-in.
