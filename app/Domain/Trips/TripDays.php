@@ -26,7 +26,7 @@ final readonly class TripDays
             $loaded = Trip::query()->withPlanDays()->findOrFail($trip->id)->getAttributes();
         }
 
-        return self::between($loaded['plans_min_starts_local'], max($loaded['plans_max_starts_local'], $loaded['plans_max_ends_local']));
+        return self::between([$loaded['plans_min_starts_local'], $loaded['parts_min_starts_on']], [$loaded['plans_max_starts_local'], $loaded['plans_max_ends_local'], $loaded['parts_max_ends_on']]);
     }
 
     /** @param Collection<int, Plan> $plans all of the trip's plans */
@@ -34,7 +34,7 @@ final readonly class TripDays
     {
         return $trip->starts_on !== null
             ? new self($trip->starts_on, $trip->ends_on)
-            : self::between($plans->min('starts_local'), $plans->max(fn (Plan $p): Carbon => $p->ends_local ?? $p->starts_local));
+            : self::between([$plans->min('starts_local'), $trip->parts->min('starts_on')], [$plans->max(fn (Plan $p): Carbon => $p->ends_local ?? $p->starts_local), $trip->parts->max('ends_on')]);
     }
 
     /**
@@ -56,8 +56,15 @@ final readonly class TripDays
         return $this->first?->format('Y-m-d') ?? '9999';
     }
 
-    private static function between(mixed $first, mixed $last): self
+    /**
+     * @param  array<mixed>  $firsts  days or moments, or null
+     * @param  array<mixed>  $lasts
+     */
+    private static function between(array $firsts, array $lasts): self
     {
-        return $first === null ? new self(null, null) : new self(Carbon::parse($first)->startOfDay(), Carbon::parse($last ?? $first)->startOfDay());
+        $day = fn (mixed $at): Carbon => Carbon::parse($at)->startOfDay();
+        $firsts = array_map($day, array_filter($firsts));
+
+        return $firsts === [] ? new self(null, null) : new self(min($firsts), max([...$firsts, ...array_map($day, array_filter($lasts))]));
     }
 }

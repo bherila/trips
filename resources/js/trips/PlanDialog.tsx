@@ -1,11 +1,12 @@
 import * as React from 'react';
 
 import { AirportField, type Suggested } from './AirportField';
-import { CheckField, FormDialog, MoreFields, SelectField, TextAreaField, TextField } from './form';
+import { FormDialog, MoreFields, People, SelectField, TextAreaField, TextField } from './form';
 import { type Airport, airportCode, airportIn, dayWords, endDate, findAirports, isJourney, loadAirportNames, loadAirports, moment, tripAirports } from './legs';
 import { type PlanBody, tidy } from './offline/changes';
+import { peopleOf, usualPart } from './parts';
 import type { Draft } from './quick';
-import type { Plan, PlanKind, Traveler } from './types';
+import type { Plan, PlanKind, Traveler, TripPart } from './types';
 
 interface Words { name: string; title: string; example: string; start: string; end: string | null; from: string; to: string | null; provider: string | null }
 
@@ -86,28 +87,13 @@ function initial(plan: Plan | PlanBody | null, date: string, zone: string) {
     /** Null until someone chooses: the usual people for the kind. */
     travelers: plan?.travelers ?? null,
     renters: plan?.renters ?? [],
+    part_id: plan?.part_id ?? null,
   };
 }
 
 /** The day a plan ends when nobody has said, going by its times. */
 const usualEnd = (form: Pick<ReturnType<typeof initial>, 'start_date' | 'start_time' | 'start_zone' | 'end_time' | 'end_zone'>) =>
   endDate(form.start_date, { time: form.start_time, zone: form.start_zone }, { time: form.end_time, zone: form.end_zone });
-
-interface PeopleProps { legend: string; hint: string; travelers: Traveler[]; chosen: string[]; error: string | undefined; onChange: (chosen: string[]) => void }
-
-/** Chooses some of the trip's travelers. */
-function People({ legend, hint, travelers, chosen, error, onChange }: PeopleProps) {
-  return (
-    <fieldset>
-      <legend className='text-sm font-medium'>{legend}</legend>
-      <div className='text-sm text-muted-foreground'>{hint}</div>
-      <div className='flex flex-wrap gap-x-5'>
-        {travelers.map(({ id, name }) => <CheckField key={id} label={name} checked={chosen.includes(id)} onChange={(event) => onChange(event.target.checked ? [...chosen, id] : chosen.filter((other) => other !== id))} />)}
-      </div>
-      {error && <div className='text-sm text-destructive'>{error}</div>}
-    </fieldset>
-  );
-}
 
 interface Props {
   plan: Plan | null;
@@ -119,6 +105,9 @@ interface Props {
   /** The trip's plans, and the airports of this person's own flights, to suggest airports from. */
   plans: Plan[];
   recent: string[];
+  /** The trip's parts, and the one a new plan is added in. */
+  parts: TripPart[];
+  part: TripPart | null;
   /** Where the trip is. This device's zone is only a guess for a trip somewhere else. */
   zone: string | null;
   onClose: () => void;
@@ -127,9 +116,10 @@ interface Props {
   onDelete: () => void;
 }
 
-export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zone, onClose, onSave, onDelete }: Props) {
+export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, parts, part, zone, onClose, onSave, onDelete }: Props) {
   const [typed, setTyped] = React.useState(() => {
-    const now = initial(plan ?? draft?.body ?? null, date, zone ?? hereZone);
+    const like = initial(plan ?? draft?.body ?? null, date, zone ?? hereZone);
+    const now = part === null ? like : { ...like, part_id: part.id, travelers: peopleOf(part, []) };
 
     return endsSoon(now.kind) && now.end_date === usualEnd(now) ? { ...now, end_date: null } : now;
   });
@@ -188,6 +178,9 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
   const endsOn = form.end_date ?? (soon ? usual : '');
   const chosen = form.travelers ?? (isPersonal(form.kind) && me !== null ? [me] : []);
 
+  /** The part it is in unless someone says otherwise. */
+  const theirPart = usualPart({ kind: form.kind, start_date: form.start_date, end_date: words.end === null ? null : endsOn || null, travelers: chosen }, parts, travelers.map(({ id }) => id));
+
   const set = (name: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     let { value } = event.target;
     if (name === 'start_place') setMoved((now) => ({ ...now, start: true }));
@@ -214,8 +207,9 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
     form.kind === 'lodging' && (form.start_time !== '' || form.end_time !== '') && 'Times',
     form.kind === 'car' && form.end_place && `Return to ${form.end_place}`,
     form.notes && 'Notes',
+    form.part_id !== null && form.part_id !== theirPart?.id && parts.find(({ id }) => id === form.part_id)?.name,
   ].filter(Boolean);
-  const moreErrors = [...(drives ? ['title'] : []), 'provider', 'confirmation', 'price', 'price_cents', 'currency', 'notes', ...(kindKnown ? ['kind'] : []), ...(form.kind === 'lodging' ? ['start_time', 'end_time', 'start_zone'] : []), ...(form.kind === 'car' ? ['end_place'] : [])].some((name) => name in errors);
+  const moreErrors = [...(drives ? ['title'] : []), 'provider', 'confirmation', 'price', 'price_cents', 'currency', 'notes', 'part_id', ...(kindKnown ? ['kind'] : []), ...(form.kind === 'lodging' ? ['start_time', 'end_time', 'start_zone'] : []), ...(form.kind === 'car' ? ['end_place'] : [])].some((name) => name in errors);
   const field = (name: keyof typeof form) => ({ value: (form[name] ?? '') as string, onChange: set(name), error: errors[name] });
 
   const save = async () => {
@@ -224,7 +218,7 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
       setErrors({ price: 'Enter an amount such as 120 or 120.50.' });
       throw new Error('Check the price.');
     }
-    const { price: _, travelers: __, renters, ...rest } = form;
+    const { price: _, travelers: __, renters, part_id, ...rest } = form;
     // An event may have no end, but a flight, train or drive always lands on some day.
     const lastDay = form.end_date === null && form.kind === 'event' && form.end_time === '' ? '' : endsOn;
     const body = {
@@ -237,6 +231,8 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
       end_place: words.to === null ? null : form.end_place,
       // With one traveler there is nothing to choose, and the server knows who it is.
       ...(travelers.length > 1 ? { travelers: chosen, renters } : {}),
+      // Its days and people say so already, and still will when they change.
+      ...(parts.length > 0 ? { part_id: part_id === theirPart?.id ? null : part_id } : {}),
     };
     await onSave(tidy(body));
   };
@@ -367,6 +363,12 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
           <TextField label='Price' inputMode='decimal' {...field('price')} error={errors.price ?? errors.price_cents} />
           {(form.price !== '' || 'currency' in errors) && <TextField label='Currency' maxLength={3} {...field('currency')} />}
           {kindKnown && kind}
+          {parts.length > 0 && (
+            <SelectField label='Part of the trip' className='col-span-2' value={form.part_id ?? ''} error={errors.part_id} onChange={(event) => { const { value } = event.target; setTyped((now) => ({ ...now, part_id: value || null })); }}>
+              <option value=''>{theirPart === null ? 'None, by its dates and people' : `${theirPart.name}, by its dates and people`}</option>
+              {parts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </SelectField>
+          )}
         </div>
         <TextAreaField label='Notes' maxLength={4000} {...field('notes')} />
       </MoreFields>

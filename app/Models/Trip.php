@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $title
  * @property string|null $destination
- * @property Carbon|null $starts_on null, like ends_on, when its plans say: read App\Domain\Trips\TripDays
+ * @property Carbon|null $starts_on null, like ends_on, when its plans and parts say: read App\Domain\Trips\TripDays
  * @property Carbon|null $ends_on
  * @property bool $show_confirmations
  * @property bool $show_prices
@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $mail_token part of the address confirmations are forwarded to
  * @property-read Collection<int, Membership> $memberships
  * @property-read Collection<int, Traveler> $travelers
+ * @property-read Collection<int, TripPart> $parts
  */
 class Trip extends Model
 {
@@ -68,6 +69,12 @@ class Trip extends Model
         return $this->hasMany(Traveler::class)->orderBy('id');
     }
 
+    /** @return HasMany<TripPart, $this> */
+    public function parts(): HasMany
+    {
+        return $this->hasMany(TripPart::class);
+    }
+
     /** @return HasMany<Membership, $this> */
     public function memberships(): HasMany
     {
@@ -98,7 +105,7 @@ class Trip extends Model
      */
     public function scopeWithPlanDays(Builder $query): void
     {
-        $query->withMin('plans', 'starts_local')->withMax('plans', 'starts_local')->withMax('plans', 'ends_local');
+        $query->withMin('plans', 'starts_local')->withMax('plans', 'starts_local')->withMax('plans', 'ends_local')->withMin('parts', 'starts_on')->withMax('parts', 'ends_on');
     }
 
     /** @param Builder<Trip> $query */

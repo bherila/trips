@@ -102,8 +102,8 @@ final class SaveBookings
                 if ($plan === null) {
                     continue;
                 }
-                // An email read before cars had renters does not say that it gave none.
-                if (PlanRequest::of($plan, $viewer) != $change['after'] + ['renters' => []]) {
+                // An email read before plans had these fields does not say that it gave none.
+                if (PlanRequest::of($plan, $viewer) != $change['after'] + ['renters' => [], 'part_id' => null]) {
                     $kept[] = $plan->title;
 
                     continue;
@@ -119,7 +119,7 @@ final class SaveBookings
     /** @return array<string, mixed> the plan form's rules for the plan itself */
     private static function rules(): array
     {
-        return Arr::except((new PlanRequest)->rules(), ['travelers', 'travelers.*', 'renters', 'renters.*']);
+        return Arr::except((new PlanRequest)->rules(), ['travelers', 'travelers.*', 'renters', 'renters.*', 'part_id']);
     }
 
     /**

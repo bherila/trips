@@ -64,7 +64,7 @@ final class ArrangeRide
     /** @return array<string, Lane> as they are now: RideNews has locked the trip */
     private static function lanes(Trip $trip): array
     {
-        return Lane::all($trip, $trip->plans()->with('travelers')->orderBy('starts_at')->orderBy('id')->get());
+        return Lane::all($trip->loadMissing('parts.travelers'), $trip->plans()->with('travelers')->orderBy('starts_at')->orderBy('id')->get());
     }
 
     /**

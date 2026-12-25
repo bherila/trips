@@ -6,6 +6,7 @@ use App\Domain\Plans\PlanKind;
 use App\Models\Plan;
 use App\Models\Traveler;
 use App\Models\Trip;
+use App\Models\TripPart;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -55,8 +56,10 @@ final readonly class Lane
      */
     private static function of(Trip $trip, TripDays $days, Traveler $traveler, Collection $all, Collection $plans): self
     {
-        $startsOn = $traveler->starts_on ?? $days->first;
-        $endsOn = $traveler->ends_on ?? $days->last;
+        $parts = self::partDays($trip, $traveler);
+        [$first, $last] = $parts === null ? [$days->first, $days->last] : self::withOwn($parts, $plans);
+        $startsOn = $traveler->starts_on ?? $first;
+        $endsOn = $traveler->ends_on ?? $last;
         $journeys = [];
         foreach ($plans->filter(fn (Plan $p): bool => $p->kind->isTravel())->sortBy('starts_at') as $plan) {
             $last = array_key_last($journeys);
@@ -78,11 +81,47 @@ final readonly class Lane
         }
 
         // One journey only. Dates that come from the flights themselves cannot say which way it goes.
-        $home = $trip->starts_on === null && $traveler->starts_on === null && $traveler->ends_on === null
+        $home = $trip->starts_on === null && $traveler->starts_on === null && $traveler->ends_on === null && $parts === null
             ? self::looksLikeWayHome($first, $all, $plans)
-            : self::isNearerEnd($first[0]->starts_local, $startsOn, $endsOn);
+            : self::isNearerEnd($first[0]->starts_local, $traveler->starts_on ?? $parts[0] ?? $startsOn, $traveler->ends_on ?? $parts[1] ?? $endsOn);
 
         return $home ? $lane(null, $first[0]) : $lane($first[1], null);
+    }
+
+    /**
+     * The first and last day of the parts they are on. Null when those cannot say: they are on none, one
+     * of theirs has no dates yet, or every part is for everyone.
+     *
+     * @return array{Carbon, Carbon}|null
+     */
+    private static function partDays(Trip $trip, Traveler $traveler): ?array
+    {
+        $theirs = $trip->parts->filter(fn (TripPart $part): bool => $part->isFor($traveler));
+        [$first, $last] = [$theirs->min('starts_on'), $theirs->max('ends_on')];
+
+        return $first === null || $last === null || $theirs->contains('starts_on', null) || $trip->parts->every(fn (TripPart $part): bool => $part->travelers->isEmpty())
+            ? null
+            : [$first, $last];
+    }
+
+    /**
+     * What someone has for themselves outside their parts counts too, such as a flight the day before.
+     *
+     * @param  array{Carbon, Carbon}  $days
+     * @param  Collection<int, Plan>  $plans  theirs
+     * @return array{Carbon, Carbon}
+     */
+    private static function withOwn(array $days, Collection $plans): array
+    {
+        [$first, $last] = $days;
+        foreach ($plans as $plan) {
+            if ($plan->travelers->isNotEmpty()) {
+                $first = min($first, $plan->starts_local->copy()->startOfDay());
+                $last = max($last, ($plan->ends_local ?? $plan->starts_local)->copy()->startOfDay());
+            }
+        }
+
+        return [$first, $last];
     }
 
     private static function isNearerEnd(Carbon $leaves, ?Carbon $start, ?Carbon $end): bool

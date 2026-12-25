@@ -7,6 +7,7 @@ use App\Domain\Trips\RideNews;
 use App\Models\Plan;
 use App\Models\Traveler;
 use App\Models\Trip;
+use App\Models\TripPart;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
@@ -32,7 +33,7 @@ final class SavePlan
             if ($trip->plans()->count() >= self::MAX_PLANS) {
                 throw ValidationException::withMessages(['title' => 'This trip has reached its limit of '.self::MAX_PLANS.' plans.']);
             }
-            $plan = $trip->plans()->make(self::columns($data) + ['renters' => self::renters($trip->id, $data, null), 'created_by_id' => $viewer->user->id]);
+            $plan = $trip->plans()->make(self::columns($data) + ['renters' => self::renters($trip->id, $data, null), 'part_id' => self::part($trip->id, $data, null), 'created_by_id' => $viewer->user->id]);
             if ($id !== null) {
                 $plan->id = $id;
             }
@@ -56,7 +57,7 @@ final class SavePlan
         return RideNews::watch($actor, $plan->trip, function () use ($plan, $data, $version): Plan {
             $plan = self::lockAt($plan, $version);
             $days = self::days($plan);
-            $plan->fill(self::columns($data) + ['renters' => self::renters($plan->trip_id, $data, $plan->renters)]);
+            $plan->fill(self::columns($data) + ['renters' => self::renters($plan->trip_id, $data, $plan->renters), 'part_id' => self::part($plan->trip_id, $data, $plan->part_id)]);
             // Moving a ride by hand unties it: its driver chose a time.
             if ($plan->follows_plan_id !== null && $plan->isDirty('starts_at')) {
                 $plan->fill(['follows_plan_id' => null, 'follows_edge' => null, 'follows_minutes' => null]);
@@ -160,6 +161,21 @@ final class SavePlan
         }
 
         return isset($data['renters']) ? (self::onTrip($trip, 'renters', $data['renters']) ?: null) : $now;
+    }
+
+    /**
+     * The part of the trip someone chose for it. Left out, a saved one keeps its own.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function part(string $trip, array $data, ?string $now): ?string
+    {
+        $wanted = array_key_exists('part_id', $data) ? $data['part_id'] : $now;
+        if ($wanted !== null && $wanted !== $now && ! TripPart::query()->where('trip_id', $trip)->whereKey($wanted)->exists()) {
+            throw ValidationException::withMessages(['part_id' => 'That part is not on this trip. Choose another.']);
+        }
+
+        return $wanted;
     }
 
     /**

@@ -24,6 +24,8 @@ export interface PlanBody {
   notes: string | null;
   travelers?: string[];
   renters?: string[];
+  /** Left out when the trip has no parts. */
+  part_id?: string | null;
 }
 
 /** Fields that only make sense together count as one. */
@@ -39,6 +41,7 @@ const PARTS = {
   Notes: ['notes'],
   'Who it is for': ['travelers'],
   'Who rents it': ['renters'],
+  'Part of the trip': ['part_id'],
 } as const satisfies Record<string, readonly (keyof PlanBody)[]>;
 
 export type Part = keyof typeof PARTS;
@@ -67,13 +70,14 @@ export function tidy(body: PlanBody | Plan): PlanBody {
     notes: text(body.notes),
     ...(body.travelers === undefined ? {} : { travelers: body.travelers.toSorted() }),
     ...(body.kind !== 'car' || body.renters === undefined ? {} : { renters: body.renters.toSorted() }),
+    ...(body.part_id === undefined ? {} : { part_id: body.part_id }),
   };
 }
 
 const pick = (body: PlanBody, part: Part) => JSON.stringify(PARTS[part].map((field) => body[field as keyof PlanBody] ?? null));
 
 /**
- * What differs. A body that does not say who a plan is for, or who rents it, changes nothing about
+ * What differs. A body that does not say who a plan is for, who rents it or which part it is in changes nothing about
  * that. Before a car says who rents it, nobody does.
  */
 export function changedParts(before: PlanBody, after: PlanBody): Part[] {
@@ -82,6 +86,7 @@ export function changedParts(before: PlanBody, after: PlanBody): Part[] {
   return (Object.keys(PARTS) as Part[]).filter((part) => {
     if (part === 'Who it is for' && (before.travelers === undefined || after.travelers === undefined)) return false;
     if (part === 'Who rents it' && after.renters === undefined) return false;
+    if (part === 'Part of the trip' && after.part_id === undefined) return false;
 
     return pick(from, part) !== pick(after, part);
   });
@@ -108,7 +113,7 @@ export function combine(before: PlanBody, mine: PlanBody, theirs: PlanBody): { b
   return { body: take(theirs, mine, changed), clashes: changed.filter((part) => theyChanged.has(part) && differs.has(part)) };
 }
 
-/** What one part says, for someone who has to choose. `names` are the trip's travelers by id. */
+/** What one part says, for someone who has to choose. `names` are the trip's travelers and parts by id. */
 export function describe(body: PlanBody, part: Part, names: Record<string, string>): string {
   if (part === 'Dates and times') {
     const end = body.end_date === null ? '' : ` to ${body.end_date === body.start_date ? '' : `${body.end_date} `}${body.end_time ?? ''}`.trimEnd();
@@ -118,6 +123,7 @@ export function describe(body: PlanBody, part: Part, names: Record<string, strin
   if (part === 'Price') return body.price_cents === null ? 'none' : `${(body.price_cents / 100).toFixed(2)} ${body.currency}`;
   if (part === 'Who rents it') return (body.renters ?? []).map((id) => names[id] ?? 'someone').join(' or ') || 'nobody yet';
   if (part === 'Who it is for') return (body.travelers ?? []).map((id) => names[id] ?? 'someone').join(', ') || 'everyone';
+  if (part === 'Part of the trip') return body.part_id ? names[body.part_id] ?? 'another part' : 'by its dates and people';
 
   return String(body[PARTS[part][0]] ?? '') || 'none';
 }

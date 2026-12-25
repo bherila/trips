@@ -88,6 +88,7 @@ final class TripHandler
             'your_traveler_id' => $viewer->traveler()?->id,
             'travelers' => array_map(fn (array $lane): array => ['id' => $lane['id'], 'name' => $lane['name'], 'there' => $lane['detail']], $view['lanes']),
             'together' => $view['together'],
+            'parts' => $view['parts'],
             'plans' => array_column($view['items'], 'plan'),
             'missing_rides' => array_map(fn (array $gap): array => ['plan_id' => $gap['plan_id'], 'message' => $gap['message'].' '.$gap['detail']], $view['gaps']),
             'comments' => $trip->comments()->with('author')->latest('id')->limit(self::COMMENTS)->get()->reverse()->map(fn (Comment $c): array => $c->present($viewer->user))->values()->all(),

@@ -1,12 +1,13 @@
 # Without a connection
 
-Trips can be installed (`public/manifest.json`) and works without a connection once someone has signed in and opened it. They can read their trips, add, change and delete plans, and comment. Everything else needs the server: new trips, people, trip details, arranging rides, calendar links, forwarded email, flight status and maps.
+Trips can be installed (`public/manifest.json`) and works without a connection once someone has signed in and opened it. They can read their trips, add, change and delete plans, and comment. Everything else needs the server: new trips, people, trip details, the parts of a trip, arranging rides, calendar links, forwarded email, flight status and maps.
 
 ## Reading
 
 - `resources/js/worker.js` is the service worker, served from `/sw.js`. It handles page views only. The server's answer always wins; the copy on the device is shown when there is no answer, when the server fails (5xx), or after four seconds. It marks a copy with `data-kept-at` on `<html>`, and the page says how old it is.
 - `offline/keep.ts` decides what is on the device: the list, every trip in progress or upcoming, past trips that were opened there (40 trips at most), and every built file. It runs when a page opens, at most every ten minutes or after a release.
 - `GET /offline/state` tells the browser who is signed in, gives it a CSRF token, and lists the trips it may keep. Copies of other trips are deleted.
+- One part of a trip (`?part=`) is shown from the page of the whole trip, so there is no copy of its own.
 - After the connection is back, a page that was a copy refreshes itself in place, with the plans and the comments. A comment being typed stays.
 
 ## Changing

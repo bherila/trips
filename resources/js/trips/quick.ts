@@ -118,6 +118,7 @@ export function alsoOn(items: Item[], item: Item, me: string | null, whose: stri
       end_place: plan.end_place,
       provider: plan.provider,
       travelers: [me],
+      part_id: plan.part_id ?? null,
     },
   };
 }

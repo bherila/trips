@@ -52,6 +52,9 @@ final class AiConnectionTest extends TestCase
             'plans.update' => fn (): array => ['plan' => $c['flight']->id, 'notes' => 'Seat 4A'],
             'plans.save' => fn (): array => $trip + ['plans' => [$this->planInput(), ['id' => $c['flight']->id, 'notes' => 'Seat 4B']]],
             'plans.delete' => fn (): array => ['plan' => $this->plan($c['trip'], $c['flight']->kind, 'Extra', '2026-12-22')->id],
+            'parts.create' => fn (): array => $trip + ['name' => 'Newark'],
+            'parts.update' => fn (): array => ['part' => $c['trip']->parts()->create(['name' => 'Boston'])->id, 'name' => 'New York'],
+            'parts.delete' => fn (): array => ['part' => $c['trip']->parts()->create(['name' => 'Philadelphia'])->id],
             'comments.create' => fn (): array => $trip + ['body' => 'See you soon'],
             'emails.list' => fn (): array => $trip,
             'emails.get' => fn (): array => ['email' => $this->email($c['trip'])->id],
@@ -196,6 +199,17 @@ final class AiConnectionTest extends TestCase
         $this->tool('trips_update', ['trip' => $c['trip']->id, 'title' => 'Christmas', 'show_prices' => true])->assertJsonPath('result.isError', false);
         $trip = $c['trip']->refresh();
         self::assertSame(['Christmas', '2026-12-20', false], [$trip->title, $trip->starts_on->format('Y-m-d'), $trip->show_prices]);
+    }
+
+    public function test_a_change_to_a_part_leaves_out_what_was_not_sent(): void
+    {
+        $c = $this->christmas();
+        $this->connect($c['mary']);
+        $mary = $c['travelers']['mary']->id;
+        $id = $this->tool('parts_create', ['trip' => $c['trip']->id, 'name' => 'Boston', 'starts_on' => '2026-12-21', 'ends_on' => '2026-12-22', 'travelers' => [$mary]])->json('result.structuredContent.data.id');
+        $this->tool('parts_update', ['part' => $id, 'ends_on' => '2026-12-23'])
+            ->assertJsonPath('result.structuredContent.data', ['id' => $id, 'name' => 'Boston', 'starts_on' => '2026-12-21', 'ends_on' => '2026-12-23', 'travelers' => [$mary]]);
+        $this->tool('trips_get', ['trip' => $c['trip']->id])->assertJsonPath('result.structuredContent.data.parts.0.name', 'Boston');
     }
 
     public function test_a_trip_can_take_its_days_from_its_plans(): void

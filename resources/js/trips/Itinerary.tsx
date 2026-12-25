@@ -29,7 +29,7 @@ export function Itinerary({ data, base, me = null, lastDay = null }: ItineraryPr
   })), [data, me, lastDay]);
   if (days.length === 0) return null;
 
-  return <Drafts value={drafts}>{data.only === null && data.lanes.length > 1 ? <Grid days={days} base={base} /> : <List days={days} />}</Drafts>;
+  return <Drafts value={drafts}>{data.only === null && (days[0]?.columns.flatMap(({ lanes }) => lanes).length ?? 0) > 1 ? <Grid days={days} base={base} /> : <List days={days} />}</Drafts>;
 }
 
 function List({ days }: { days: Day[] }) {

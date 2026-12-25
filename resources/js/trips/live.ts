@@ -12,11 +12,20 @@ export const latestComments = createStore<{ comments: Comment[]; asked: number }
  */
 let latest = 0;
 
+/** This page as the server and the copies on this device know it: only the browser knows the part that is open. */
+function pageUrl(): string {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('part');
+
+  return url.href;
+}
+
 export async function refreshLive(): Promise<string | null> {
   const mine = ++latest;
   const began = performance.now();
   const asked = generation().catch(() => null);
-  const response = await fetch(window.location.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+  const url = pageUrl();
+  const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
   // Reloading would show the saved copy, which would come here again.
   if (response.status >= 500) throw new Error('The server could not answer.');
   if (!response.ok || response.redirected) {
@@ -27,7 +36,7 @@ export async function refreshLive(): Promise<string | null> {
   const page = new DOMParser().parseFromString(await response.text(), 'text/html');
   // A newer refresh has started: its answer is the one to show.
   if (mine !== latest) return null;
-  if (copy !== null) void asked.then((from) => (from === null ? undefined : keepPage(window.location.href, copy, from))).catch(() => {});
+  if (copy !== null) void asked.then((from) => (from === null ? undefined : keepPage(url, copy, from))).catch(() => {});
   keptAt.set(null);
   const next = page.getElementById('live');
   const current = document.getElementById('live');

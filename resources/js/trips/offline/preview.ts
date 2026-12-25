@@ -46,6 +46,7 @@ function show(id: string, body: PlanBody, names: Record<string, string>, old: It
       id,
       travelers: travelers.filter((traveler) => traveler in names),
       renters,
+      part_id: body.part_id === undefined ? old?.plan.part_id ?? null : body.part_id,
       renter_names: renters.map((renter) => names[renter] ?? ''),
       follows: old?.plan.follows ?? false,
       can_edit: true,

@@ -23,6 +23,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  // Only the browser knows which part of a trip is open (PageActions.tsx): the page is the same.
+  if (url.searchParams.has('part')) url.searchParams.delete('part');
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') event.respondWith(page(event, url));
   // Built files have their content in their name, so a copy is never out of date.

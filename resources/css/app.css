@@ -243,14 +243,65 @@
   }
 
   /* A traveler's colour: --tone tints their column while they are in town, --tone-ink is text on it. */
-  .tone-1 { --tone: #e8ecfc; --tone-ink: #1f318f; }
-  .tone-2 { --tone: #fdf1e8; --tone-ink: #8a4007; }
-  .tone-3 { --tone: #e3f3ec; --tone-ink: #1e5c47; }
-  .tone-4 { --tone: #f5e9f5; --tone-ink: #72306f; }
-  .dark .tone-1 { --tone: #232a4d; --tone-ink: #c3ccfa; }
-  .dark .tone-2 { --tone: #43291a; --tone-ink: #f8cfae; }
-  .dark .tone-3 { --tone: #1a3a2f; --tone-ink: #aee2cd; }
-  .dark .tone-4 { --tone: #402440; --tone-ink: #ecc4ea; }
+  .tone-1 { --tone: #e8ecfc; --tone-ink: #1f318f; --tone-bar: #5b70e0; }
+  .tone-2 { --tone: #fdf1e8; --tone-ink: #8a4007; --tone-bar: #d9772f; }
+  .tone-3 { --tone: #e3f3ec; --tone-ink: #1e5c47; --tone-bar: #2f9a74; }
+  .tone-4 { --tone: #f5e9f5; --tone-ink: #72306f; --tone-bar: #b05aad; }
+  .dark .tone-1 { --tone: #232a4d; --tone-ink: #c3ccfa; --tone-bar: #6b7ee0; }
+  .dark .tone-2 { --tone: #43291a; --tone-ink: #f8cfae; --tone-bar: #d9853f; }
+  .dark .tone-3 { --tone: #1a3a2f; --tone-ink: #aee2cd; --tone-bar: #2f8a66; }
+  .dark .tone-4 { --tone: #402440; --tone-ink: #ecc4ea; --tone-bar: #b565b2; }
+
+  /* A part of the trip, and the chart of who is on which (TripParts.tsx). */
+  .part-card {
+    @apply block rounded-xl px-4 py-3 text-foreground hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+    background: var(--tone);
+  }
+  a.part-card:hover .part-open {
+    @apply underline underline-offset-4;
+  }
+  .part-name {
+    @apply min-w-0 text-lg font-semibold break-words;
+    color: var(--tone-ink);
+  }
+  .part-open {
+    @apply shrink-0 text-sm;
+    color: var(--tone-ink);
+  }
+  /* The page of one part has its own heading, and not what is about the whole trip. */
+  body:has([data-part-page]) #live,
+  body:has([data-part-page]) #comments {
+    display: none;
+  }
+  .where {
+    @apply grid items-center gap-x-3 gap-y-1.5 rounded-xl bg-card p-3 text-sm;
+    grid-template-columns: minmax(3.5rem, auto) minmax(0, 1fr);
+  }
+  .where > span {
+    max-width: 7rem;
+  }
+  .where-month {
+    @apply self-end pb-1 text-xs text-muted-foreground;
+  }
+  .where-day {
+    fill: hsl(var(--muted-foreground));
+    font-size: 0.75rem;
+    text-anchor: middle;
+  }
+  .where-line {
+    stroke: hsl(var(--border));
+  }
+  .where-bar {
+    fill: var(--tone-bar);
+    stroke: hsl(var(--card));
+    stroke-width: 2;
+  }
+  .where-number {
+    fill: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-anchor: middle;
+  }
 
   /*
    * A trip with several travelers. On a phone it is one list with names on each plan. From 768px people who
@@ -411,10 +462,10 @@
     --border: 0 0% 75%;
     --primary: 0 0% 0%;
   }
-  .tone-1, .dark .tone-1 { --tone: #e8ecfc; --tone-ink: #1f318f; }
-  .tone-2, .dark .tone-2 { --tone: #fdf1e8; --tone-ink: #8a4007; }
-  .tone-3, .dark .tone-3 { --tone: #e3f3ec; --tone-ink: #1e5c47; }
-  .tone-4, .dark .tone-4 { --tone: #f5e9f5; --tone-ink: #72306f; }
+  .tone-1, .dark .tone-1 { --tone: #e8ecfc; --tone-ink: #1f318f; --tone-bar: #5b70e0; }
+  .tone-2, .dark .tone-2 { --tone: #fdf1e8; --tone-ink: #8a4007; --tone-bar: #d9772f; }
+  .tone-3, .dark .tone-3 { --tone: #e3f3ec; --tone-ink: #1e5c47; --tone-bar: #2f9a74; }
+  .tone-4, .dark .tone-4 { --tone: #f5e9f5; --tone-ink: #72306f; --tone-bar: #b05aad; }
   body {
     display: block;
     min-height: 0;
@@ -448,6 +499,8 @@
   .leg {
     margin-right: 0;
   }
+  .part-card,
+  .where-bar,
   .lane-head,
   .lane-cell,
   .lane-row .plan-card {
