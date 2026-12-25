@@ -102,6 +102,13 @@ export function PageActions({ initial }: PageActionsProps) {
   const arrived = useStore(arrivals);
   React.useEffect(() => { if (arrived > 0) void refresh(); }, [arrived, refresh]);
   const changes = useStore(waiting);
+  const trip = props.page === 'trip' ? props : null;
+  const shown = React.useMemo(() => {
+    if (trip === null) return null;
+    const data = preview(onlyFor(trip.itinerary), trip.id, changes);
+
+    return { ...data, part: data.only === null ? data.parts?.find(({ id }) => id === partId) ?? null : null };
+  }, [trip, changes, partId]);
   const online = useStore(connection) === 'online';
   React.useEffect(() => { if (online) setNotice(null); }, [online]);
 
@@ -115,7 +122,8 @@ export function PageActions({ initial }: PageActionsProps) {
       // A ride is also a plan, and those can be changed without a connection.
       if (action === 'add-plan') setOpen({ is: 'plan', plan: null, version: null, date, part: parts.find((one) => one.id === button.dataset.part) ?? null });
       else if (action === 'decide') {
-        const decides = openItems.find((one) => one.id === button.dataset.id) ?? null;
+        // As its card shows it: a plan that waits here may have settled it for some people.
+        const decides = (shown?.open_items ?? NOTHING_OPEN).find((one) => one.id === button.dataset.id) ?? null;
         setOpen({ is: 'plan', plan: null, version: null, date, part: parts.find((one) => one.id === decides?.part_id) ?? null, decides });
       } else if (action === 'add-like' && draft) setOpen({ is: 'plan', plan: null, draft: JSON.parse(draft) as Draft, version: null, date });
       else if (plan && (action === 'edit-plan' || (offline && action === 'ride'))) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, version, date });
@@ -152,7 +160,7 @@ export function PageActions({ initial }: PageActionsProps) {
     document.addEventListener('click', click);
 
     return () => document.removeEventListener('click', click);
-  }, [refresh, parts, openItems]);
+  }, [refresh, parts, openItems, shown]);
 
   // An email being read finishes on its own, so look again while one is.
   React.useEffect(() => {
@@ -163,7 +171,6 @@ export function PageActions({ initial }: PageActionsProps) {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  const trip = props.page === 'trip' ? props : null;
   /** Saves a change to a plan, or keeps it on this device. Throws what the server says is wrong with it. */
   const change = async (id: string, what: What) => {
     if (trip === null) return;
@@ -173,12 +180,6 @@ export function PageActions({ initial }: PageActionsProps) {
     void sync();
     if (waiting.get().some((one) => one.id === id && one.problem !== null)) document.getElementById('sync')?.scrollIntoView();
   };
-  const shown = React.useMemo(() => {
-    if (trip === null) return null;
-    const data = preview(onlyFor(trip.itinerary), trip.id, changes);
-
-    return { ...data, part: data.only === null ? data.parts?.find(({ id }) => id === partId) ?? null : null };
-  }, [trip, changes, partId]);
   const part = shown?.part ?? null;
   const partEmpty = shown !== null && part !== null && !shown.items.some(({ plan }) => partOf(plan, parts, shown.lanes.map(({ id }) => id))?.id === part.id);
   const plans = React.useMemo(() => shown?.items.map((item) => item.plan) ?? [], [shown]);

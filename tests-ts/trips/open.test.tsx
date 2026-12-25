@@ -124,6 +124,18 @@ test('deciding how someone comes asks for the flight, for that person', async ()
   expect(['Benjamin', 'Katherine', 'Mary'].map((name) => (dialog.getByLabelText(name) as HTMLInputElement).checked)).toEqual([false, false, true]);
 });
 
+test('deciding again starts with the people a waiting plan left', async () => {
+  openQueue('1');
+  dropEverything();
+  const body = { ...tidy(item('United 2', 'm', '2027-02-13', { kind: 'flight' }).plan), decides: 'o2' };
+  queue({ id: 'p1', trip: 't1', tripTitle: '', names: {}, at: '', rev: 0, tried: false, problem: null, what: { is: 'add', body, sent: null } });
+  show({ itinerary: { ...data, open_items: [{ ...way, travelers: ['b', 'm'] }] } }, '?part=aspen');
+  fireEvent.click(screen.getByRole('button', { name: "Decide: Mary's way there" }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(['Benjamin', 'Katherine', 'Mary'].map((name) => (dialog.getByLabelText(name) as HTMLInputElement).checked)).toEqual([true, false, false]);
+  dropEverything();
+});
+
 test('what someone typed for a plan can be kept as not decided', async () => {
   show();
   fireEvent.click(screen.getByRole('button', { name: 'Add plan' }));

@@ -120,7 +120,25 @@ final class OpenItemsTest extends TestCase
         foreach (['Only Mary' => [$mary->id], 'Both' => [$ben->id, $mary->id], 'Everyone' => []] as $title => $people) {
             $c['trip']->openItems()->create(['title' => $title])->travelers()->attach($people);
         }
+        // Nobody is named on these, so they are for the people of their part.
+        foreach (["Mary's part" => [$mary->id], 'Both in a part' => [$ben->id, $mary->id]] as $title => $people) {
+            $part = $c['trip']->parts()->create(['name' => $title]);
+            $part->travelers()->attach($people);
+            $c['trip']->openItems()->create(['title' => $title, 'part_id' => $part->id]);
+        }
         $this->actingAs($c['benjamin'])->deleteJson("/travelers/{$mary->id}")->assertSuccessful();
-        self::assertSame([['Both', [$ben->id]], ['Everyone', []]], $this->open($c['trip']));
+        self::assertSame([['Both', [$ben->id]], ['Everyone', []], ['Both in a part', []]], $this->open($c['trip']));
+    }
+
+    public function test_what_is_open_in_a_part_that_is_removed_stays_with_its_people(): void
+    {
+        $c = $this->christmas();
+        [$ben, $mary] = [$c['travelers']['benjamin'], $c['travelers']['mary']];
+        $part = $c['trip']->parts()->create(['name' => 'Boston']);
+        $part->travelers()->attach([$ben->id]);
+        $c['trip']->openItems()->create(['title' => 'Hotel', 'part_id' => $part->id]);
+        $c['trip']->openItems()->create(['title' => 'Train', 'part_id' => $part->id])->travelers()->attach($mary);
+        $this->actingAs($c['mary'])->deleteJson("/parts/{$part->id}")->assertNoContent();
+        self::assertSame([['Hotel', [$ben->id]], ['Train', [$mary->id]]], $this->open($c['trip']));
     }
 }

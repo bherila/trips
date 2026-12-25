@@ -74,7 +74,7 @@ Something nobody has decided, such as where to stay, how someone gets there or w
 - `resources/js/trips/open.ts` decides what is listed where. The whole trip's page lists what is in no part, and the cards of the parts name the rest. A part's page lists its own, and `?traveler=<id>` what is that person's.
 - **Who is where** shows someone's bar with a dashed edge while a flight, train or drive for them to that part is open and they have none on the trip.
 
-**Decide** opens the form for a new plan with what is known. Saving it settles the item for the people the plan is for, and it stays open for the others, so that people can book one by one. A plan for everyone settles it for everyone. That also works without a connection: the plan carries the item's id as `decides`, which the server does not keep. An item that is gone by then is no reason to refuse the plan. If an open item is only for someone who leaves the trip, it goes with them. A forwarded booking does not settle anything by itself.
+**Decide** opens the form for a new plan with what is known. Saving it settles the item for the people the plan is for, and it stays open for the others, so that people can book one by one. A plan for everyone settles it for everyone. That also works without a connection: the plan carries the item's id as `decides`, which the server does not keep. An item that is gone by then is no reason to refuse the plan. If an open item is only for someone who leaves the trip, it goes with them. If its part is removed, it stays open for that part's people. A forwarded booking does not settle anything by itself.
 
 ## Columns
 
