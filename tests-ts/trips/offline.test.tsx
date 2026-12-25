@@ -60,6 +60,14 @@ describe('combining two changes', () => {
     expect(tidy({ ...car, kind: 'ride' })).not.toHaveProperty('renters');
   });
 
+  test('the part of the trip is kept by a page that does not know of any', () => {
+    expect(changedParts(body({ part_id: 'aspen' }), dinner)).toEqual([]);
+    expect(changedParts(dinner, body({ part_id: null }))).toEqual([]);
+    expect(combine(dinner, body({ title: 'Late dinner' }), body({ part_id: 'aspen' })).body).toEqual(body({ title: 'Late dinner', part_id: 'aspen' }));
+    expect(combine(dinner, body({ part_id: 'aspen' }), body({ part_id: 'slc' })).clashes).toEqual(['Part of the trip']);
+    expect(say(body({ part_id: 'aspen' }), 'Part of the trip', { aspen: 'Aspen' })).toBe('Aspen');
+  });
+
   test('a part is said in words', () => {
     expect(say(dinner, 'Dates and times', {})).toBe('2026-12-24 18:00');
     expect(say(body({ price_cents: 1250, currency: 'EUR' }), 'Price', {})).toBe('12.50 EUR');

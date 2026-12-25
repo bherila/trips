@@ -43,6 +43,17 @@ export interface TripProps {
   itinerary: ItineraryData;
 }
 
+/** A stretch of the trip, such as a city or a drive (App\Domain\Trips\Parts). */
+export interface TripPart {
+  id: string;
+  name: string;
+  /** Null, like the last day, while nobody has said when. */
+  starts_on: string | null;
+  ends_on: string | null;
+  /** By id. None means everyone. */
+  travelers: string[];
+}
+
 export type PlanKind = 'flight' | 'train' | 'drive' | 'lodging' | 'car' | 'ride' | 'event';
 
 /** App\Domain\Plans\PlanPresenter, the parts a form needs. */
@@ -66,6 +77,8 @@ export interface Plan {
   travelers: string[];
   /** Who rents the car, by id: several while that is not decided. Not there in a trip kept on this device from before cars had it. */
   renters?: string[];
+  /** The part of the trip someone chose for it. Null when its days and people say. */
+  part_id?: string | null;
   follows: boolean;
 }
 
@@ -137,11 +150,15 @@ export interface Lane extends Traveler {
 export interface ItineraryData {
   /** In the order people were added. */
   lanes: Lane[];
+  /** In the order they start. Not there in a trip kept on this device from before there were any. */
+  parts?: TripPart[];
   /** In the order they start. */
   items: Item[];
   slots: RideSlot[];
   /** The one traveler to show, or null for everyone. */
   only: string | null;
+  /** The one part to show. The page sets it, not the server. */
+  part?: TripPart | null;
 }
 
 export interface Comment { id: number; author: string; mine: boolean; body: string; at: string }

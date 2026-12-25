@@ -42,6 +42,12 @@ order in one transaction, through `SavePlan`, so a ride still follows its flight
 - It counts as one write, and has its own limit of 10 a minute.
 - There is no way to delete several plans at once: a deletion cannot be undone.
 
+## Parts of a trip
+
+`parts_create`, `parts_update` and `parts_delete` add, change and remove a part, and `trips_get` lists them. A plan's
+`part_id` is only the part someone chose for it. It is usually null, and then its days and people say, by
+the rules in [ITINERARY.md](ITINERARY.md). An app should send it only when those would be wrong.
+
 ## Flights
 
 A flight that an app adds has to name its airports by code and be in their time zones

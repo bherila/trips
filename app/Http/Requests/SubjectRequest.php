@@ -9,6 +9,7 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\Traveler;
 use App\Models\Trip;
+use App\Models\TripPart;
 use App\Models\User;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Http\FormRequest;
@@ -26,11 +27,11 @@ abstract class SubjectRequest extends FormRequest
         if (! $user instanceof User) {
             throw new AuthenticationException;
         }
-        foreach (['trip', 'plan', 'traveler', 'membership', 'comment', 'email'] as $name) {
+        foreach (['trip', 'plan', 'traveler', 'membership', 'comment', 'email', 'part'] as $name) {
             $record = $this->route($name);
             $trip = match (true) {
                 $record instanceof Trip => $record,
-                $record instanceof Plan, $record instanceof Traveler, $record instanceof Membership, $record instanceof Comment, $record instanceof ForwardedEmail => $record->trip,
+                $record instanceof Plan, $record instanceof Traveler, $record instanceof Membership, $record instanceof Comment, $record instanceof ForwardedEmail, $record instanceof TripPart => $record->trip,
                 default => null,
             };
             if ($trip !== null) {

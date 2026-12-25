@@ -19,6 +19,9 @@
         <button type="button" class="btn" data-action="calendar">Calendar</button>
         @if ($canEdit)
           <button type="button" class="btn" data-action="edit-trip">Edit trip</button>
+          @if ($view['parts'] === [])
+            <button type="button" class="btn" data-action="add-part">Add part</button>
+          @endif
           @if ($hasMail)
             <button type="button" class="btn" data-action="mail">Forward emails</button>
           @endif

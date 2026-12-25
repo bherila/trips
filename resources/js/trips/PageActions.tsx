@@ -15,22 +15,27 @@ import { save } from './offline/send';
 import { useStore } from './offline/store';
 import { arrivals, sync } from './offline/sync';
 import { newId, waiting, type What } from './offline/waiting';
+import { PartDialog } from './PartDialog';
+import { partOf } from './parts';
 import { PeopleDialog } from './PeopleDialog';
 import { PlanDialog } from './PlanDialog';
 import type { Draft } from './quick';
 import { RideDialog } from './RideDialog';
 import { SharedAiKeyDialog } from './SharedAiKeyDialog';
 import { TripDialog } from './TripDialog';
-import type { ItineraryData, PageProps, Plan, Ride } from './types';
+import { PartFoot, PartHead, Parts } from './TripParts';
+import type { ItineraryData, PageProps, Plan, Ride, TripPart } from './types';
 
 type Open =
   | { is: 'new-trip' | 'edit-trip' | 'people' | 'calendar' | 'mail' | 'ai-key' | 'shared-ai-key' }
-  | { is: 'plan'; plan: Plan | null; draft?: Draft; version: string | null; date: string }
+  | { is: 'plan'; plan: Plan | null; draft?: Draft; version: string | null; date: string; part?: TripPart | null }
+  | { is: 'part'; part: TripPart | null }
   | { is: 'ride'; ride: Ride; plan: Plan | null; version: string | null }
   | { is: 'delete-plan'; plan: Plan; version: string | null }
   | { is: 'confirm'; title: string; description: string; submit: string; url: string; leave: boolean };
 
 const NONE: string[] = [];
+const NO_PARTS: TripPart[] = [];
 
 const SIMPLE = ['new-trip', 'edit-trip', 'people', 'calendar', 'mail', 'ai-key', 'shared-ai-key'] as const;
 
@@ -40,6 +45,8 @@ function onlyFor(data: ItineraryData): ItineraryData {
 
   return data.only === null && data.lanes.some(({ id }) => id === asked) ? { ...data, only: asked } : data;
 }
+
+const askedPart = () => new URLSearchParams(window.location.search).get('part');
 
 interface PageActionsProps { initial: PageProps }
 
@@ -59,6 +66,27 @@ export function PageActions({ initial }: PageActionsProps) {
       // The connection went away. This page stays as it is until it is back.
       connection.set('offline');
     }
+  }, []);
+  const parts = props.page === 'trip' ? props.itinerary.parts ?? NO_PARTS : NO_PARTS;
+  const [partId, setPartId] = React.useState(askedPart);
+  React.useEffect(() => {
+    const go = () => setPartId(askedPart());
+    // Every part is already here, so its links change what is shown without a new page.
+    const click = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.('a[data-part]');
+      if (!(link instanceof HTMLAnchorElement) || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      window.history.pushState(null, '', link.href);
+      go();
+      window.scrollTo(0, 0);
+    };
+    document.addEventListener('click', click);
+    window.addEventListener('popstate', go);
+
+    return () => {
+      document.removeEventListener('click', click);
+      window.removeEventListener('popstate', go);
+    };
   }, []);
   const saved = async () => {
     await refresh();
@@ -80,10 +108,12 @@ export function PageActions({ initial }: PageActionsProps) {
       setNotice(null);
       const offline = connection.get() !== 'online';
       // A ride is also a plan, and those can be changed without a connection.
-      if (action === 'add-plan') setOpen({ is: 'plan', plan: null, version: null, date });
+      if (action === 'add-plan') setOpen({ is: 'plan', plan: null, version: null, date, part: parts.find((one) => one.id === button.dataset.part) ?? null });
       else if (action === 'add-like' && draft) setOpen({ is: 'plan', plan: null, draft: JSON.parse(draft) as Draft, version: null, date });
       else if (plan && (action === 'edit-plan' || (offline && action === 'ride'))) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, version, date });
       else if (offline && action !== '') setNotice('That needs a connection. You can still add and change plans, and comment.');
+      else if (action === 'add-part') setOpen({ is: 'part', part: null });
+      else if (action === 'edit-part') setOpen({ is: 'part', part: parts.find((one) => one.id === button.dataset.id) ?? null });
       else if (simple) setOpen({ is: simple });
       else if (action === 'ride' && ride) setOpen({ is: 'ride', ride: JSON.parse(ride) as Ride, plan: plan ? JSON.parse(plan) as Plan : null, version });
       else if (action === 'remove-ai-key') {
@@ -113,7 +143,7 @@ export function PageActions({ initial }: PageActionsProps) {
     document.addEventListener('click', click);
 
     return () => document.removeEventListener('click', click);
-  }, [refresh]);
+  }, [refresh, parts]);
 
   // An email being read finishes on its own, so look again while one is.
   React.useEffect(() => {
@@ -128,13 +158,20 @@ export function PageActions({ initial }: PageActionsProps) {
   /** Saves a change to a plan, or keeps it on this device. Throws what the server says is wrong with it. */
   const change = async (id: string, what: What) => {
     if (trip === null) return;
-    const names = Object.fromEntries(trip.travelers.map((traveler) => [traveler.id, traveler.name]));
+    const names = Object.fromEntries([...trip.travelers, ...parts].map(({ id: key, name }) => [key, name]));
     if (await save({ id, trip: trip.id, tripTitle: trip.title, names, at: new Date().toISOString(), rev: 0, tried: false, problem: null, what })) return saved();
     close();
     void sync();
     if (waiting.get().some((one) => one.id === id && one.problem !== null)) document.getElementById('sync')?.scrollIntoView();
   };
-  const shown = React.useMemo(() => (trip === null ? null : preview(onlyFor(trip.itinerary), trip.id, changes)), [trip, changes]);
+  const shown = React.useMemo(() => {
+    if (trip === null) return null;
+    const data = preview(onlyFor(trip.itinerary), trip.id, changes);
+
+    return { ...data, part: data.only === null ? data.parts?.find(({ id }) => id === partId) ?? null : null };
+  }, [trip, changes, partId]);
+  const part = shown?.part ?? null;
+  const partEmpty = shown !== null && part !== null && !shown.items.some(({ plan }) => partOf(plan, parts, shown.lanes.map(({ id }) => id))?.id === part.id);
   const plans = React.useMemo(() => shown?.items.map((item) => item.plan) ?? [], [shown]);
   const days = document.getElementById('itinerary');
 
@@ -144,7 +181,10 @@ export function PageActions({ initial }: PageActionsProps) {
         <>
           {/* The server says this when it made the page for one traveler. */}
           {shown.only !== trip?.itinerary.only && <p className='mt-4'>Only {shown.lanes.find(({ id }) => id === shown.only)?.name}'s plans. <a href={base} className='no-print'>Show everyone's</a></p>}
+          {part !== null && <PartHead part={part} data={shown} base={base} canEdit={trip?.canEdit ?? false} />}
+          {part === null && shown.only === null && parts.length > 0 && <Parts data={shown} base={base} canEdit={trip?.canEdit ?? false} />}
           <Itinerary data={shown} base={base} me={trip?.me ?? null} lastDay={trip?.days.last ?? null} />
+          {part !== null && <PartFoot part={part} canEdit={trip?.canEdit ?? false} empty={partEmpty} several={shown.lanes.length > 1} />}
         </>,
         days,
       )}
@@ -175,12 +215,24 @@ export function PageActions({ initial }: PageActionsProps) {
           me={trip.me}
           plans={plans}
           recent={trip.airports ?? NONE}
+          parts={parts}
+          part={open.part ?? null}
           zone={trip.zone}
           onClose={close}
           onSave={(body) => (open.plan
             ? change(open.plan.id, { is: 'edit', before: tidy(open.plan), body, version: open.version, sent: null })
             : change(newId(), { is: 'add', body, sent: null }))}
           onDelete={() => { if (open.plan) setOpen({ is: 'delete-plan', plan: open.plan, version: open.version }); }}
+        />
+      )}
+      {open?.is === 'part' && trip && (
+        <PartDialog
+          part={open.part}
+          base={base}
+          travelers={trip.travelers}
+          onClose={close}
+          onSaved={saved}
+          onRemove={() => { if (open.part) setOpen({ is: 'confirm', title: `Remove ${open.part.name}?`, description: 'Its plans stay on the trip.', submit: 'Remove', url: `/parts/${open.part.id}`, leave: false }); }}
         />
       )}
       {open?.is === 'delete-plan' && (

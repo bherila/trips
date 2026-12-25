@@ -11,6 +11,7 @@ use App\Http\Controllers\ForwardedEmailController;
 use App\Http\Controllers\JoinController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\OfflineController;
+use App\Http\Controllers\PartController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\SharedAiKeyController;
 use App\Http\Controllers\TravelerController;
@@ -85,6 +86,10 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/trips/{trip}/travelers', [TravelerController::class, 'store'])->name('trips.travelers.store');
     Route::put('/travelers/{traveler}', [TravelerController::class, 'update'])->name('travelers.update');
     Route::delete('/travelers/{traveler}', [TravelerController::class, 'destroy'])->middleware('throttle:ride-news')->name('travelers.destroy');
+
+    Route::post('/trips/{trip}/parts', [PartController::class, 'store'])->name('trips.parts.store');
+    Route::put('/parts/{part}', [PartController::class, 'update'])->name('parts.update');
+    Route::delete('/parts/{part}', [PartController::class, 'destroy'])->name('parts.destroy');
 
     Route::put('/plans/{plan}', [PlanController::class, 'update'])->middleware('throttle:ride-news')->name('plans.update');
     Route::delete('/plans/{plan}', [PlanController::class, 'destroy'])->middleware('throttle:ride-news')->name('plans.destroy');

@@ -99,7 +99,7 @@ final class TripController extends Controller
                 'me' => $viewer->traveler()?->id,
                 'zone' => $view['zone'],
                 'airports' => $viewer->canEdit() ? RecentAirports::of($user) : [],
-                'itinerary' => ['lanes' => $view['lanes'], 'items' => $view['items'], 'slots' => $view['slots'], 'only' => $only?->id],
+                'itinerary' => ['lanes' => $view['lanes'], 'parts' => $view['parts'], 'items' => $view['items'], 'slots' => $view['slots'], 'only' => $only?->id],
             ],
         ]);
     }

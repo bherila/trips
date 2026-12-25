@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  *
  * @phpstan-import-type PlanArray from PlanPresenter
  * @phpstan-import-type LegArray from Leg
+ * @phpstan-import-type PartArray from Parts
  *
  * @phpstan-type Ride array{plan_id: string, edge: 'end'|'start', ride_id: string|null, version: string, title: string, detail: string, choice: string, driver_id: string|null, driver_name: string|null, route: string|null, drivers: list<array{id: string, name: string}>}
  * @phpstan-type Slot array{plan_id: string, edge: 'end'|'start', text: string, open: bool, who: string, ride: Ride|null, travelers: list<string>}
@@ -27,14 +28,14 @@ use Illuminate\Support\Carbon;
  * @phpstan-type Edge array{at: string|null, on: string|null}
  * @phpstan-type LaneArray array{id: string, name: string, detail: string, from: Edge, until: Edge, homeward: bool}
  * @phpstan-type Gap array{plan_id: string, message: string, detail: string}
- * @phpstan-type View array{lanes: list<LaneArray>, items: list<Item>, slots: list<Slot>, gaps: list<Gap>, zone: string|null, together: string|null}
+ * @phpstan-type View array{lanes: list<LaneArray>, parts: list<PartArray>, items: list<Item>, slots: list<Slot>, gaps: list<Gap>, zone: string|null, together: string|null}
  */
 final class Itinerary
 {
     /** @return View */
     public static function build(Viewer $viewer): array
     {
-        $trip = $viewer->mustSee()->trip->loadMissing('travelers');
+        $trip = $viewer->mustSee()->trip->loadMissing(['travelers', 'parts.travelers']);
         $plans = $trip->plans()->with('travelers')->orderBy('starts_at')->orderBy('id')->get();
         $days = TripDays::fromPlans($trip, $plans);
         $lanes = Lane::all($trip, $plans, $days);
@@ -48,6 +49,7 @@ final class Itinerary
 
         return [
             'lanes' => array_values(array_map(self::lane(...), $lanes)),
+            'parts' => Parts::of($trip),
             'items' => array_map(fn (Plan $plan): array => self::item($plan, $viewer, $rides[$plan->id] ?? null), array_values($plans->all())),
             'slots' => self::slots($transfers, $viewer, count($lanes)),
             'gaps' => array_map(self::gap(...), array_values(array_filter($transfers, fn (Transfer $t): bool => $t->isMissing(count($lanes))))),

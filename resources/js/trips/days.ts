@@ -1,4 +1,5 @@
 import { addDays, airportCode, isJourney } from './legs';
+import { partOf, peopleOf } from './parts';
 import type { Item, ItineraryData, Lane, RideSlot } from './types';
 
 /**
@@ -41,8 +42,8 @@ export interface Day {
 }
 
 const format = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date}T00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...options });
-const monthDay = (date: string) => format(date, { month: 'short', day: 'numeric' });
-const weekday = (date: string) => format(date, { weekday: 'short' });
+export const monthDay = (date: string) => format(date, { month: 'short', day: 'numeric' });
+export const weekday = (date: string) => format(date, { weekday: 'short' });
 
 export function joinNames(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
@@ -129,17 +130,24 @@ export function bestOrder(people: string[], plans: string[][]): string[] {
   return best;
 }
 
-/** Every day with something on it, and each stretch of days between them without. */
-export function layOut({ lanes, items, slots, only }: ItineraryData): Day[] {
+/**
+ * Every day with something on it, and each stretch of days between them without. Of one part, only its
+ * plans and people: how they got there, before it, still says who shares a column.
+ */
+export function layOut({ lanes: all, items: every, parts = [], part = null, slots, only }: ItineraryData): Day[] {
+  const everyone = all.map(({ id }) => id);
+  const items = part === null ? every : every.filter(({ plan }) => partOf(plan, parts, everyone)?.id === part.id);
+  const on = part === null ? everyone : [...peopleOf(part, everyone), ...items.flatMap(({ plan }) => plan.travelers)];
+  const lanes = all.filter(({ id }) => on.includes(id));
   const ids = lanes.map(({ id }) => id);
   /** In the order people were added. A plan for nobody in particular is for everyone. */
   const covers = (travelers: string[]) => (travelers.length === 0 ? lanes : lanes.filter(({ id }) => travelers.includes(id)));
   const order = bestOrder(ids, items.map(({ plan }) => covers(plan.travelers).map(({ id }) => id)));
-  const travels = items.filter(({ plan }) => isJourney(plan.kind));
+  const travels = every.filter(({ plan }) => isJourney(plan.kind));
   // One flight that someone has two plans for, such as their own booking and the family's, counts once.
   const legs = new Map(ids.map((id) => [id, [...new Map(travels.filter(({ plan }) => covers(plan.travelers).some((lane) => lane.id === id)).map((leg) => [journey(leg), leg])).values()]]));
   // The colour follows the order people were added, so it stays put when columns move.
-  const tone = (people: Lane[]) => Math.max(0, lanes.findIndex((lane) => people.includes(lane))) % 4 + 1;
+  const tone = (people: Lane[]) => Math.max(0, all.findIndex((lane) => people.includes(lane))) % 4 + 1;
 
   const columnsOn = (day: string): Column[] => {
     const groups = new Map<string, string[]>();

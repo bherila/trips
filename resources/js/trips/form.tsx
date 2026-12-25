@@ -3,6 +3,7 @@ import * as React from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 import { ApiError } from './api';
+import type { Traveler } from './types';
 
 const control = 'w-full min-h-9 rounded-md border border-input bg-card px-3 py-1.5 text-base text-foreground sm:text-sm focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive';
 
@@ -64,6 +65,22 @@ export function CheckField({ label, ...input }: CheckFieldProps) {
       <input type='checkbox' className='size-4 accent-primary' {...input} />
       {label}
     </label>
+  );
+}
+
+interface PeopleProps { legend: string; hint: string; travelers: Traveler[]; chosen: string[]; error: string | undefined; onChange: (chosen: string[]) => void }
+
+/** Chooses some of the trip's travelers. */
+export function People({ legend, hint, travelers, chosen, error, onChange }: PeopleProps) {
+  return (
+    <fieldset>
+      <legend className='text-sm font-medium'>{legend}</legend>
+      <div className='text-sm text-muted-foreground'>{hint}</div>
+      <div className='flex flex-wrap gap-x-5'>
+        {travelers.map(({ id, name }) => <CheckField key={id} label={name} checked={chosen.includes(id)} onChange={(event) => onChange(event.target.checked ? [...chosen, id] : chosen.filter((other) => other !== id))} />)}
+      </div>
+      {error && <div className='text-sm text-destructive'>{error}</div>}
+    </fieldset>
   );
 }
 

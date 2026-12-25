@@ -185,6 +185,9 @@ describe('the service worker', () => {
     down();
     expect((await visit('/')).body).toContain('/trips');
     expect((await visit(`/trips/${ONE}?traveler=x`)).body).toContain(`/trips/${ONE}`);
+    // Every part of a trip is in its page, so opening one keeps no second copy that could be older.
+    expect((await visit(`/trips/${ONE}?part=x`)).body).toContain(`/trips/${ONE}`);
+    expect(pages().filter((page) => page.includes('part='))).toEqual([]);
     expect((await visit(`/trips/${OLD}`)).body).toContain('/offline');
     expect((await visit('/settings')).body).toContain('/offline');
   });

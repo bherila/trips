@@ -8,7 +8,8 @@ What a trip's page shows, and the rules behind it. Change these rules and the co
 |---|---|
 | `App\Domain\Trips\Itinerary` | What there is to show: plans the person may see (through `PlanPresenter`), who is there when, and where a ride could go or is missing |
 | `resources/js/trips/days.ts` | Where it goes: days, columns, who shares a column, red-eyes. Plain functions with no page, tested in `tests-ts/trips/itinerary.test.tsx` |
-| `resources/js/trips/Itinerary.tsx` | How it looks |
+| `resources/js/trips/parts.ts` | Which part of the trip a plan is in, and who is on which part on which day. Tested in `tests-ts/trips/parts.test.tsx` |
+| `resources/js/trips/Itinerary.tsx`, `TripParts.tsx` | How it looks |
 
 The server puts the itinerary in the page's `data-props`. The browser lays it out, so the days need JavaScript. Private details never leave the server, so nothing in the browser hides them.
 
@@ -17,7 +18,7 @@ The server puts the itinerary in the page's `data-props`. The browser lays it ou
 - A plan is on the local date of the place where it starts.
 - Days without plans between two others are one entry: "Mon to Wed, Nothing planned".
 - Within a day, plans are in order of time. One without a time comes first.
-- A trip's own dates follow its first and last plan unless someone sets them (`TripDays`).
+- A trip's own dates follow its first and last plan, or its parts where those go further, unless someone sets them (`TripDays`).
 
 ### Red-eyes
 
@@ -27,6 +28,40 @@ A flight, train or drive that arrives on a later local date than it leaves is on
 - **The day it arrives** has a short card, "6:59 AM EST, United 649 lands at EWR", and the place for a ride from there.
 
 A flight that arrives on the same date, or the date before across the date line, is one card on the day it leaves, with both rides around it.
+
+## Parts
+
+A trip can have parts: stretches of it, such as a city or a drive, each with its own days and people. They are optional, and a trip without any looks as if there were no such thing. There is one level: a part has no parts.
+
+- A part needs only a name. It has both days or neither, and up to 20 make a trip. No people named means everyone, as with a plan.
+- Parts may overlap, and usually do on the day people move on. Plans can be outside every part, and a part can be empty.
+- People who can edit the trip add and change parts, on the page or through an AI app. That needs a connection. Removing one leaves its plans on the trip. A part only for someone who leaves the trip goes with them, because without them it would be for everyone.
+
+### What the page shows
+
+- **The whole trip** has a card for each part (its days, its people and what is planned in a line), who is where, and then all days as they are without parts.
+- **Who is where** has a row for each person and a column for each day. A day that is in two of someone's parts is the later one's. Someone who lands after their part began is there from then. After four parts the colours come back, and then each part has a number too.
+- **One part** (`?part=<id>`) has only its plans and people. Whoever came together before it began still shares a column. The browser opens it without a new page, so the server ignores the address, and the copy kept for use offline is always the whole trip.
+- `?traveler=<id>` shows one person's plans for the whole trip.
+
+### Which part a plan is in
+
+Its days and people say, so nobody has to sort plans. The plan touches the days of the part, and someone it is for is on it. If that is so for several parts, the first of these that differs decides:
+
+1. The part has begun when the plan starts, so a car kept for two cities is in the first, and a red-eye is where it lands.
+2. It shares the most days, so a stay is where its nights are.
+3. More of the plan's people are on it.
+4. Fewer others are on it, so the drive on for some is not in the part for everyone.
+5. It begins later: what is new that day is where people go.
+
+Someone can choose another part in the plan's form. A choice is saved only when it is not what the rules say, so that a plan otherwise moves with its dates. A plan added on a part's page starts with that part's people and first day, and stays in it whatever its dates.
+
+### Who is there when
+
+- Someone's own dates come first. Then their parts say: from the first day of their first part to the last day of their last. What they have for themselves before or after counts too, such as a flight the day before. Flights and trains narrow it, as they do without parts.
+- So people without a flight yet are there only for their parts, and the page says rightly when everyone is together.
+- Parts cannot say it while one of someone's own has no dates, or when every part is for everyone. The trip's days then count, as without parts.
+- Someone's only flight is the one home when it is nearer the end of their parts than the beginning.
 
 ## Columns
 
@@ -65,7 +100,7 @@ At the top each column also has where its people come from and their dates, once
 A drive is people on the trip driving themselves from one part of it to another, such as Denver to Aspen. It has its own kind, because a ride is a taxi, a pick-up or public transit, and a rental car is a booking with a pick-up and a return.
 
 - Each car is a drive of its own, for the people in it. Those staying overnight on the way add one drive for each day.
-- It decides who shares a column. It does not decide who is there when, nor whether someone's only flight is the one home: that is from flights, trains and people's own dates.
+- It decides who shares a column. It does not decide who is there when, nor whether someone's only flight is the one home: that is from flights, trains, parts and people's own dates.
 - Nobody needs a ride to or from it. One that starts soon after a flight lands, or before one leaves, is the ride from or to the airport for those in it.
 - Without a name of its own it is called "Drive to" and its destination. From and To suggest the places of the trip's other journeys, so that they are written the same way.
 - An email cannot confirm a drive, so the reader does not look for one.
