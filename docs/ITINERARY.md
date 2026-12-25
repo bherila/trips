@@ -46,9 +46,9 @@ A trip can have parts: stretches of it, such as a city or a drive, each with its
 
 ### Which part a plan is in
 
-Its days and people say, so nobody has to sort plans. The plan touches the days of the part, and someone it is for is on it. If that is so for several parts, the first of these that differs decides:
+Its days and people say, so nobody has to sort plans. The plan touches the days of the part, and someone it is for is on it, or nobody is named on the trip yet. If that is so for several parts, the first of these that differs decides:
 
-1. The part has begun when the plan starts, so a car kept for two cities is in the first, and a red-eye is where it lands.
+1. The part has the day the plan begins, so a car kept for two cities is in the first. For a flight, train or drive it is the day it arrives, so a red-eye is where it lands.
 2. It shares the most days, so a stay is where its nights are.
 3. More of the plan's people are on it.
 4. Fewer others are on it, so the drive on for some is not in the part for everyone.

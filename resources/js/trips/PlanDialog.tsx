@@ -179,7 +179,7 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, pa
   const chosen = form.travelers ?? (isPersonal(form.kind) && me !== null ? [me] : []);
 
   /** The part it is in unless someone says otherwise. */
-  const theirPart = usualPart({ start_date: form.start_date, end_date: words.end === null ? null : endsOn || null, travelers: chosen }, parts, travelers.map(({ id }) => id));
+  const theirPart = usualPart({ kind: form.kind, start_date: form.start_date, end_date: words.end === null ? null : endsOn || null, travelers: chosen }, parts, travelers.map(({ id }) => id));
 
   const set = (name: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     let { value } = event.target;

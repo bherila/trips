@@ -1,5 +1,5 @@
 import { joinNames, monthDay, weekday } from './days';
-import { addDays } from './legs';
+import { addDays, isJourney } from './legs';
 import type { Item, Lane, Plan, TripPart } from './types';
 
 /** The parts of a trip, such as a city or a drive. The rules are in docs/ITINERARY.md: change both together. */
@@ -16,24 +16,27 @@ const earlier = (a: string, b: string) => (a < b ? a : b);
 export const peopleOf = (part: Pick<TripPart, 'travelers'>, everyone: string[]) => (part.travelers.length === 0 ? everyone : part.travelers);
 
 /** What decides which part a plan is in. */
-type Where = Pick<Plan, 'start_date' | 'end_date' | 'travelers'>;
+type Where = Pick<Plan, 'kind' | 'start_date' | 'end_date' | 'travelers'>;
 
 /**
  * The part a plan is in by its days and people: one that its days touch and that someone on it is on. Of
- * several, the best one starts before the plan does, shares the most days with it, has all of its people
- * and few others, and is the later one: on the day people move on, what is new is where they go.
+ * several, the best one has the day it begins, or for a journey the day it arrives. Then it is the one that
+ * shares the most days with it, has all of its people and few others, and is the later one: on the day
+ * people move on, what is new is where they go.
  */
 export function usualPart(plan: Where, parts: TripPart[], everyone: string[]): TripPart | null {
   const last = plan.end_date !== null && plan.end_date > plan.start_date ? plan.end_date : plan.start_date;
   const whose = plan.travelers.length === 0 ? everyone : plan.travelers;
+  const day = isJourney(plan.kind) ? last : plan.start_date;
   let best: { part: TripPart; score: number[] } | null = null;
   for (const part of parts) {
     if (part.starts_on === null || part.ends_on === null) continue;
     const shared = days(later(plan.start_date, part.starts_on), earlier(last, part.ends_on));
     const on = peopleOf(part, everyone);
     const theirs = whose.filter((id) => on.includes(id)).length;
-    if (shared < 1 || theirs === 0) continue;
-    const score = [plan.start_date >= part.starts_on ? 1 : 0, shared, theirs, -on.length, Date.parse(part.starts_on)];
+    // Before anyone is on the trip, everything is for everyone.
+    if (shared < 1 || (theirs === 0 && whose.length > 0)) continue;
+    const score = [part.starts_on <= day && day <= part.ends_on ? 1 : 0, shared, theirs, -on.length, Date.parse(part.starts_on)];
     const better = best === null ? 1 : score.map((value, i) => value - (best?.score[i] ?? 0)).find((by) => by !== 0) ?? 0;
     if (better > 0) best = { part, score };
   }

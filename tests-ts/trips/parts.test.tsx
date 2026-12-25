@@ -57,6 +57,25 @@ test('a plan is in the part that its days and people fit best', () => {
   expect(partOf({ ...skiing.plan, part_id: 'gone' }, parts, everyone)).toBe(aspen);
 });
 
+test('a journey through the night is in the part where it arrives, and a stay in the one where it begins', () => {
+  const cities = [part('sf', 'San Francisco', '2027-02-10', '2027-02-12', ''), part('ny', 'New York', '2027-02-13', '2027-02-16', '')];
+  const where = (kind: Plan['kind'], start: string, end: string) => usualPart(item('Plan', '', start, end, { kind }).plan, cities, everyone)?.id ?? null;
+  expect(where('flight', '2027-02-12', '2027-02-13')).toBe('ny');
+  expect(where('drive', '2027-02-12', '2027-02-13')).toBe('ny');
+  expect(where('car', '2027-02-12', '2027-02-13')).toBe('sf');
+  // The one home lands after the last part, and is in it all the same.
+  expect(where('flight', '2027-02-16', '2027-02-17')).toBe('ny');
+  // The part page has the landing.
+  const redEye = item('Red-eye', '', '2027-02-12', '2027-02-13', { kind: 'flight', start_place: 'SFO', end_place: 'JFK' });
+  expect(layOut({ ...data, parts: cities, items: [redEye], part: cities[1]! }).flatMap(({ key, entries }) => entries.map(({ is }) => `${key} ${is}`))).toEqual(['2027-02-12 plan', '2027-02-13 landing']);
+});
+
+test('a trip nobody has said they are going on has its plans in its parts', () => {
+  const place = part('aspen', 'Aspen', '2027-02-13', '2027-02-18', '');
+  expect(usualPart(skiing.plan, [place], [])).toBe(place);
+  expect(layOut({ ...data, lanes: [], parts: [place], items: [skiing], part: place }).flatMap(({ entries }) => entries)).toHaveLength(1);
+});
+
 test('who is where goes by the parts, and from when people land', () => {
   const chart = whereabouts([...parts, part('later', 'Later', null, null, '')], lanes)!;
   expect(chart.days).toHaveLength(11);
