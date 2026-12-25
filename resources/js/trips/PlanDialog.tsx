@@ -4,20 +4,21 @@ import { AirportField, type Suggested } from './AirportField';
 import { FormDialog, MoreFields, People, SelectField, TextAreaField, TextField } from './form';
 import { type Airport, airportCode, airportIn, dayWords, endDate, findAirports, isJourney, loadAirportNames, loadAirports, moment, tripAirports } from './legs';
 import { type PlanBody, tidy } from './offline/changes';
+import type { OpenDraft } from './OpenItemDialog';
 import { peopleOf, usualPart } from './parts';
 import type { Draft } from './quick';
-import type { Plan, PlanKind, Traveler, TripPart } from './types';
+import { KIND_NAMES, type OpenItem, type Plan, type PlanKind, type Traveler, type TripPart } from './types';
 
-interface Words { name: string; title: string; example: string; start: string; end: string | null; from: string; to: string | null; provider: string | null }
+interface Words { title: string; example: string; start: string; end: string | null; from: string; to: string | null; provider: string | null }
 
 const KINDS: Record<PlanKind, Words> = {
-  flight: { name: 'Flight', title: 'Flight', example: 'United 1234', start: 'Departs', end: 'Arrives', from: 'From', to: 'To', provider: 'Airline' },
-  train: { name: 'Train', title: 'Train', example: 'Northeast Regional 171', start: 'Departs', end: 'Arrives', from: 'From', to: 'To', provider: 'Railway' },
-  drive: { name: 'Drive', title: 'Name', example: 'Drive to Aspen', start: 'Leaves', end: 'Arrives', from: 'From', to: 'To', provider: 'Car' },
-  lodging: { name: 'Place to stay', title: 'Name', example: 'Hotel or rental', start: 'Check in', end: 'Check out', from: 'Address', to: null, provider: 'Booked with' },
-  car: { name: 'Rental car', title: 'Car', example: 'Compact SUV', start: 'Pick up', end: 'Return', from: 'Pick-up place', to: 'Return place', provider: 'Company' },
-  ride: { name: 'Ride', title: 'Ride', example: 'Pick up from the airport', start: 'Starts', end: null, from: 'From', to: 'To', provider: 'Driver or company' },
-  event: { name: 'Event', title: 'Name', example: 'Christmas Eve dinner', start: 'Starts', end: 'Ends', from: 'Place', to: null, provider: null },
+  flight: { title: 'Flight', example: 'United 1234', start: 'Departs', end: 'Arrives', from: 'From', to: 'To', provider: 'Airline' },
+  train: { title: 'Train', example: 'Northeast Regional 171', start: 'Departs', end: 'Arrives', from: 'From', to: 'To', provider: 'Railway' },
+  drive: { title: 'Name', example: 'Drive to Aspen', start: 'Leaves', end: 'Arrives', from: 'From', to: 'To', provider: 'Car' },
+  lodging: { title: 'Name', example: 'Hotel or rental', start: 'Check in', end: 'Check out', from: 'Address', to: null, provider: 'Booked with' },
+  car: { title: 'Car', example: 'Compact SUV', start: 'Pick up', end: 'Return', from: 'Pick-up place', to: 'Return place', provider: 'Company' },
+  ride: { title: 'Ride', example: 'Pick up from the airport', start: 'Starts', end: null, from: 'From', to: 'To', provider: 'Driver or company' },
+  event: { title: 'Name', example: 'Christmas Eve dinner', start: 'Starts', end: 'Ends', from: 'Place', to: null, provider: null },
 };
 
 const hereZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -108,18 +109,31 @@ interface Props {
   /** The trip's parts, and the one a new plan is added in. */
   parts: TripPart[];
   part: TripPart | null;
+  /** What was not decided until this new plan. */
+  decides: OpenItem | null;
   /** Where the trip is. This device's zone is only a guess for a trip somewhere else. */
   zone: string | null;
   onClose: () => void;
   /** Saves it, or keeps it on this device until there is a connection. */
   onSave: (body: PlanBody) => Promise<void>;
   onDelete: () => void;
+  /** Keeps what was typed as something not decided. Null when that cannot be. */
+  onUndecided: ((typed: OpenDraft) => void) | null;
 }
 
-export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, parts, part, zone, onClose, onSave, onDelete }: Props) {
+export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, parts, part, decides, zone, onClose, onSave, onDelete, onUndecided }: Props) {
   const [typed, setTyped] = React.useState(() => {
     const like = initial(plan ?? draft?.body ?? null, date, zone ?? hereZone);
-    const now = part === null ? like : { ...like, part_id: part.id, travelers: peopleOf(part, []) };
+    const there = part === null ? like : { ...like, part_id: part.id, travelers: peopleOf(part, []) };
+    const kind = decides?.kind ?? there.kind;
+    const now = decides === null ? there : {
+      ...there,
+      kind,
+      // A flight or train is called by its number, and a drive by where it goes.
+      title: isJourney(kind) ? '' : decides.title,
+      notes: decides.notes ?? '',
+      travelers: decides.travelers.length > 0 ? decides.travelers : there.travelers,
+    };
 
     return endsSoon(now.kind) && now.end_date === usualEnd(now) ? { ...now, end_date: null } : now;
   });
@@ -163,7 +177,7 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, pa
   const places = React.useMemo(() => [...new Set(plans.filter(({ kind }) => isJourney(kind)).flatMap(({ start_place, end_place }) => [start_place, end_place]))].filter((name) => name !== null && name !== ''), [plans]) as string[];
   const words = KINDS[typed.kind];
   /** Seldom changed, so it goes with the rest of what most people skip. */
-  const kindKnown = plan !== null || draft !== null;
+  const kindKnown = plan !== null || draft !== null || (decides !== null && decides.kind !== null);
   const travels = isJourney(typed.kind);
   const drives = typed.kind === 'drive';
   const soon = endsSoon(typed.kind);
@@ -233,13 +247,14 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, pa
       ...(travelers.length > 1 ? { travelers: chosen, renters } : {}),
       // Its days and people say so already, and still will when they change.
       ...(parts.length > 0 ? { part_id: part_id === theirPart?.id ? null : part_id } : {}),
+      ...(decides === null ? {} : { decides: decides.id }),
     };
     await onSave(tidy(body));
   };
 
   const kind = (
     <SelectField label='Kind' {...field('kind')}>
-      {Object.entries(KINDS).map(([value, { name }]) => <option key={value} value={value}>{name}</option>)}
+      {Object.entries(KIND_NAMES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
     </SelectField>
   );
   /** What the form worked out for one end. Pressing it shows the fields that set it. */
@@ -301,14 +316,17 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, pa
 
   return (
     <FormDialog
-      title={plan ? `Edit ${words.name.toLowerCase()}` : draft?.title ?? 'Add plan'}
+      title={plan ? `Edit ${KIND_NAMES[form.kind].toLowerCase()}` : draft?.title ?? 'Add plan'}
       {...(draft?.description ? { description: draft.description } : {})}
       {...(plan?.follows ? { description: 'This ride moves when the flight or train moves. Changing its start time here stops that.' } : {})}
+      {...(decides ? { description: `Decides “${decides.title}”${travelers.length > 1 ? ' for the people it is for' : ''}.` } : {})}
       submit={plan ? 'Save' : 'Add'}
       onClose={onClose}
       onSubmit={save}
       onErrors={setErrors}
-      extra={plan && <button type='button' className='btn sm:mr-auto' onClick={onDelete}>Delete</button>}
+      extra={plan
+        ? <button type='button' className='btn sm:mr-auto' onClick={onDelete}>Delete</button>
+        : draft === null && decides === null && onUndecided !== null && <button type='button' className='btn sm:mr-auto' onClick={() => onUndecided({ title: form.title.trim(), kind: form.kind, notes: form.notes || null, part_id: form.part_id, travelers: chosen })}>Not decided yet</button>}
     >
       <div className='grid grid-cols-2 gap-3'>
         {!kindKnown && kind}

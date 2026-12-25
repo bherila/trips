@@ -1,5 +1,6 @@
 import * as React from 'react';
 
+import { questions, unsureHow } from './open';
 import { datesOf, gist, partOf, partTone, type Stay, whereabouts, whoOf } from './parts';
 import type { ItineraryData, TripPart } from './types';
 
@@ -14,6 +15,7 @@ export function Parts({ data, base, canEdit }: PartsProps) {
 
     return new Map(parts.map((part) => [part.id, items.filter(({ plan }) => partOf(plan, parts, ids)?.id === part.id)]));
   }, [items, lanes, parts]);
+  const open = React.useMemo(() => questions(data), [data]);
 
   return (
     <>
@@ -32,14 +34,30 @@ export function Parts({ data, base, canEdit }: PartsProps) {
                 </span>
                 <span className='block text-sm'>{datesOf(part)}{everyone.length > 1 && ` · ${whoOf(part, lanes)}`}</span>
                 <span className='mt-1 block break-words'>{gist(plans.get(part.id) ?? [])}</span>
+                <Asks titles={open.filter((one) => one.part?.id === part.id).map(({ title }) => title)} />
               </a>
             </li>
           ))}
         </ul>
       </section>
       {everyone.length > 1 && <WhoIsWhere data={data} />}
-      {items.length > 0 && <h2 className='mt-10 text-lg font-medium'>All days</h2>}
     </>
+  );
+}
+
+/** Most of them on one card. */
+const ASKS = 3;
+
+/** What is not decided about a part. */
+function Asks({ titles }: { titles: string[] }) {
+  if (titles.length === 0) return null;
+  const shown = titles.slice(0, titles.length === ASKS + 1 ? ASKS + 1 : ASKS);
+
+  return (
+    <span className='mt-1 flex flex-wrap gap-1.5'>
+      {shown.map((title, i) => <span key={i} className='part-ask'>Not decided: {title}</span>)}
+      {titles.length > shown.length && <span className='part-ask'>and {titles.length - shown.length} more</span>}
+    </span>
   );
 }
 
@@ -50,8 +68,9 @@ const month = (day: { day: string } | undefined) => day?.day.split(' ')[0] ?? ''
 const DATES = 11;
 
 /** Rows of people and columns of days. SVG, because its geometry needs no inline styles. */
-function WhoIsWhere({ data: { parts = [], lanes } }: { data: ItineraryData }) {
-  const chart = React.useMemo(() => whereabouts(parts, lanes), [parts, lanes]);
+function WhoIsWhere({ data }: { data: ItineraryData }) {
+  const { parts = [], lanes } = data;
+  const chart = React.useMemo(() => whereabouts(data.parts ?? [], data.lanes, unsureHow(data)), [data]);
   if (chart === null) return null;
   const { days, people } = chart;
   const share = (count: number) => `${(count / days.length * 100).toFixed(3)}%`;
@@ -92,6 +111,12 @@ function WhoIsWhere({ data: { parts = [], lanes } }: { data: ItineraryData }) {
             {number(part) !== null && `${number(part)}. `}{part.name}
           </li>
         ))}
+        {people.some(({ stays }) => stays.some(({ unsure }) => unsure)) && (
+          <li className='flex items-center gap-1.5'>
+            <svg className='size-3.5 shrink-0' aria-hidden><rect className='where-bar where-unsure' x='1' y='1' width='12' height='12' rx='3' /></svg>
+            Coming, not decided how
+          </li>
+        )}
       </ul>
     </section>
   );
@@ -99,12 +124,12 @@ function WhoIsWhere({ data: { parts = [], lanes } }: { data: ItineraryData }) {
 
 interface BarProps { stay: Stay; tone: number; number: number | null; share: (count: number) => string; name: string }
 
-function Bar({ stay: { part, from, days }, tone, number, share, name }: BarProps) {
+function Bar({ stay: { part, from, days, unsure }, tone, number, share, name }: BarProps) {
   return (
     <g className={`tone-${tone}`}>
-      <title>{`${name}: ${part.name}, ${datesOf(part)}`}</title>
-      <rect className='where-bar' x={share(from)} width={share(days)} height='20' rx='5' />
-      {number !== null && <text className='where-number' x={share(from + days / 2)} y='14'>{number}</text>}
+      <title>{`${name}: ${part.name}, ${datesOf(part)}${unsure ? '. Not decided how they get there' : ''}`}</title>
+      <rect className={unsure ? 'where-bar where-unsure' : 'where-bar'} x={share(from)} y={unsure ? 1 : 0} width={share(days)} height={unsure ? 18 : 20} rx='5' />
+      {number !== null && <text className={unsure ? 'where-number where-number-unsure' : 'where-number'} x={share(from + days / 2)} y='14'>{number}</text>}
     </g>
   );
 }

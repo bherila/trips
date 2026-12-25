@@ -78,8 +78,8 @@ export function gist(items: Item[]): string {
   return titles.length > 2 ? `${shown} and ${titles.length - 2} more` : shown;
 }
 
-/** Several days in a row on one part. Days count from 0. */
-export interface Stay { part: TripPart; from: number; days: number }
+/** Several days in a row on one part. Days count from 0. `unsure` while it is not decided how they get there. */
+export interface Stay { part: TripPart; from: number; days: number; unsure: boolean }
 
 export interface Whereabouts {
   days: { date: string; weekday: string; day: string }[];
@@ -90,7 +90,7 @@ export interface Whereabouts {
  * Who is on which part on which day. A day that belongs to two of someone's parts is the later one's.
  * Someone who lands after their part began, or leaves before it ends, is there from or until then.
  */
-export function whereabouts(parts: TripPart[], lanes: Lane[]): Whereabouts | null {
+export function whereabouts(parts: TripPart[], lanes: Lane[], unsure: (part: TripPart, id: string) => boolean = () => false): Whereabouts | null {
   const dated = parts.flatMap((part) => (part.starts_on === null || part.ends_on === null ? [] : [{ part, from: part.starts_on, until: part.ends_on }]));
   if (dated.length === 0) return null;
   const first = dated.map(({ from }) => from).reduce(earlier);
@@ -108,9 +108,9 @@ export function whereabouts(parts: TripPart[], lanes: Lane[]): Whereabouts | nul
         if (here === undefined) continue;
         const last = stays.at(-1);
         if (last !== undefined && last.part.id === here.part.id && last.from + last.days === at) last.days += 1;
-        else stays.push({ part: here.part, from: at, days: 1 });
+        else stays.push({ part: here.part, from: at, days: 1, unsure: unsure(here.part, lane.id) });
       }
-      const words = stays.map(({ part, from, days: length }) => `${part.name}, ${datesOf({ starts_on: dates[from] ?? first, ends_on: dates[from + length - 1] ?? first })}`).join('; ');
+      const words = stays.map(({ part, from, days: length, unsure: how }) => `${part.name}, ${datesOf({ starts_on: dates[from] ?? first, ends_on: dates[from + length - 1] ?? first })}${how ? ', not decided how they get there' : ''}`).join('; ');
 
       return { lane, stays, words: words || 'On no part with dates' };
     }),

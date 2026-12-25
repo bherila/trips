@@ -9,7 +9,8 @@ What a trip's page shows, and the rules behind it. Change these rules and the co
 | `App\Domain\Trips\Itinerary` | What there is to show: plans the person may see (through `PlanPresenter`), who is there when, and where a ride could go or is missing |
 | `resources/js/trips/days.ts` | Where it goes: days, columns, who shares a column, red-eyes. Plain functions with no page, tested in `tests-ts/trips/itinerary.test.tsx` |
 | `resources/js/trips/parts.ts` | Which part of the trip a plan is in, and who is on which part on which day. Tested in `tests-ts/trips/parts.test.tsx` |
-| `resources/js/trips/Itinerary.tsx`, `TripParts.tsx` | How it looks |
+| `resources/js/trips/open.ts` | What is not decided yet, and for whom. Tested in `tests-ts/trips/open.test.tsx` |
+| `resources/js/trips/Itinerary.tsx`, `TripParts.tsx`, `NotDecided.tsx` | How it looks |
 
 The server puts the itinerary in the page's `data-props`. The browser lays it out, so the days need JavaScript. Private details never leave the server, so nothing in the browser hides them.
 
@@ -62,6 +63,18 @@ Someone can choose another part in the plan's form. A choice is saved only when 
 - So people without a flight yet are there only for their parts, and the page says rightly when everyone is together.
 - Parts cannot say it while one of someone's own has no dates, or when every part is for everyone. The trip's days then count, as without parts.
 - Someone's only flight is the one home when it is nearer the end of their parts than the beginning.
+
+## Not decided yet
+
+Something nobody has decided, such as where to stay, how someone gets there or whether to stop on the way, is an open item (`App\Domain\Trips\OpenItems`). It is not a plan: it has no date, so nobody has to make one up, and it is not in the calendar. It changes nothing about who is there when.
+
+- It has a name, and if someone knows them a kind of plan, a part of the trip, people and notes. No people named means everyone on its part, or on the trip. A trip has up to 50.
+- People who can edit the trip add one with "Not decided yet" in the form for a new plan, which keeps what they typed. Changing and removing it needs a connection too.
+- A rental car that names several renters is listed as well. Choosing one of them settles it.
+- `resources/js/trips/open.ts` decides what is listed where. The whole trip's page lists what is in no part, and the cards of the parts name the rest. A part's page lists its own, and `?traveler=<id>` what is that person's.
+- **Who is where** shows someone's bar with a dashed edge while a flight, train or drive for them to that part is open and they have none on the trip.
+
+**Decide** opens the form for a new plan with what is known. Saving it settles the item for the people the plan is for, and it stays open for the others, so that people can book one by one. A plan for everyone settles it for everyone. That also works without a connection: the plan carries the item's id as `decides`, which the server does not keep. An item that is gone by then is no reason to refuse the plan. If an open item is only for someone who leaves the trip, it goes with them. If its part is removed, it stays open for that part's people. A forwarded booking does not settle anything by itself.
 
 ## Columns
 

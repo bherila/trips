@@ -56,6 +56,20 @@ export interface TripPart {
 
 export type PlanKind = 'flight' | 'train' | 'drive' | 'lodging' | 'car' | 'ride' | 'event';
 
+export const KIND_NAMES: Record<PlanKind, string> = { flight: 'Flight', train: 'Train', drive: 'Drive', lodging: 'Place to stay', car: 'Rental car', ride: 'Ride', event: 'Event' };
+
+/** Something nobody has decided yet (App\Domain\Trips\OpenItems). */
+export interface OpenItem {
+  id: string;
+  title: string;
+  /** The plan it will be, if that is known. */
+  kind: PlanKind | null;
+  notes: string | null;
+  part_id: string | null;
+  /** By id. None means everyone on its part, or on the trip. */
+  travelers: string[];
+}
+
 /** App\Domain\Plans\PlanPresenter, the parts a form needs. */
 export interface Plan {
   id: string;
@@ -152,6 +166,8 @@ export interface ItineraryData {
   lanes: Lane[];
   /** In the order they start. Not there in a trip kept on this device from before there were any. */
   parts?: TripPart[];
+  /** In the order they were added. Not there in a trip kept on this device from before there were any. */
+  open_items?: OpenItem[];
   /** In the order they start. */
   items: Item[];
   slots: RideSlot[];

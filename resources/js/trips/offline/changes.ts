@@ -26,6 +26,8 @@ export interface PlanBody {
   renters?: string[];
   /** Left out when the trip has no parts. */
   part_id?: string | null;
+  /** The open item a new plan settles. The server does not keep it with the plan. */
+  decides?: string;
 }
 
 /** Fields that only make sense together count as one. */
@@ -71,6 +73,7 @@ export function tidy(body: PlanBody | Plan): PlanBody {
     ...(body.travelers === undefined ? {} : { travelers: body.travelers.toSorted() }),
     ...(body.kind !== 'car' || body.renters === undefined ? {} : { renters: body.renters.toSorted() }),
     ...(body.part_id === undefined ? {} : { part_id: body.part_id }),
+    ...('decides' in body && body.decides !== undefined ? { decides: body.decides } : {}),
   };
 }
 

@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, Membership> $memberships
  * @property-read Collection<int, Traveler> $travelers
  * @property-read Collection<int, TripPart> $parts
+ * @property-read Collection<int, OpenItem> $openItems
  */
 class Trip extends Model
 {
@@ -73,6 +74,12 @@ class Trip extends Model
     public function parts(): HasMany
     {
         return $this->hasMany(TripPart::class);
+    }
+
+    /** @return HasMany<OpenItem, $this> */
+    public function openItems(): HasMany
+    {
+        return $this->hasMany(OpenItem::class);
     }
 
     /** @return HasMany<Membership, $this> */

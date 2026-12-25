@@ -52,6 +52,19 @@ final class Parts
     public function remove(User $actor, TripPart $part): void
     {
         Viewer::of($actor, $part->trip)->mustEdit();
+        DB::transaction(function () use ($part): void {
+            Trip::query()->whereKey($part->trip_id)->lockForUpdate()->first();
+            self::drop($part);
+        });
+    }
+
+    /** What is not decided stays open for the part's people, not for everyone. The caller holds the trip's lock. */
+    public static function drop(TripPart $part): void
+    {
+        $people = $part->travelers()->pluck('travelers.id')->all();
+        foreach ($part->trip->openItems()->where('part_id', $part->id)->whereDoesntHave('travelers')->get() as $item) {
+            $item->travelers()->sync($people);
+        }
         $part->delete();
     }
 

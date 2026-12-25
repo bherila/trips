@@ -110,7 +110,7 @@ function together(old: Change, next: Change): Change | null {
   const now = { ...next, at: old.at, rev: old.rev + 1, tried: old.tried };
   const [from, to] = [old.what, next.what];
   if (from.is === 'add') {
-    if (to.is === 'edit') return { ...now, what: { ...from, body: to.body } };
+    if (to.is === 'edit') return { ...now, what: { ...from, body: { ...to.body, ...(from.body.decides === undefined ? {} : { decides: from.body.decides }) } } };
     // It may be on the server already, so it has to be deleted there too.
     if (to.is === 'delete') return old.tried ? { ...now, what: { ...to, version: null } } : null;
   }

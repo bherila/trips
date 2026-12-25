@@ -119,7 +119,7 @@ final class SaveBookings
     /** @return array<string, mixed> the plan form's rules for the plan itself */
     private static function rules(): array
     {
-        return Arr::except((new PlanRequest)->rules(), ['travelers', 'travelers.*', 'renters', 'renters.*', 'part_id']);
+        return Arr::except((new PlanRequest)->rules(), ['travelers', 'travelers.*', 'renters', 'renters.*', 'part_id', 'decides']);
     }
 
     /**

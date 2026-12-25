@@ -55,6 +55,9 @@ final class AiConnectionTest extends TestCase
             'parts.create' => fn (): array => $trip + ['name' => 'Newark'],
             'parts.update' => fn (): array => ['part' => $c['trip']->parts()->create(['name' => 'Boston'])->id, 'name' => 'New York'],
             'parts.delete' => fn (): array => ['part' => $c['trip']->parts()->create(['name' => 'Philadelphia'])->id],
+            'open_items.create' => fn (): array => $trip + ['title' => 'Hotel'],
+            'open_items.update' => fn (): array => ['item' => $c['trip']->openItems()->create(['title' => 'Car'])->id, 'notes' => 'Two options'],
+            'open_items.delete' => fn (): array => ['item' => $c['trip']->openItems()->create(['title' => 'Dinner'])->id],
             'comments.create' => fn (): array => $trip + ['body' => 'See you soon'],
             'emails.list' => fn (): array => $trip,
             'emails.get' => fn (): array => ['email' => $this->email($c['trip'])->id],
@@ -210,6 +213,23 @@ final class AiConnectionTest extends TestCase
         $this->tool('parts_update', ['part' => $id, 'ends_on' => '2026-12-23'])
             ->assertJsonPath('result.structuredContent.data', ['id' => $id, 'name' => 'Boston', 'starts_on' => '2026-12-21', 'ends_on' => '2026-12-23', 'travelers' => [$mary]]);
         $this->tool('trips_get', ['trip' => $c['trip']->id])->assertJsonPath('result.structuredContent.data.parts.0.name', 'Boston');
+    }
+
+    public function test_a_plan_added_or_changed_settles_what_was_open(): void
+    {
+        $c = $this->christmas();
+        $this->connect($c['mary']);
+        $add = fn (string $title): string => $this->tool('open_items_create', ['trip' => $c['trip']->id, 'title' => $title, 'kind' => 'lodging'])->json('result.structuredContent.data.id');
+        [$hotel, $cabin] = [$add('Hotel'), $add('Cabin')];
+        $this->tool('open_items_update', ['item' => $hotel, 'notes' => 'Near the station'])
+            ->assertJsonPath('result.structuredContent.data', ['id' => $hotel, 'title' => 'Hotel', 'kind' => 'lodging', 'notes' => 'Near the station', 'part_id' => null, 'travelers' => []]);
+        $this->tool('trips_get', ['trip' => $c['trip']->id])->assertJsonPath('result.structuredContent.data.open_items.1.title', 'Cabin');
+
+        $plan = ['kind' => 'lodging', 'title' => 'The Lenox', 'start_date' => '2026-12-22', 'start_zone' => 'America/New_York', 'decides' => $hotel];
+        $id = $this->tool('plans_save', ['trip' => $c['trip']->id, 'plans' => [$plan]])->json('result.structuredContent.data.0.id');
+        self::assertSame(['Cabin'], $c['trip']->openItems()->pluck('title')->all());
+        $this->tool('plans_update', ['plan' => $id, 'decides' => $cabin])->assertJsonPath('result.structuredContent.data.title', 'The Lenox');
+        self::assertSame([], $c['trip']->openItems()->pluck('title')->all());
     }
 
     public function test_a_trip_can_take_its_days_from_its_plans(): void

@@ -68,15 +68,16 @@ final class Travelers
         }
     }
 
-    /** No travelers on a plan or a part means everyone, so one only for this person goes with them. */
+    /** No travelers on a plan, a part or something undecided means everyone, so one only for this person goes with them. */
     private static function forget(Traveler $traveler): void
     {
         Trip::query()->whereKey($traveler->trip_id)->lockForUpdate()->first();
-        foreach ([$traveler->trip->plans(), $traveler->trip->parts()] as $all) {
-            $all->whereHas('travelers', fn (Builder $t) => $t->whereKey($traveler->id))
-                ->whereDoesntHave('travelers', fn (Builder $t) => $t->whereKeyNot($traveler->id))
-                ->delete();
-        }
+        $only = fn (Builder $one): Builder => $one->whereHas('travelers', fn (Builder $t) => $t->whereKey($traveler->id))
+            ->whereDoesntHave('travelers', fn (Builder $t) => $t->whereKeyNot($traveler->id));
+        $traveler->trip->plans()->where($only)->delete();
+        // Before the open items: one that names nobody is for the people of its part.
+        $traveler->trip->parts()->where($only)->with('trip')->get()->each(Parts::drop(...));
+        $traveler->trip->openItems()->where($only)->delete();
         $traveler->delete();
     }
 }
