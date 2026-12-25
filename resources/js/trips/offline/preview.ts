@@ -1,4 +1,4 @@
-import { clock, moment } from '../legs';
+import { clock, isJourney, moment } from '../legs';
 import type { Item, ItineraryData, Leg } from '../types';
 import type { PlanBody } from './changes';
 import type { Change } from './waiting';
@@ -30,13 +30,14 @@ function show(id: string, body: PlanBody, names: Record<string, string>, old: It
   const end = body.end_date === null ? '' : `${later ?? ''} ${lands}${zones[1]}`.trim();
   const start = leaves + zones[0];
   const minutes = timed ? Math.round((ends - starts) / 60_000) : 0;
-  const leg: Leg | null = (body.kind === 'flight' || body.kind === 'train') && body.start_place !== null && body.end_place !== null
+  const leg: Leg | null = isJourney(body.kind) && body.start_place !== null && body.end_place !== null
     ? {
         from: { place: body.start_place, time: leaves || null, zone: zones[0]?.trim() || null, day: null },
         to: { place: body.end_place, time: lands || null, zone: zones[1]?.trim() || null, day: later },
         duration: minutes > 0 ? `${minutes >= 60 ? `${Math.floor(minutes / 60)}h ` : ''}${minutes % 60 === 0 ? '' : `${minutes % 60}m`}`.trim() : null,
       }
     : null;
+  const renters = body.kind === 'car' ? (body.renters ?? old?.plan.renters ?? []).filter((id) => id in names) : [];
   const travelers = body.travelers ?? old?.plan.travelers ?? [];
 
   return {
@@ -44,6 +45,8 @@ function show(id: string, body: PlanBody, names: Record<string, string>, old: It
       ...body,
       id,
       travelers: travelers.filter((traveler) => traveler in names),
+      renters,
+      renter_names: renters.map((renter) => names[renter] ?? ''),
       follows: old?.plan.follows ?? false,
       can_edit: true,
       when: end === '' ? start : start === '' ? `Until ${end}` : `${start} to ${end}`,

@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
  * The only way a plan leaves the database. Someone who can change the trip sees everything.
  * Anyone else sees the confirmation number and price only if the trip's owner shows them.
  *
- * @phpstan-type PlanArray array{id: string, kind: string, kind_label: string, title: string, start_date: string, start_time: string|null, start_zone: string, end_date: string|null, end_time: string|null, end_zone: string|null, when: string, day: string, route: string|null, start_place: string|null, end_place: string|null, provider: string|null, confirmation: string|null, price: string|null, price_cents: int|null, currency: string|null, notes: string|null, travelers: list<string>, traveler_names: list<string>, follows: bool, can_edit: bool}
+ * @phpstan-type PlanArray array{id: string, kind: string, kind_label: string, title: string, start_date: string, start_time: string|null, start_zone: string, end_date: string|null, end_time: string|null, end_zone: string|null, when: string, day: string, route: string|null, start_place: string|null, end_place: string|null, provider: string|null, confirmation: string|null, price: string|null, price_cents: int|null, currency: string|null, notes: string|null, travelers: list<string>, traveler_names: list<string>, renters: list<string>, renter_names: list<string>, follows: bool, can_edit: bool}
  */
 final class PlanPresenter
 {
@@ -22,6 +22,9 @@ final class PlanPresenter
         $showConfirmation = $all || $viewer->trip->show_confirmations;
         $showPrice = $all || $viewer->trip->show_prices;
         $places = array_values(array_filter([$plan->start_place, $plan->end_place], fn (?string $place): bool => $place !== null && $place !== ''));
+
+        // Someone may have left the trip since.
+        $renters = ($plan->renters ?? []) === [] ? [] : array_values($viewer->trip->travelers->whereIn('id', $plan->renters)->all());
 
         return [
             'id' => $plan->id,
@@ -47,6 +50,8 @@ final class PlanPresenter
             'notes' => $plan->notes,
             'travelers' => array_values($plan->travelers->map(fn (Traveler $t): string => $t->id)->all()),
             'traveler_names' => array_values($plan->travelers->map(fn (Traveler $t): string => $t->name)->all()),
+            'renters' => array_map(fn (Traveler $t): string => $t->id, $renters),
+            'renter_names' => array_map(fn (Traveler $t): string => $t->name, $renters),
             'follows' => $plan->follows_plan_id !== null,
             'can_edit' => $all,
         ];

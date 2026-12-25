@@ -36,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $price_cents
  * @property string|null $currency
  * @property string|null $notes
+ * @property list<string>|null $renters ids of the travelers who rent this car, several while that is not decided
  * @property string|null $follows_plan_id
  * @property string|null $follows_edge
  * @property int|null $follows_minutes
@@ -50,7 +51,7 @@ class Plan extends Model
 
     protected $fillable = [
         'trip_id', 'kind', 'title', 'starts_local', 'start_has_time', 'start_zone', 'starts_at', 'ends_local', 'end_has_time', 'end_zone',
-        'ends_at', 'start_place', 'end_place', 'provider', 'confirmation', 'price_cents', 'currency', 'notes', 'follows_plan_id', 'follows_edge', 'follows_minutes',
+        'ends_at', 'start_place', 'end_place', 'provider', 'confirmation', 'price_cents', 'currency', 'notes', 'renters', 'follows_plan_id', 'follows_edge', 'follows_minutes',
         'no_ride_before', 'no_ride_after', 'created_by_id',
     ];
 
@@ -68,6 +69,7 @@ class Plan extends Model
             'ends_at' => 'datetime',
             'start_has_time' => 'boolean',
             'end_has_time' => 'boolean',
+            'renters' => 'array',
             'follows_minutes' => 'integer',
             'no_ride_before' => 'boolean',
             'no_ride_after' => 'boolean',

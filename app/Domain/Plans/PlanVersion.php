@@ -21,8 +21,11 @@ final class PlanVersion
         ]);
         $travelers = $plan->travelers->map(fn (Traveler $traveler): string => $traveler->id)->sort()->values()->all();
 
+        // Left out when there are none, so that plans from before cars had renters keep their version.
+        $renters = $plan->renters ?? [];
+
         return substr(hash('sha256', json_encode([
-            $plan->kind->value, $plan->starts_local->format('Y-m-d H:i'), $plan->ends_local?->format('Y-m-d H:i'), ...$says, $travelers,
+            $plan->kind->value, $plan->starts_local->format('Y-m-d H:i'), $plan->ends_local?->format('Y-m-d H:i'), ...$says, $travelers, ...($renters === [] ? [] : [$renters]),
         ], JSON_THROW_ON_ERROR)), 0, 32);
     }
 }

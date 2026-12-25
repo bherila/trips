@@ -110,7 +110,8 @@ final readonly class Lane
             return $fromThere;
         }
 
-        $there = $plans->reject(fn (Plan $p): bool => $p->kind->isTravel() || $p->kind === PlanKind::Ride);
+        // A drive may be on the way to the flight.
+        $there = $plans->reject(fn (Plan $p): bool => $p->kind->isJourney() || $p->kind === PlanKind::Ride);
         if ($there->isEmpty()) {
             return false;
         }

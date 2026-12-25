@@ -2,7 +2,7 @@ import * as React from 'react';
 
 import { AirportField, type Suggested } from './AirportField';
 import { CheckField, FormDialog, MoreFields, SelectField, TextAreaField, TextField } from './form';
-import { type Airport, airportCode, dayWords, endDate, findAirports, loadAirportNames, loadAirports, moment, tripAirports } from './legs';
+import { type Airport, airportCode, airportIn, dayWords, endDate, findAirports, isJourney, loadAirportNames, loadAirports, moment, tripAirports } from './legs';
 import { type PlanBody, tidy } from './offline/changes';
 import type { Draft } from './quick';
 import type { Plan, PlanKind, Traveler } from './types';
@@ -12,6 +12,7 @@ interface Words { name: string; title: string; example: string; start: string; e
 const KINDS: Record<PlanKind, Words> = {
   flight: { name: 'Flight', title: 'Flight', example: 'United 1234', start: 'Departs', end: 'Arrives', from: 'From', to: 'To', provider: 'Airline' },
   train: { name: 'Train', title: 'Train', example: 'Northeast Regional 171', start: 'Departs', end: 'Arrives', from: 'From', to: 'To', provider: 'Railway' },
+  drive: { name: 'Drive', title: 'Name', example: 'Drive to Aspen', start: 'Leaves', end: 'Arrives', from: 'From', to: 'To', provider: 'Car' },
   lodging: { name: 'Place to stay', title: 'Name', example: 'Hotel or rental', start: 'Check in', end: 'Check out', from: 'Address', to: null, provider: 'Booked with' },
   car: { name: 'Rental car', title: 'Car', example: 'Compact SUV', start: 'Pick up', end: 'Return', from: 'Pick-up place', to: 'Return place', provider: 'Company' },
   ride: { name: 'Ride', title: 'Ride', example: 'Pick up from the airport', start: 'Starts', end: null, from: 'From', to: 'To', provider: 'Driver or company' },
@@ -33,7 +34,10 @@ export function toCents(text: string): number | null {
 const isPersonal = (kind: PlanKind) => kind !== 'lodging' && kind !== 'event';
 
 /** Usually over within a day, so the times say which day it ends. */
-const endsSoon = (kind: PlanKind) => kind === 'flight' || kind === 'train' || kind === 'event';
+const endsSoon = (kind: PlanKind) => isJourney(kind) || kind === 'event';
+
+/** What a drive is called unless someone gives it a name. */
+const driveName = (to: string) => (to.trim() === '' ? 'Drive' : `Drive to ${to.trim()}`).slice(0, 160);
 
 /** "America/New_York" → "New York" */
 const place = (zone: string) => (zone.split('/').pop() ?? zone).replaceAll('_', ' ');
@@ -54,6 +58,7 @@ const surely = (text: string) => (/^\s*[a-z]{3}\s*$/i.test(text) && text !== tex
 /** The airport whose clock an end of a plan goes by. A ride is short, so either of its ends will do. */
 function airportOf({ kind, start_place, end_place }: { kind: PlanKind; start_place: string; end_place: string }, edge: Edge): string | null {
   if (kind === 'flight') return airportCode(edge === 'start' ? start_place : end_place);
+  if (kind === 'drive') return surely(edge === 'start' ? start_place : end_place);
   if (edge === 'end') return null;
 
   return kind === 'car' ? surely(start_place) : kind === 'ride' ? surely(start_place) ?? surely(end_place) : null;
@@ -62,7 +67,8 @@ function airportOf({ kind, start_place, end_place }: { kind: PlanKind; start_pla
 function initial(plan: Plan | PlanBody | null, date: string, zone: string) {
   return {
     kind: plan?.kind ?? 'flight' as PlanKind,
-    title: plan?.title ?? '',
+    // Without a name of its own, a drive takes that of a new destination.
+    title: plan?.kind === 'drive' && plan.title === driveName(plan.end_place ?? '') ? '' : plan?.title ?? '',
     start_date: plan?.start_date ?? date,
     start_time: plan?.start_time ?? '',
     start_zone: plan?.start_zone ?? zone,
@@ -79,12 +85,29 @@ function initial(plan: Plan | PlanBody | null, date: string, zone: string) {
     notes: plan?.notes ?? '',
     /** Null until someone chooses: the usual people for the kind. */
     travelers: plan?.travelers ?? null,
+    renters: plan?.renters ?? [],
   };
 }
 
 /** The day a plan ends when nobody has said, going by its times. */
 const usualEnd = (form: Pick<ReturnType<typeof initial>, 'start_date' | 'start_time' | 'start_zone' | 'end_time' | 'end_zone'>) =>
   endDate(form.start_date, { time: form.start_time, zone: form.start_zone }, { time: form.end_time, zone: form.end_zone });
+
+interface PeopleProps { legend: string; hint: string; travelers: Traveler[]; chosen: string[]; error: string | undefined; onChange: (chosen: string[]) => void }
+
+/** Chooses some of the trip's travelers. */
+function People({ legend, hint, travelers, chosen, error, onChange }: PeopleProps) {
+  return (
+    <fieldset>
+      <legend className='text-sm font-medium'>{legend}</legend>
+      <div className='text-sm text-muted-foreground'>{hint}</div>
+      <div className='flex flex-wrap gap-x-5'>
+        {travelers.map(({ id, name }) => <CheckField key={id} label={name} checked={chosen.includes(id)} onChange={(event) => onChange(event.target.checked ? [...chosen, id] : chosen.filter((other) => other !== id))} />)}
+      </div>
+      {error && <div className='text-sm text-destructive'>{error}</div>}
+    </fieldset>
+  );
+}
 
 interface Props {
   plan: Plan | null;
@@ -118,7 +141,18 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
   const [airports, setAirports] = React.useState<Map<string, string> | null>(null);
   const [names, setNames] = React.useState<Airport[] | null>(null);
   const looking = typed.kind === 'flight';
-  React.useEffect(() => { if (looking) loadAirportNames().then(setNames, () => {}); }, [looking]);
+  const droveTo = draft?.droveTo ?? null;
+  React.useEffect(() => {
+    if (!looking) return;
+    loadAirportNames().then((list) => {
+      setNames(list);
+      const from = droveTo === null ? null : airportIn(list, droveTo);
+      if (from === null) return;
+      setMoved((now) => ({ ...now, start: true }));
+      // Not if someone was quicker.
+      setTyped((now) => (now.start_place === draft?.body.start_place ? { ...now, start_place: from.code } : now));
+    }, () => {});
+  }, [looking, droveTo, draft]);
   // Without the list the time zones are only a guess, which the form shows and lets people change.
   React.useEffect(() => { loadAirports().then(setAirports, () => {}); }, []);
 
@@ -135,10 +169,13 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
 
     return { start: at('start'), end: at('end') };
   }, [plans, plan, recent, startsIn, endsIn]);
+  /** Where the trip already goes, so that a drive names a place as the others do. */
+  const places = React.useMemo(() => [...new Set(plans.filter(({ kind }) => isJourney(kind)).flatMap(({ start_place, end_place }) => [start_place, end_place]))].filter((name) => name !== null && name !== ''), [plans]) as string[];
   const words = KINDS[typed.kind];
   /** Seldom changed, so it goes with the rest of what most people skip. */
   const kindKnown = plan !== null || draft !== null;
-  const travels = typed.kind === 'flight' || typed.kind === 'train';
+  const travels = isJourney(typed.kind);
+  const drives = typed.kind === 'drive';
   const soon = endsSoon(typed.kind);
   const zoneOf = (edge: Edge) => {
     const code = moved[edge] || (typed.kind === 'ride' && moved.end) ? airportOf(typed, edge) : null;
@@ -170,6 +207,7 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
 
   /** What is in the closed part of the form, so nothing in it is a surprise. */
   const filled = [
+    drives && form.title,
     draft?.confirm !== true && form.confirmation && `Confirmation ${form.confirmation}`,
     words.provider !== null && form.provider,
     form.price && `${form.price} ${form.currency}`,
@@ -177,7 +215,7 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
     form.kind === 'car' && form.end_place && `Return to ${form.end_place}`,
     form.notes && 'Notes',
   ].filter(Boolean);
-  const moreErrors = ['provider', 'confirmation', 'price', 'price_cents', 'currency', 'notes', ...(kindKnown ? ['kind'] : []), ...(form.kind === 'lodging' ? ['start_time', 'end_time', 'start_zone'] : []), ...(form.kind === 'car' ? ['end_place'] : [])].some((name) => name in errors);
+  const moreErrors = [...(drives ? ['title'] : []), 'provider', 'confirmation', 'price', 'price_cents', 'currency', 'notes', ...(kindKnown ? ['kind'] : []), ...(form.kind === 'lodging' ? ['start_time', 'end_time', 'start_zone'] : []), ...(form.kind === 'car' ? ['end_place'] : [])].some((name) => name in errors);
   const field = (name: keyof typeof form) => ({ value: (form[name] ?? '') as string, onChange: set(name), error: errors[name] });
 
   const save = async () => {
@@ -186,18 +224,19 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
       setErrors({ price: 'Enter an amount such as 120 or 120.50.' });
       throw new Error('Check the price.');
     }
-    const { price: _, travelers: __, ...rest } = form;
-    // An event may have no end, but a flight or train always lands on some day.
+    const { price: _, travelers: __, renters, ...rest } = form;
+    // An event may have no end, but a flight, train or drive always lands on some day.
     const lastDay = form.end_date === null && form.kind === 'event' && form.end_time === '' ? '' : endsOn;
     const body = {
       ...rest,
+      title: drives && form.title.trim() === '' ? driveName(form.end_place) : form.title,
       price_cents: price,
       currency: price === null ? null : form.currency.trim().toUpperCase(),
       end_date: words.end === null ? null : lastDay || (form.end_time ? form.start_date : null),
       end_time: words.end === null ? null : form.end_time || null,
       end_place: words.to === null ? null : form.end_place,
       // With one traveler there is nothing to choose, and the server knows who it is.
-      ...(travelers.length > 1 ? { travelers: chosen } : {}),
+      ...(travelers.length > 1 ? { travelers: chosen, renters } : {}),
     };
     await onSave(tidy(body));
   };
@@ -260,7 +299,7 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
         {...aboutPlace(edge)}
       />
     )
-    : <TextField label={label} maxLength={160} className={className} {...aboutPlace(edge)} {...field(`${edge}_place`)} />);
+    : <TextField label={label} maxLength={160} className={className} {...(drives ? { list: 'trip-places' } : {})} {...aboutPlace(edge)} {...field(`${edge}_place`)} />);
   const from = (className = '') => placeField('start', words.from, className);
   const to = words.to !== null && placeField('end', words.to);
 
@@ -277,9 +316,9 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
     >
       <div className='grid grid-cols-2 gap-3'>
         {!kindKnown && kind}
-        <TextField label={words.title} required maxLength={160} placeholder={words.example} className={kindKnown && !confirms ? 'col-span-2' : ''} {...field('title')} />
+        {!drives && <TextField label={words.title} required maxLength={160} placeholder={words.example} className={kindKnown && !confirms ? 'col-span-2' : ''} {...field('title')} />}
         {confirms && confirmation}
-        <TextField label={`${words.start} on`} type='date' required className={travels ? 'col-span-2' : ''} {...field('start_date')} />
+        <TextField label={`${words.start} on`} type='date' required className={travels && (!drives || kindKnown) ? 'col-span-2' : ''} {...field('start_date')} />
         {travels && (
           <>
             {from()}
@@ -297,32 +336,34 @@ export function PlanDialog({ plan, draft, date, travelers, me, plans, recent, zo
         {form.kind === 'event' && <>{from()}{startTime}{endTime}{startZoneField}{showEnd && endDateField}</>}
       </div>
       <datalist id='time-zones'>{zones.map((zone) => <option key={zone} value={zone} />)}</datalist>
+      {drives && <datalist id='trip-places'>{places.map((name) => <option key={name} value={name} />)}</datalist>}
       {travelers.length > 1 && (
-        <fieldset>
-          <legend className='text-sm font-medium'>Who is it for?</legend>
-          <div className='text-sm text-muted-foreground'>{chosen.length === 0 ? 'Everyone. Choose people if it is only for some.' : 'Choose nobody if it is for everyone.'}</div>
-          <div className='flex flex-wrap gap-x-5'>
-            {travelers.map((person) => (
-              <CheckField
-                key={person.id}
-                label={person.name}
-                checked={chosen.includes(person.id)}
-                onChange={(event) => {
-                  const { checked } = event.target;
-                  setTyped((now) => ({ ...now, travelers: checked ? [...chosen, person.id] : chosen.filter((id) => id !== person.id) }));
-                }}
-              />
-            ))}
-          </div>
-          {errors.travelers && <div className='text-sm text-destructive'>{errors.travelers}</div>}
-        </fieldset>
+        <People
+          legend={drives ? 'Who is in the car?' : 'Who is it for?'}
+          hint={chosen.length === 0 ? 'Everyone. Choose people if it is only for some.' : 'Choose nobody if it is for everyone.'}
+          travelers={travelers}
+          chosen={chosen}
+          error={errors.travelers}
+          onChange={(people) => setTyped((now) => ({ ...now, travelers: people }))}
+        />
       )}
-      <MoreFields label={filled.length === 0 ? 'Confirmation, price and more' : `More: ${filled.join(' · ')}`} open={moreErrors}>
+      {form.kind === 'car' && travelers.length > 1 && (
+        <People
+          legend='Who rents it?'
+          hint='Choose more than one while it is not decided.'
+          travelers={travelers}
+          chosen={form.renters}
+          error={errors.renters}
+          onChange={(people) => setTyped((now) => ({ ...now, renters: people }))}
+        />
+      )}
+      <MoreFields label={filled.length === 0 ? (drives ? 'Name, car, price and more' : 'Confirmation, price and more') : `More: ${filled.join(' · ')}`} open={moreErrors}>
         <div className='grid grid-cols-2 gap-3'>
           {form.kind === 'lodging' && <>{startTime}{endTime}{startZoneField}</>}
           {form.kind === 'car' && to}
-          {!confirms && confirmation}
-          {words.provider !== null && <TextField label={words.provider} maxLength={80} {...field('provider')} />}
+          {drives && <TextField label={words.title} maxLength={160} placeholder={driveName(form.end_place)} {...field('title')} />}
+          {!confirms && (!drives || form.confirmation !== '') && confirmation}
+          {words.provider !== null && <TextField label={words.provider} maxLength={80} {...(drives ? { placeholder: "Mom's car" } : {})} {...field('provider')} />}
           <TextField label='Price' inputMode='decimal' {...field('price')} error={errors.price ?? errors.price_cents} />
           {(form.price !== '' || 'currency' in errors) && <TextField label='Currency' maxLength={3} {...field('currency')} />}
           {kindKnown && kind}

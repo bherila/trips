@@ -22,7 +22,7 @@ final class BookingReport
 
     public static function schema(): Schema
     {
-        $kinds = array_map(fn (PlanKind $kind): string => $kind->value, PlanKind::cases());
+        $kinds = array_map(fn (PlanKind $kind): string => $kind->value, array_values(array_filter(PlanKind::cases(), fn (PlanKind $kind): bool => $kind->isBooked())));
 
         return Schema::object([
             'kind' => Schema::enum($kinds, 'lodging is any place to stay; car is a rental car; ride is a taxi, shuttle or transfer.'),

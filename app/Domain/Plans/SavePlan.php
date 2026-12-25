@@ -32,7 +32,7 @@ final class SavePlan
             if ($trip->plans()->count() >= self::MAX_PLANS) {
                 throw ValidationException::withMessages(['title' => 'This trip has reached its limit of '.self::MAX_PLANS.' plans.']);
             }
-            $plan = $trip->plans()->make(self::columns($data) + ['created_by_id' => $viewer->user->id]);
+            $plan = $trip->plans()->make(self::columns($data) + ['renters' => self::renters($trip->id, $data, null), 'created_by_id' => $viewer->user->id]);
             if ($id !== null) {
                 $plan->id = $id;
             }
@@ -56,7 +56,7 @@ final class SavePlan
         return RideNews::watch($actor, $plan->trip, function () use ($plan, $data, $version): Plan {
             $plan = self::lockAt($plan, $version);
             $days = self::days($plan);
-            $plan->fill(self::columns($data));
+            $plan->fill(self::columns($data) + ['renters' => self::renters($plan->trip_id, $data, $plan->renters)]);
             // Moving a ride by hand unties it: its driver chose a time.
             if ($plan->follows_plan_id !== null && $plan->isDirty('starts_at')) {
                 $plan->fill(['follows_plan_id' => null, 'follows_edge' => null, 'follows_minutes' => null]);
@@ -143,10 +143,37 @@ final class SavePlan
     /** @param array<mixed> $travelers their ids; none means everyone */
     private function syncTravelers(Plan $plan, array $travelers): void
     {
-        $wanted = array_values(array_unique(array_filter($travelers, is_string(...))));
-        if (Traveler::query()->where('trip_id', $plan->trip_id)->whereKey($wanted)->count() !== count($wanted)) {
-            throw ValidationException::withMessages(['travelers' => 'Choose travelers from this trip.']);
+        $plan->travelers()->sync(self::onTrip($plan->trip_id, 'travelers', $travelers));
+    }
+
+    /**
+     * Who rents it, which only a car says. Left out, a saved one keeps its own.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  list<string>|null  $now
+     * @return list<string>|null
+     */
+    private static function renters(string $trip, array $data, ?array $now): ?array
+    {
+        if ($data['kind'] !== PlanKind::Car->value) {
+            return null;
         }
-        $plan->travelers()->sync($wanted);
+
+        return isset($data['renters']) ? (self::onTrip($trip, 'renters', $data['renters']) ?: null) : $now;
+    }
+
+    /**
+     * @param  array<mixed>  $travelers  their ids
+     * @return list<string> each once, always in the same order
+     */
+    private static function onTrip(string $trip, string $field, array $travelers): array
+    {
+        $wanted = array_values(array_unique(array_filter($travelers, is_string(...))));
+        sort($wanted);
+        if (Traveler::query()->where('trip_id', $trip)->whereKey($wanted)->count() !== count($wanted)) {
+            throw ValidationException::withMessages([$field => 'Choose travelers from this trip.']);
+        }
+
+        return $wanted;
     }
 }

@@ -1,4 +1,4 @@
-import { Pencil, Plane, TrainFront } from 'lucide-react';
+import { Car, Pencil, Plane, TrainFront } from 'lucide-react';
 import * as React from 'react';
 
 import { type Column, type Day, type Entry, joinNames, layOut } from './days';
@@ -15,7 +15,7 @@ interface ItineraryProps {
   lastDay?: string | null;
 }
 
-/** The new plans that each flight or train offers to start, by its id. */
+/** The new plans that each flight, train or drive offers to start, by its id. */
 const Drafts = React.createContext<Map<string, { back: Draft | null; also: Draft | null }>>(new Map());
 
 /** The days of a trip: a list for one traveler, columns for several. Its buttons are handled by PageActions. */
@@ -126,14 +126,15 @@ function Card({ entry }: { entry: Exclude<Entry, { is: 'slot' }> }) {
   return entry.is === 'landing' ? <Landing item={entry.item} /> : <PlanDetails item={entry.item} />;
 }
 
-/** A red-eye on the day it arrives. Its own card, with everything about it, is on the day it leaves. */
+/** A red-eye, or a drive through the night, on the day it arrives. Its own card, with everything about it, is on the day it leaves. */
 function Landing({ item: { plan, leg, status } }: { item: Item }) {
-  const lands = plan.kind === 'train' ? 'arrives' : 'lands';
+  const lands = plan.kind === 'flight' ? 'lands' : 'arrives';
+  const where = plan.end_place && !plan.title.includes(plan.end_place) ? ` at ${plan.end_place}` : '';
 
   return (
     <>
       {plan.end_time !== null && <div className='plan-when'>{clock(plan.end_time)}{leg?.to.zone && ` ${leg.to.zone}`}</div>}
-      <div className='font-medium break-words'>{plan.title} {lands}{plan.end_place && ` at ${plan.end_place}`}</div>
+      <div className='font-medium break-words'>{plan.title} {lands}{where}</div>
       <StatusLink title={plan.title} url={status} />
     </>
   );
@@ -143,7 +144,9 @@ function PlanDetails({ item: { plan, leg, ride, status, version, waiting } }: { 
   // A ride by public transit keeps its line in the provider (App\Domain\Trips\Transfer::TRANSIT).
   const provider = plan.provider?.replace(/^Public transit(: |$)/, '');
   const { back, also } = React.use(Drafts).get(plan.id) ?? { back: null, also: null };
-  const facts = [provider && !plan.title.includes(provider) ? provider : null, plan.confirmation && `Confirmation ${plan.confirmation}`, plan.price].filter(Boolean);
+  const renters = plan.renter_names ?? [];
+  const rented = renters.length === 0 ? null : `Rented by ${renters.join(' or ')}${renters.length > 1 ? ', not decided yet' : ''}`;
+  const facts = [provider && !plan.title.includes(provider) ? provider : null, rented, plan.confirmation && `Confirmation ${plan.confirmation}`, plan.price].filter(Boolean);
 
   return (
     <>
@@ -183,7 +186,7 @@ function StatusLink({ title, url }: { title: string; url: string | null }) {
 
 /** Where and when it leaves on the left, where and when it arrives on the right. */
 function LegEnds({ leg, kind }: { leg: Leg; kind: string }) {
-  const Icon = kind === 'flight' ? Plane : TrainFront;
+  const Icon = kind === 'flight' ? Plane : kind === 'train' ? TrainFront : Car;
   const end = ({ place, time, zone, day }: Leg['from']) => (
     <div className='leg-end'>
       <div className={place.length > 4 ? 'leg-place leg-place-long' : 'leg-place'}>{place}</div>

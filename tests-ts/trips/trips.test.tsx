@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { Comments } from '@/trips/Comments';
 import { airportCode, airportLabel, dayWords, endDate, findAirports, loadAirportNames, loadAirports, onlyAirport, tripAirports } from '@/trips/legs';
@@ -248,6 +248,48 @@ test('a flight already on the trip starts a new one: the way back, or your own b
   type('Confirmation number', 'BEN123');
   const body = await savedBody('Add');
   expect(body).toMatchObject({ kind: 'flight', title: 'United 1', start_time: '22:30', end_date: '2026-12-24', end_zone: 'America/New_York', start_place: 'SFO', end_place: 'EWR', confirmation: 'BEN123', travelers: ['b'] });
+});
+
+test('a drive needs no name, and takes that of its destination', async () => {
+  openAddPlan();
+  fireEvent.change(await screen.findByLabelText('Kind'), { target: { value: 'drive' } });
+  type('From', 'Denver');
+  type('Leaves at', '09:00');
+  type('To', 'Aspen');
+  type('Arrives at', '13:00');
+  fireEvent.click(screen.getByLabelText('Mary'));
+  expect(await savedBody('Add')).toMatchObject({ kind: 'drive', title: 'Drive to Aspen', start_place: 'Denver', end_place: 'Aspen', end_date: '2026-12-23', end_time: '13:00', travelers: ['b', 'm'] });
+});
+
+test('a drive goes by a new name when it goes somewhere else, unless it has its own', async () => {
+  const drive = { ...flight, kind: 'drive', title: 'Drive to Aspen', start_place: 'Denver', end_place: 'Aspen', end_zone: 'America/Los_Angeles', travelers: ['b'] };
+  openEdit(drive);
+  type('To', 'Vail');
+  expect(await savedBody('Save')).toMatchObject({ title: 'Drive to Vail', end_place: 'Vail' });
+});
+
+test('a rental car says who rents it, and may have several until that is decided', async () => {
+  openAddPlan();
+  fireEvent.change(await screen.findByLabelText('Kind'), { target: { value: 'car' } });
+  type('Car', 'SUV');
+  const renters = within(screen.getByRole('group', { name: 'Who rents it?' }));
+  fireEvent.click(renters.getByLabelText('Benjamin'));
+  fireEvent.click(renters.getByLabelText('Mary'));
+  expect(await savedBody('Add')).toMatchObject({ kind: 'car', renters: ['b', 'm'] });
+});
+
+test('the flight home leaves from where they drove to', async () => {
+  const items = [
+    { plan: { ...flight, kind: 'flight' as const, end_place: 'ASE', end_zone: 'America/Denver', travelers: ['b'], when: '', route: null, price: null, can_edit: true }, leg: null, flight: 'UA 1', status: null, ride: null, version: null, starts_at: '2026-12-24T06:30:00Z', ends_at: '2026-12-24T11:45:00Z' },
+    { plan: { ...flight, id: 'p2', kind: 'drive' as const, title: 'Drive', start_date: '2026-12-26', end_date: '2026-12-26', start_place: 'Aspen', end_place: 'Salt Lake City', travelers: ['b'], when: '', route: null, price: null, can_edit: true }, leg: null, flight: null, status: null, ride: null, version: null, starts_at: '2026-12-26T17:00:00Z', ends_at: '2026-12-27T00:00:00Z' },
+  ];
+  const lanes = props.travelers.map((person) => ({ ...person, detail: '', from: { at: null, on: null }, until: { at: null, on: null }, homeward: false }));
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><div id="itinerary"></div></div>');
+  render(<PageActions initial={{ ...props, itinerary: { ...props.itinerary, lanes, items } }} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Add return flight/ }));
+  await waitFor(() => expect(screen.getByLabelText('From')).toHaveValue('SLC - Salt Lake City'));
+  expect(screen.getByRole('button', { name: 'Denver time. Change' })).toBeInTheDocument();
+  expect(screen.getByLabelText('To')).toHaveValue('SFO - San Francisco');
 });
 
 test('a flight in another time zone than its airport says so, and one press puts it right', async () => {

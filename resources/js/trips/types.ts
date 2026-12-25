@@ -43,7 +43,7 @@ export interface TripProps {
   itinerary: ItineraryData;
 }
 
-export type PlanKind = 'flight' | 'train' | 'lodging' | 'car' | 'ride' | 'event';
+export type PlanKind = 'flight' | 'train' | 'drive' | 'lodging' | 'car' | 'ride' | 'event';
 
 /** App\Domain\Plans\PlanPresenter, the parts a form needs. */
 export interface Plan {
@@ -64,6 +64,8 @@ export interface Plan {
   currency: string | null;
   notes: string | null;
   travelers: string[];
+  /** Who rents the car, by id: several while that is not decided. Not there in a trip kept on this device from before cars had it. */
+  renters?: string[];
   follows: boolean;
 }
 
@@ -85,15 +87,15 @@ export interface Ride {
   drivers: Traveler[];
 }
 
-/** One end of a flight or train on its card (App\Domain\Plans\Leg). */
+/** One end of a flight, train or drive on its card (App\Domain\Plans\Leg). */
 interface LegEnd { place: string; time: string | null; zone: string | null; day: string | null }
 
 export interface Leg { from: LegEnd; to: LegEnd; duration: string | null }
 
 /** A plan as its card shows it, and the moments it starts and ends in UTC. */
 export interface Item {
-  plan: Plan & { when: string; route: string | null; price: string | null; can_edit: boolean };
-  /** Null unless it is a flight or train that says both places. */
+  plan: Plan & { when: string; route: string | null; price: string | null; can_edit: boolean; renter_names?: string[] };
+  /** Null unless it is a flight, train or drive that says both places. */
   leg: Leg | null;
   /** Which flight it is, "UA 649", however the title writes it. Null when it does not say. */
   flight: string | null;

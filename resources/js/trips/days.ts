@@ -1,10 +1,10 @@
-import { addDays, airportCode } from './legs';
+import { addDays, airportCode, isJourney } from './legs';
 import type { Item, ItineraryData, Lane, RideSlot } from './types';
 
 /**
  * Lays a trip out by day and column. The rules are in docs/ITINERARY.md: change both together.
  *
- * Days are the local dates of each place. Someone's flights and trains say who they travel with.
+ * Days are the local dates of each place. Someone's flights, trains and drives say who they travel with.
  */
 
 const HALF_DAY = 12 * 3_600_000;
@@ -48,28 +48,27 @@ export function joinNames(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-const isTravel = ({ plan }: Item) => plan.kind === 'flight' || plan.kind === 'train';
-
 const place = (name: string) => airportCode(name) ?? name.trim().toLowerCase();
 
 /**
  * The flight or train itself, which is the same for people who booked it separately: its number, its
- * day and both places. A plan that does not say all of that is only the same as itself.
+ * day and both places. A plan that does not say all of that is only the same as itself, and so is a
+ * drive: two cars may set out together.
  */
 export function journey({ plan, flight }: Item): string {
   // An airline the server does not know, or a train: "Amtrak 171", or "Train 171" with the company in its own field.
   const [, name = '', number = null] = /^(.*?)\s*#?(\d+)$/.exec(plan.title.trim()) ?? [];
-  if (number === null || !plan.start_place || !plan.end_place) return plan.id;
+  if (plan.kind === 'drive' || number === null || !plan.start_place || !plan.end_place) return plan.id;
   const company = /^(flight|train)?$/i.test(name) ? plan.provider ?? '' : name;
 
   return [plan.kind, flight ?? `${company.trim().toLowerCase()} ${Number(number)}`, plan.start_date, place(plan.start_place), place(plan.end_place)].join('|');
 }
 
-/** The day a flight or train arrives when that is after the day it leaves, as a red-eye does. */
+/** The day a flight, train or drive arrives when that is after the day it leaves, as a red-eye does. */
 export function landsLater(item: Item): string | null {
   const { start_date: leaves, end_date: lands } = item.plan;
 
-  return isTravel(item) && lands !== null && lands > leaves ? lands : null;
+  return isJourney(item.plan.kind) && lands !== null && lands > leaves ? lands : null;
 }
 
 /** Without a moment, or when only the day is known, the day decides. */
@@ -81,7 +80,7 @@ function isHere({ from, until }: Lane, date: string, at: number | null): boolean
 }
 
 /**
- * Which flight or train someone's day belongs to: people with the same answer travel together. It is
+ * Which flight, train or drive someone's day belongs to: people with the same answer travel together. It is
  * the last one they took, or before that their first one. A side trip that ends where it began is
  * forgotten, so they are back with whoever stayed. A day on which they travel also counts everything
  * they take that day, so people who meet at a connection are together from the next day.
@@ -136,7 +135,7 @@ export function layOut({ lanes, items, slots, only }: ItineraryData): Day[] {
   /** In the order people were added. A plan for nobody in particular is for everyone. */
   const covers = (travelers: string[]) => (travelers.length === 0 ? lanes : lanes.filter(({ id }) => travelers.includes(id)));
   const order = bestOrder(ids, items.map(({ plan }) => covers(plan.travelers).map(({ id }) => id)));
-  const travels = items.filter(isTravel);
+  const travels = items.filter(({ plan }) => isJourney(plan.kind));
   // One flight that someone has two plans for, such as their own booking and the family's, counts once.
   const legs = new Map(ids.map((id) => [id, [...new Map(travels.filter(({ plan }) => covers(plan.travelers).some((lane) => lane.id === id)).map((leg) => [journey(leg), leg])).values()]]));
   // The colour follows the order people were added, so it stays put when columns move.

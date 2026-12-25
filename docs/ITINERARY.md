@@ -21,7 +21,7 @@ The server puts the itinerary in the page's `data-props`. The browser lays it ou
 
 ### Red-eyes
 
-A flight or train that arrives on a later local date than it leaves is on both days:
+A flight, train or drive that arrives on a later local date than it leaves is on both days:
 
 - **The day it leaves** has its card, with everything about it, and the place for a ride there.
 - **The day it arrives** has a short card, "6:59 AM EST, United 649 lands at EWR", and the place for a ride from there.
@@ -38,14 +38,14 @@ A trip with one traveler is a list. With more, people have columns from 768 px, 
 
 ### People who travel together share a column
 
-This comes from flights and trains only. Nobody has to say it.
+This comes from flights, trains and drives only. Nobody has to say it. Below, a journey is any of the three.
 
-- **Together**: their latest flight or train is the same one. Before anyone's first, that first one counts.
-- **Booked separately**: two plans are the same flight or train when the number, the day it leaves and both places are the same. "United 649" and "UA 649" are the same number, and "EWR" and "Newark (EWR)" the same place. Both plans stay, each with its own card and confirmation number. A plan that does not say all of that is only the same as itself.
-- **Split up**: from the start of the day on which one of them takes a flight or train without the other.
+- **Together**: their latest journey is the same one. Before anyone's first, that first one counts.
+- **Booked separately**: two plans are the same flight or train when the number, the day it leaves and both places are the same. "United 649" and "UA 649" are the same number, and "EWR" and "Newark (EWR)" the same place. Both plans stay, each with its own card and confirmation number. A plan that does not say all of that is only the same as itself. So is a drive: two cars may set out together.
+- **Split up**: from the start of the day on which one of them takes a journey without the other.
 - **Join**: from the start of the day on which they take one together. If either of them also takes another that day, as when they meet at a connection, it is from the next day: until then they keep their own columns, and the flight they share goes across both.
-- **Back from a side trip**: someone whose flight or train ends where the side trip began is with the others again from the next day. The two places have to be written the same way, so leaving from JFK and coming back to LGA does not count.
-- Someone without a flight or train has their own column. A shared car or ride does not put people together.
+- **Back from a side trip**: someone whose journey ends where the side trip began is with the others again from the next day. The two places have to be written the same way, so leaving from JFK and coming back to LGA does not count.
+- Someone without a journey has their own column. A shared rental car or ride does not put people together.
 - A plan for only some of the people in a column stays in that column and says whose it is. It does not split them.
 
 ### The names above the columns
@@ -54,11 +54,25 @@ They are at the top, and again only when **both** are true: it is a new day, and
 
 At the top each column also has where its people come from and their dates, once if they are the same and for each person if not. On a phone the names are only at the top.
 
-## Flight and train cards
+## Flight, train and drive cards
 
 - The two places are side by side with the time under each and the length of the journey between them. In a narrow column they are under each other.
 - Time zones show only when the two differ, and the arrival date only when it is another day.
-- A flight or train that does not say both places shows its times and place as a line of text.
+- One that does not say both places shows its times and place as a line of text.
+
+### Drives
+
+A drive is people on the trip driving themselves from one part of it to another, such as Denver to Aspen. It has its own kind, because a ride is a taxi, a pick-up or public transit, and a rental car is a booking with a pick-up and a return.
+
+- Each car is a drive of its own, for the people in it. Those staying overnight on the way add one drive for each day.
+- It decides who shares a column. It does not decide who is there when, nor whether someone's only flight is the one home: that is from flights, trains and people's own dates.
+- Nobody needs a ride to or from it. One that starts soon after a flight lands, or before one leaves, is the ride from or to the airport for those in it.
+- Without a name of its own it is called "Drive to" and its destination. From and To suggest the places of the trip's other journeys, so that they are written the same way.
+- An email cannot confirm a drive, so the reader does not look for one.
+
+### Who rents a car
+
+A rental car can say which travelers rent it. More than one means that it is not decided, and the card says so: "Rented by Katherine or Jack, not decided yet". It is separate from who the car is for. A traveler who leaves the trip is no longer named.
 
 ### Flight status
 
@@ -88,9 +102,11 @@ Every flight or train has a place for a ride to it and from it, except at a conn
 
 ## Starting a flight from another
 
-A flight's or train's card offers up to two buttons to people who can edit (`quick.ts`). Each opens the plan form partly filled in, and nothing is saved until they press Add.
+A flight's, train's or drive's card offers up to two buttons to people who can edit (`quick.ts`). Each opens the plan form partly filled in, and nothing is saved until they press Add.
 
-- **Add return flight**: on the last flight someone has, while they are still on the way there: every flight and train before it was a connection of less than 8 hours, and it does not end where they set out. It goes from there to where they set out, for those on the flight who have no way back. Someone's only flight may be the one home: the server tells by the dates and the other plans (`Lane::isHomeward`), and then there is no button. Its day is the trip's last, or empty when that is no later than the flight. The airline is filled in, without the number. After a flight and then a train, it only goes back over the train.
+- **Add return flight**: on the last flight someone has, while they are still on the way there: every flight and train before it was a connection of less than 8 hours, and it does not end where they set out. It goes from there to where they set out, for those on the flight who have no way back. Someone's only flight may be the one home: the server tells by the dates and the other plans (`Lane::isHomeward`), and then there is no button. Its day is the trip's last, or empty when that is no later than the flight. The airline is filled in, without the number. After a flight and then a train or drive, the button on the later one only goes back over that.
+- **Driving on is not the way back.** Someone who flies to Aspen and later drives to Salt Lake City still has the button on their flight. The new one then leaves from the largest airport in the city their last drive ended in, or from where they landed if that city has none. A drive out and back changes nothing. Whoever ended up somewhere else is left out and gets the button after the others have their flight.
+- A drive has **Add return drive** by the same rules, but no button to join it: to ride along, add yourself to the drive.
 - **I'm on this flight too**: for a traveler who is not on it, whether by this plan or their own booking. It copies the flight, its times and its airports for them alone, not the confirmation number, price or notes. The two bookings then share a column, as above.
 
 ## Time zones and airports

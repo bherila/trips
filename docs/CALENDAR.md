@@ -6,7 +6,7 @@ Everyone who can open a trip can make a private address for it (Calendar on the 
 
 - Someone who is traveling gets their own plans and those for everyone. Someone who is not gets every plan.
 - **Never confirmation numbers, prices or notes**, also for someone who sees them on the page: a calendar app cannot sign in, and may share what it reads. Notes are left out because people write door codes and booking numbers in them.
-- A flight or train says its route in the title. Each plan links to the trip's page.
+- A flight, train or drive says its route in the title. Each plan links to the trip's page.
 - Times are in UTC, so a calendar shows them in the time zone it is in. A plan without a time, or a stay without a check-out time, takes whole days.
 - Stays and rental cars do not mark someone as busy.
 

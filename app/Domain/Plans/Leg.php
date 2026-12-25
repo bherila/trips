@@ -5,7 +5,7 @@ namespace App\Domain\Plans;
 use Illuminate\Support\Carbon;
 
 /**
- * A flight or train as its card shows it: where and when it leaves and arrives, and how long it takes.
+ * A flight, train or drive as its card shows it: where and when it leaves and arrives, and how long it takes.
  *
  * @phpstan-import-type PlanArray from PlanPresenter
  *
@@ -20,7 +20,7 @@ final class Leg
      */
     public static function of(array $plan): ?array
     {
-        if (! PlanKind::from($plan['kind'])->isTravel() || ($plan['start_place'] ?? '') === '' || ($plan['end_place'] ?? '') === '') {
+        if (! PlanKind::from($plan['kind'])->isJourney() || ($plan['start_place'] ?? '') === '' || ($plan['end_place'] ?? '') === '') {
             return null;
         }
         $leaves = self::moment($plan['start_date'], $plan['start_time'], $plan['start_zone']);

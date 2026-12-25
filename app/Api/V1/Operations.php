@@ -62,7 +62,7 @@ final class Operations
             self::operation('trips.update', 'Change a trip', 'Changes only the details you send. Only the owner can change what viewers see (show_confirmations, show_prices); from anyone else those are ignored.',
                 Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'PATCH', '/trips/{trip}', [TripHandler::class, 'update'], ['trip' => self::tripId()] + array_diff_key(self::tripInput(), ['traveler' => true]), ['trip'], self::trip(), idempotent: true),
 
-            self::operation('plans.create', 'Add a plan', 'Adds one flight or train leg, stay, rental car, ride or event. Look at trips_get first, so the same booking is not added twice. Never guess a time or a confirmation number: leave it out and say so. For more than one, use plans_save.',
+            self::operation('plans.create', 'Add a plan', 'Adds one flight or train leg, drive, stay, rental car, ride or event. Look at trips_get first, so the same booking is not added twice. Never guess a time or a confirmation number: leave it out and say so. For more than one, use plans_save.',
                 Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'POST', '/trips/{trip}/plans', [PlanHandler::class, 'store'], ['trip' => self::tripId()] + self::planInput(), ['trip', ...Schema::required((new PlanRequest)->rules())], self::plan()),
 
             self::operation('plans.update', 'Change a plan', 'Changes only the details you send; null clears an optional one. To move a plan to another day, send its end date too if it has one. Rides that follow a flight or train move with it.',
@@ -174,7 +174,7 @@ final class Operations
     private static function planInput(): array
     {
         return Schema::fromRules((new PlanRequest)->rules(), [
-            'kind' => ['enum' => self::kinds(), 'description' => 'lodging is any place to stay; car is a rental car; ride is a taxi, shuttle, public transit or pick-up.'],
+            'kind' => ['enum' => self::kinds(), 'description' => 'lodging is any place to stay; car is a rental car; ride is a taxi, shuttle, public transit or pick-up; drive is people on the trip driving themselves from one part of it to another, such as Denver to Aspen. Add each drive on its own, for the people in that car: it shows who is together. A rental car is a car as well as the drives made in it.'],
             'title' => ['description' => 'A short name, such as "United 1234" or the hotel\'s name.'],
             'start_date' => ['description' => 'YYYY-MM-DD, local: departure, check-in, pick-up or start.'],
             'start_time' => ['description' => 'HH:MM, 24-hour, local. Leave it out when it is not known.'],
@@ -183,11 +183,12 @@ final class Operations
             'end_time' => ['description' => 'HH:MM, 24-hour, local.'],
             'end_zone' => ['description' => 'IANA time zone of the end, when it is not the start\'s. A flight takes its airport\'s when you leave it out.'],
             'start_place' => ['description' => 'For a flight the airport\'s three-letter code, such as EWR, and nothing else; for a train the station; otherwise the address or place.'],
-            'end_place' => ['description' => 'Where it ends, for flights (again the airport\'s code), trains and rides.'],
-            'provider' => ['description' => 'Airline, booking site or company. For a ride by public transit, "Public transit: " and the line or route.'],
+            'end_place' => ['description' => 'Where it ends, for flights (again the airport\'s code), trains, drives and rides, and where a rental car is returned.'],
+            'provider' => ['description' => 'Airline, booking site or company. For a drive, whose car it is. For a ride by public transit, "Public transit: " and the line or route.'],
             'price_cents' => ['description' => 'Total paid, in cents. Needs currency.'],
             'currency' => ['pattern' => '^[A-Z]{3}$', 'description' => 'Three-letter code, such as USD.'],
-            'travelers' => ['description' => 'Ids of the travelers it is for, from trips_get. An empty list means everyone. Left out of a new plan, a flight, train, car or ride is for this person and anything else is for everyone.'],
+            'travelers' => ['description' => 'Ids of the travelers it is for, from trips_get. An empty list means everyone. Left out of a new plan, a flight, train, drive, car or ride is for this person and anything else is for everyone.'],
+            'renters' => ['description' => 'Only for a rental car: ids of the travelers who rent it. More than one means it is not decided which of them will.'],
         ]);
     }
 
@@ -260,6 +261,8 @@ final class Operations
             'notes' => Schema::string(nullable: true),
             'travelers' => Schema::list(Schema::string(), 'Ids of the travelers it is for; empty means everyone.'),
             'traveler_names' => Schema::list(Schema::string()),
+            'renters' => Schema::list(Schema::string(), 'For a rental car, ids of the travelers who rent it. More than one means it is not decided which of them will.'),
+            'renter_names' => Schema::list(Schema::string()),
             'follows' => Schema::boolean('It moves with a flight or train.'),
             'can_edit' => Schema::boolean(),
         ]);
