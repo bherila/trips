@@ -36,10 +36,6 @@ removes any that no longer hold.
   request body and writes it to the signed path. The app imposes no size limit and no
   throttle (it is the one entry in `RouteThrottleCensusTest`'s allowlist), so the server's
   request-body limit is the only cap.
-- **Presigned S3 URLs are bearer tokens.** `FileStorageService::getSignedUploadUrl()` and
-  `getSignedDownloadUrl()` hand out URLs that grant access to anyone holding them until they
-  expire. [docs/BLOB_STORAGE.md](docs/BLOB_STORAGE.md) recommends streaming through the app
-  instead.
 
 ## Requests
 

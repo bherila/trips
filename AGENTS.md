@@ -111,8 +111,7 @@ CI enforces these. Each census prints the fix in its failure message, and every 
 - Upload endpoints must enforce a server-side MIME allowlist in their Form Request
   (e.g. `mimetypes:image/jpeg,image/png,image/gif,image/webp,image/avif` for images).
   Frontend `accept` attributes do not gate storage; import pipelines that store MIME
-  types verbatim are another entry route. See the example in
-  `app/Services/FileStorageService.php`.
+  types verbatim are another entry route.
 
 ## Context budget
 
