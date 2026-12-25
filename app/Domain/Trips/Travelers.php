@@ -59,6 +59,17 @@ final class Travelers
         RideNews::watch($actor, $traveler->trip, fn () => self::forget($traveler));
     }
 
+    /** @return array{id: string, name: string, starts_on: string|null, ends_on: string|null} */
+    public static function present(Traveler $traveler): array
+    {
+        return [
+            'id' => $traveler->id,
+            'name' => $traveler->name,
+            'starts_on' => $traveler->starts_on?->format('Y-m-d'),
+            'ends_on' => $traveler->ends_on?->format('Y-m-d'),
+        ];
+    }
+
     /** Someone who loses access is not going either. */
     public static function forgetMember(Membership $membership): void
     {

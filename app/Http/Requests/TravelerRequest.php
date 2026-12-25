@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 /** `membership_id` counts only when adding: this traveler is someone who can already open the trip. */
-final class TravelerRequest extends SubjectRequest
+class TravelerRequest extends SubjectRequest
 {
     /** @return array<string, mixed> */
     public function rules(): array

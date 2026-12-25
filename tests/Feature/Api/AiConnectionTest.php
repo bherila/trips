@@ -48,6 +48,9 @@ final class AiConnectionTest extends TestCase
             'trips.get' => fn (): array => $trip,
             'trips.create' => fn (): array => ['title' => 'Skiing', 'starts_on' => '2027-02-01', 'ends_on' => '2027-02-05', 'traveler' => 'Mary'],
             'trips.update' => fn (): array => $trip + ['destination' => 'Princeton'],
+            'travelers.create' => fn (): array => $trip + ['name' => 'Peter'],
+            'travelers.update' => fn (): array => ['traveler' => $c['travelers']['mary']->id, 'ends_on' => '2027-01-02'],
+            'travelers.delete' => fn (): array => ['traveler' => $c['trip']->travelers()->create(['name' => 'Elizabeth'])->id],
             'plans.create' => fn (): array => $trip + $this->planInput(),
             'plans.update' => fn (): array => ['plan' => $c['flight']->id, 'notes' => 'Seat 4A'],
             'plans.save' => fn (): array => $trip + ['plans' => [$this->planInput(), ['id' => $c['flight']->id, 'notes' => 'Seat 4B']]],
@@ -116,6 +119,9 @@ final class AiConnectionTest extends TestCase
 
         foreach ([
             ['trips_update', ['trip' => $c['trip']->id, 'title' => 'Mine']],
+            ['travelers_create', ['trip' => $c['trip']->id, 'name' => 'Peter']],
+            ['travelers_update', ['traveler' => $c['travelers']['mary']->id, 'name' => 'Peter']],
+            ['travelers_delete', ['traveler' => $c['travelers']['mary']->id]],
             ['plans_create', ['trip' => $c['trip']->id] + $this->planInput()],
             ['plans_update', ['plan' => $c['flight']->id, 'title' => 'Mine']],
             ['plans_delete', ['plan' => $c['flight']->id]],
@@ -202,6 +208,50 @@ final class AiConnectionTest extends TestCase
         $this->tool('trips_update', ['trip' => $c['trip']->id, 'title' => 'Christmas', 'show_prices' => true])->assertJsonPath('result.isError', false);
         $trip = $c['trip']->refresh();
         self::assertSame(['Christmas', '2026-12-20', false], [$trip->title, $trip->starts_on->format('Y-m-d'), $trip->show_prices]);
+    }
+
+    public function test_an_app_sets_up_a_trip_with_everyone_on_it(): void
+    {
+        $benjamin = $this->person('Benjamin');
+        $this->connect($benjamin);
+        $trip = $this->tool('trips_create', ['title' => 'Skiing'])->assertJsonPath('result.structuredContent.data.your_traveler_id', null)->json('result.structuredContent.data.id');
+        $add = fn (array $more): TestResponse => $this->tool('travelers_create', ['trip' => $trip] + $more);
+        $ben = $add(['name' => 'Ben', 'you' => true])->json('result.structuredContent.data.id');
+        $katherine = $add(['name' => 'Katherine', 'starts_on' => '2027-02-12'])
+            ->assertJsonPath('result.structuredContent.data.starts_on', '2027-02-12')->json('result.structuredContent.data.id');
+
+        $this->tool('trips_get', ['trip' => $trip])
+            ->assertJsonPath('result.structuredContent.data.your_traveler_id', $ben)
+            ->assertJsonPath('result.structuredContent.data.travelers.1.name', 'Katherine');
+        $this->tool('parts_create', ['trip' => $trip, 'name' => 'Aspen', 'travelers' => [$ben, $katherine]])->assertJsonPath('result.isError', false);
+        // Nobody else can open it.
+        self::assertSame([$benjamin->id], Membership::query()->where('trip_id', $trip)->pluck('user_id')->all());
+
+        $add(['name' => 'Ben again', 'you' => true])->assertJsonPath('result.isError', true)->assertSee('already going');
+        self::assertNotSame(false, $add(['name' => 'Someone', 'membership_id' => 1])->json('result.isError'));
+        self::assertSame(2, Trip::query()->sole()->travelers()->count());
+    }
+
+    public function test_an_app_changes_and_removes_a_traveler(): void
+    {
+        $c = $this->christmas();
+        $mary = $c['travelers']['mary'];
+        $membership = $mary->membership_id;
+        $this->connect($c['benjamin']);
+        $this->tool('travelers_update', ['traveler' => $mary->id, 'starts_on' => '2026-12-21', 'ends_on' => '2026-12-28'])->assertJsonPath('result.isError', false);
+        $this->tool('travelers_update', ['traveler' => $mary->id, 'name' => 'Mom', 'ends_on' => null])
+            ->assertJsonPath('result.structuredContent.data', ['id' => $mary->id, 'name' => 'Mom', 'starts_on' => '2026-12-21', 'ends_on' => null]);
+        self::assertSame($membership, $mary->refresh()->membership_id);
+
+        $this->tool('travelers_delete', ['traveler' => $mary->id])->assertJsonPath('result.structuredContent.data', ['deleted' => $mary->id]);
+        self::assertNull($mary->fresh());
+        // She can still open the trip.
+        self::assertNotNull(Membership::query()->find($membership));
+
+        $this->connect($this->person('Stranger'));
+        foreach (['travelers_update', 'travelers_delete'] as $tool) {
+            $this->tool($tool, ['traveler' => $c['travelers']['benjamin']->id])->assertJsonPath('result.content.0.text', 'Not found, or this person cannot open it.');
+        }
     }
 
     public function test_a_change_to_a_part_leaves_out_what_was_not_sent(): void

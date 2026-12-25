@@ -23,12 +23,22 @@ come from the declaration. A tool runs its own REST route inside the MCP request
   from the Form Request's rules (`Schema::fromRules`).
 - Plans leave only through `PlanPresenter`, as everywhere.
 - A new write uses the `api-writes` limit, or its own if it sends mail, calls an AI service or notifies.
-- Whatever changes plans may email the people on a ride, so it also shares the website's `ride-news` limit.
+- Whatever changes plans, or removes a traveler, may email the people on a ride, so it also shares the website's `ride-news` limit.
 - `comments.create` emails the others on the trip, so it shares the website's `comments` limit.
 - No operation returns a trip's private address or a person's reply address: whoever holds one can post mail.
-- Every operation is a tool. There is no way to run code, and nothing here shares a trip, adds a
-  traveler or deletes a trip.
+- Every operation is a tool. There is no way to run code, and nothing here shares or deletes a trip.
 - The website does not use this API: it has its own routes and a session, which this API refuses.
+
+## Who is going
+
+`travelers_create`, `travelers_update` and `travelers_delete` add, change and remove the people on a trip, and
+`trips_get` lists them. A traveler is only a name: adding one lets nobody open the trip and emails nobody.
+Giving people access stays with a person, under **People** on the trip's page, where an invitation can be linked to
+a traveler who is already there.
+
+- `you` says that the new traveler is the person the app acts for. For a new trip, `traveler` in `trips_create` does that.
+- Removing someone also deletes the plans, parts and open items that are only for them. That may email people
+  about a ride, so it shares the `ride-news` limit. It does not take away their access.
 
 ## Several plans at once
 
