@@ -213,7 +213,7 @@ test('a flight keeps a place that is not an airport', async () => {
 });
 
 test("a flight suggests the trip's airports and then the person's own", async () => {
-  const item = { plan: { ...flight, kind: 'flight' as const, when: '', route: null, price: null, can_edit: true }, leg: null, flight: null, status: null, ride: null, version: null, starts_at: '2026-12-23T00:00:00Z', ends_at: null };
+  const item = { plan: { ...flight, kind: 'flight' as const, can_edit: true }, ride: null, version: null, starts_at: '2026-12-23T00:00:00Z', ends_at: null };
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="add-plan" data-date="2026-12-23">Add plan</button></div>');
   render(<PageActions initial={{ ...props, airports: ['EWR', 'LHR'], itinerary: { ...props.itinerary, items: [item] } }} />);
   fireEvent.click(screen.getByText('Add plan'));
@@ -228,7 +228,7 @@ test("a flight suggests the trip's airports and then the person's own", async ()
 });
 
 test('a flight already on the trip starts a new one: the way back, or your own booking of it', async () => {
-  const item = { plan: { ...flight, kind: 'flight' as const, end_zone: 'America/New_York', travelers: ['m'], when: '', route: null, price: null, can_edit: true }, leg: null, flight: 'UA 1', status: null, ride: null, version: null, starts_at: '2026-12-24T06:30:00Z', ends_at: '2026-12-24T11:45:00Z' };
+  const item = { plan: { ...flight, kind: 'flight' as const, end_zone: 'America/New_York', travelers: ['m'], can_edit: true }, ride: null, version: null, starts_at: '2026-12-24T06:30:00Z', ends_at: '2026-12-24T11:45:00Z' };
   const lanes = props.travelers.map((person) => ({ ...person, detail: '', from: { at: null, on: null }, until: { at: null, on: null }, homeward: false }));
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><div id="itinerary"></div></div>');
   render(<PageActions initial={{ ...props, itinerary: { ...props.itinerary, lanes, items: [item] } }} />);
@@ -280,8 +280,8 @@ test('a rental car says who rents it, and may have several until that is decided
 
 test('the flight home leaves from where they drove to', async () => {
   const items = [
-    { plan: { ...flight, kind: 'flight' as const, end_place: 'ASE', end_zone: 'America/Denver', travelers: ['b'], when: '', route: null, price: null, can_edit: true }, leg: null, flight: 'UA 1', status: null, ride: null, version: null, starts_at: '2026-12-24T06:30:00Z', ends_at: '2026-12-24T11:45:00Z' },
-    { plan: { ...flight, id: 'p2', kind: 'drive' as const, title: 'Drive', start_date: '2026-12-26', end_date: '2026-12-26', start_place: 'Aspen', end_place: 'Salt Lake City', travelers: ['b'], when: '', route: null, price: null, can_edit: true }, leg: null, flight: null, status: null, ride: null, version: null, starts_at: '2026-12-26T17:00:00Z', ends_at: '2026-12-27T00:00:00Z' },
+    { plan: { ...flight, kind: 'flight' as const, end_place: 'ASE', end_zone: 'America/Denver', travelers: ['b'], can_edit: true }, ride: null, version: null, starts_at: '2026-12-24T06:30:00Z', ends_at: '2026-12-24T11:45:00Z' },
+    { plan: { ...flight, id: 'p2', kind: 'drive' as const, title: 'Drive', start_date: '2026-12-26', end_date: '2026-12-26', start_place: 'Aspen', end_place: 'Salt Lake City', travelers: ['b'], can_edit: true }, ride: null, version: null, starts_at: '2026-12-26T17:00:00Z', ends_at: '2026-12-27T00:00:00Z' },
   ];
   const lanes = props.travelers.map((person) => ({ ...person, detail: '', from: { at: null, on: null }, until: { at: null, on: null }, homeward: false }));
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><div id="itinerary"></div></div>');

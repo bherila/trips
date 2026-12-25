@@ -20,9 +20,9 @@ function item(title: string, who: string, start: string, end: string | null = nu
   return {
     plan: {
       id: title, kind: 'event', title, start_date: start, start_time: '12:00', start_zone: 'UTC', end_date: end, end_time: null, end_zone: null, start_place: null, end_place: null,
-      provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: who.split(''), follows: false, when: '', route: null, price: null, can_edit: true, ...more,
+      provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: who.split(''), follows: false, can_edit: true, ...more,
     },
-    leg: null, flight: null, status: null, ride: null, version: 'v1', starts_at: `${start}T12:00:00Z`, ends_at: end === null ? null : `${end}T12:00:00Z`,
+    ride: null, version: 'v1', starts_at: `${start}T12:00:00Z`, ends_at: end === null ? null : `${end}T12:00:00Z`,
   };
 }
 

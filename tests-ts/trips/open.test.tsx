@@ -21,10 +21,10 @@ const insurance = openItem('o3', 'Ski passes');
 function item(title: string, who: string, start: string, more: Partial<Item['plan']> = {}): Item {
   const plan: Item['plan'] = {
     id: title, kind: 'event', title, start_date: start, start_time: '12:00', start_zone: 'UTC', end_date: null, end_time: null, end_zone: null, start_place: null, end_place: null,
-    provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: who.split(''), follows: false, when: '', route: null, price: null, can_edit: true, ...more,
+    provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: who.split(''), follows: false, can_edit: true, ...more,
   };
 
-  return { plan, leg: null, flight: null, status: null, ride: null, version: 'v1', starts_at: `${start}T12:00:00Z`, ends_at: null };
+  return { plan, ride: null, version: 'v1', starts_at: `${start}T12:00:00Z`, ends_at: null };
 }
 
 const flight = item('United 1', 'b', '2027-02-13', { kind: 'flight' });

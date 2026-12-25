@@ -10,6 +10,7 @@ What a trip's page shows, and the rules behind it. Change these rules and the co
 | `resources/js/trips/days.ts` | Where it goes: days, columns, who shares a column, red-eyes. Plain functions with no page, tested in `tests-ts/trips/itinerary.test.tsx` |
 | `resources/js/trips/parts.ts` | Which part of the trip a plan is in, and who is on which part on which day. Tested in `tests-ts/trips/parts.test.tsx` |
 | `resources/js/trips/open.ts` | What is not decided yet, and for whom. Tested in `tests-ts/trips/open.test.tsx` |
+| `resources/js/trips/card.ts`, `flights.ts` | What a card says: times, length, places, price, and which flight it is. The server only adds what people call the time zones, because browsers do not know them all. Tested in `tests-ts/trips/card.test.ts` |
 | `resources/js/trips/Itinerary.tsx`, `TripParts.tsx`, `NotDecided.tsx` | How it looks |
 
 The server puts the itinerary in the page's `data-props`. The browser lays it out, so the days need JavaScript. Private details never leave the server, so nothing in the browser hides them.
@@ -126,7 +127,7 @@ A rental car can say which travelers rent it. More than one means that it is not
 
 ### Flight status
 
-A flight links to its page for that day on FlightStats, which is free and needs no key (`App\Domain\Plans\FlightStatus`). The link has only the airline code, flight number and date.
+A flight links to its page for that day on FlightStats, which is free and needs no key (`resources/js/trips/flights.ts`). The link has only the airline code, flight number and date.
 
 - It is there from three days before the flight until the day after it lands.
 - The title has to end in a flight number, as in "United 649" or "UA 649". The airline can also be in its own field.

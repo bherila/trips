@@ -1,10 +1,12 @@
 import { Car, Pencil, Plane, TrainFront } from 'lucide-react';
 import * as React from 'react';
 
+import { type Leg, legOf, price, route, when } from './card';
 import { type Column, type Day, type Entry, joinNames, layOut } from './days';
+import { statusUrl } from './flights';
 import { clock } from './legs';
 import { alsoOn, type Draft, wayBack } from './quick';
-import type { Item, ItineraryData, Leg, RideSlot } from './types';
+import type { Item, ItineraryData, RideSlot } from './types';
 
 interface ItineraryProps {
   data: ItineraryData;
@@ -127,37 +129,43 @@ function Card({ entry }: { entry: Exclude<Entry, { is: 'slot' }> }) {
 }
 
 /** A red-eye, or a drive through the night, on the day it arrives. Its own card, with everything about it, is on the day it leaves. */
-function Landing({ item: { plan, leg, status } }: { item: Item }) {
+function Landing({ item }: { item: Item }) {
+  const { plan } = item;
+  const zone = legOf(item)?.to.zone;
   const lands = plan.kind === 'flight' ? 'lands' : 'arrives';
   const where = plan.end_place && !plan.title.includes(plan.end_place) ? ` at ${plan.end_place}` : '';
 
   return (
     <>
-      {plan.end_time !== null && <div className='plan-when'>{clock(plan.end_time)}{leg?.to.zone && ` ${leg.to.zone}`}</div>}
+      {plan.end_time !== null && <div className='plan-when'>{clock(plan.end_time)}{zone && ` ${zone}`}</div>}
       <div className='font-medium break-words'>{plan.title} {lands}{where}</div>
-      <StatusLink title={plan.title} url={status} />
+      <StatusLink title={plan.title} url={statusUrl(plan)} />
     </>
   );
 }
 
-function PlanDetails({ item: { plan, leg, ride, status, version, waiting } }: { item: Item }) {
+function PlanDetails({ item }: { item: Item }) {
+  const { plan, ride, version, waiting } = item;
+  const leg = legOf(item);
+  const times = when(item);
+  const places = route(plan);
   // A ride by public transit keeps its line in the provider (App\Domain\Trips\Transfer::TRANSIT).
   const provider = plan.provider?.replace(/^Public transit(: |$)/, '');
   const { back, also } = React.use(Drafts).get(plan.id) ?? { back: null, also: null };
   const renters = plan.renter_names ?? [];
   const rented = renters.length === 0 ? null : `Rented by ${renters.join(' or ')}${renters.length > 1 ? ', not decided yet' : ''}`;
-  const facts = [provider && !plan.title.includes(provider) ? provider : null, rented, plan.confirmation && `Confirmation ${plan.confirmation}`, plan.price].filter(Boolean);
+  const facts = [provider && !plan.title.includes(provider) ? provider : null, rented, plan.confirmation && `Confirmation ${plan.confirmation}`, price(plan)].filter(Boolean);
 
   return (
     <>
       {waiting && <div className='plan-waiting'>Waiting to be sent</div>}
-      {leg === null && plan.when !== '' && <div className='plan-when'>{plan.when}</div>}
+      {leg === null && times !== '' && <div className='plan-when'>{times}</div>}
       <div className='font-medium break-words'>{plan.title}</div>
       {leg !== null && <LegEnds leg={leg} kind={plan.kind} />}
-      {leg === null && plan.route && <div className='plan-detail'>{plan.route}</div>}
+      {leg === null && places !== null && <div className='plan-detail'>{places}</div>}
       {facts.length > 0 && <div className='plan-detail'>{facts.join(' · ')}</div>}
       {plan.notes && <div className='plan-detail whitespace-pre-wrap break-words'>{plan.notes}</div>}
-      <StatusLink title={plan.title} url={status} />
+      <StatusLink title={plan.title} url={statusUrl(plan)} />
       {(also ?? back) !== null && (
         <div className='no-print flex flex-wrap gap-x-4'>
           {also !== null && <DraftButton draft={also} after={plan.title}>I'm on this {plan.kind} too</DraftButton>}

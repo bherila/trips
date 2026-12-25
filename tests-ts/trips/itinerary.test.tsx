@@ -9,7 +9,7 @@ const lane = (name: string, more: Partial<Lane> = {}): Lane => ({ id: name[0]!.t
 const [william, mary, katherine, jack] = [lane('William'), lane('Mary'), lane('Katherine'), lane('Jack')];
 
 /** A plan with its times in UTC. "wm" is for William and Mary; none is for everyone. */
-function item(title: string, who: string, start: string, end: string | null = null, places: [string, string] | null = null, more: Partial<Item['plan']> = {}, flight: string | null = null): Item {
+function item(title: string, who: string, start: string, end: string | null = null, places: [string, string] | null = null, more: Partial<Item['plan']> = {}): Item {
   const [startDate = '', startTime = null] = start.split(' ');
   const [endDate = null, endTime = null] = end?.split(' ') ?? [];
   const at = (date: string, time: string | null) => `${date}T${time ?? '00:00'}:00Z`;
@@ -18,9 +18,9 @@ function item(title: string, who: string, start: string, end: string | null = nu
     plan: {
       id: title, kind: places ? 'flight' : 'event', title, start_date: startDate, start_time: startTime, start_zone: 'UTC', end_date: endDate, end_time: endTime, end_zone: null,
       start_place: places?.[0] ?? null, end_place: places?.[1] ?? null, provider: null, confirmation: null, price_cents: null, currency: null, notes: null, travelers: who.split(''), follows: false,
-      when: startTime ?? '', route: null, price: null, can_edit: true, ...more,
+      can_edit: true, ...more,
     },
-    leg: null, flight, status: null, ride: null, version: null, starts_at: at(startDate, startTime), ends_at: endDate === null ? null : at(endDate, endTime),
+    ride: null, version: null, starts_at: at(startDate, startTime), ends_at: endDate === null ? null : at(endDate, endTime),
   };
 }
 
@@ -74,9 +74,9 @@ test('people who meet at a connection are together from the next day', () => {
 
 test('people who booked the same flight separately are together, each with their own card', () => {
   const at = ['2026-12-20 09:00', '2026-12-20 12:00'] as const;
-  const theirs = (title: string, who: string, more: Partial<Item['plan']> = {}, flight: string | null = 'UA 649', places: [string, string] = ['SFO', 'EWR']) => item(title, who, ...at, places, { id: who, ...more }, flight);
+  const theirs = (title: string, who: string, more: Partial<Item['plan']> = {}, places: [string, string] = ['SFO', 'EWR']) => item(title, who, ...at, places, { id: who, ...more });
   const his = theirs('United 649', 'w', { confirmation: 'AAA111' });
-  const hers = theirs('UA649', 'm', { confirmation: 'BBB222', start_time: '09:05' }, 'UA 649', ['San Francisco (SFO)', 'ewr']);
+  const hers = theirs('UA649', 'm', { confirmation: 'BBB222', start_time: '09:05' }, ['San Francisco (SFO)', 'ewr']);
   const trip = data([william, mary], [his, hers, dinner]);
   expect(heads(trip)).toEqual(['20 wm', '24 wm']);
   expect(layOut(trip)[0]!.entries.map(({ who, named, column }) => [who, named, column])).toEqual([['William', true, 1], ['Mary', true, 1]]);
@@ -88,20 +88,20 @@ test('people who booked the same flight separately are together, each with their
 
   // Someone with a plan of their own for a flight that is also there for everyone.
   expect(heads(data([william, mary], [theirs('United 649', ''), hers]))).toEqual(['20 wm']);
-  // A train, or an airline the server does not know.
-  const amtrak = (who: string, title: string, provider: string | null = null) => theirs(title, who, { kind: 'train', provider }, null, ['NYP', 'WAS']);
+  // A train, or an airline that is not in the list.
+  const amtrak = (who: string, title: string, provider: string | null = null) => theirs(title, who, { kind: 'train', provider }, ['NYP', 'WAS']);
   expect(heads(data([william, mary], [amtrak('w', 'Amtrak 171'), amtrak('m', 'Train 171', 'Amtrak')]))).toEqual(['20 wm']);
 
   const others = [
-    theirs('United 650', 'm', {}, 'UA 650'),
-    theirs('Delta 649', 'm', {}, 'DL 649'),
-    theirs('United 649', 'm', {}, 'UA 649', ['SFO', 'ORD']),
+    theirs('United 650', 'm'),
+    theirs('Delta 649', 'm'),
+    theirs('United 649', 'm', {}, ['SFO', 'ORD']),
     theirs('United 649', 'm', { start_date: '2026-12-21' }),
     theirs('United 649', 'm', { end_place: null }),
-    theirs('Flight home', 'm', {}, null),
+    theirs('Flight home', 'm'),
   ];
   for (const other of others) expect(layOut(data([william, mary], [his, other, dinner])).at(-1)!.columns).toHaveLength(2);
-  expect(layOut(data([william, mary], [theirs('Flight home', 'w', {}, null), theirs('Flight home', 'm', {}, null), dinner])).at(-1)!.columns).toHaveLength(2);
+  expect(layOut(data([william, mary], [theirs('Flight home', 'w'), theirs('Flight home', 'm'), dinner])).at(-1)!.columns).toHaveLength(2);
 });
 
 test('a side trip that ends where it began brings someone back', () => {
@@ -114,11 +114,11 @@ const drive = (who: string, start: string, end: string, places: [string, string]
 
 /** William flies in and out of different places. The others drive there, Mary after a flight, and Jack drives home early. */
 const roadTrip = [
-  item('Flight 1', 'm', '2026-12-20 09:00', '2026-12-20 12:00', ['EWR', 'DEN'], {}, 'UA 1'),
+  item('Flight 1', 'm', '2026-12-20 09:00', '2026-12-20 12:00', ['EWR', 'DEN'], { provider: 'United' }),
   drive('kjm', '2026-12-21 09:00', '2026-12-21 12:00', ['Denver', 'Vail']),
   item('Ski day', 'kjm', '2026-12-21 13:00'),
   drive('kjm', '2026-12-22 09:00', '2026-12-22 12:00', ['Vail', 'Aspen']),
-  item('Flight 2', 'w', '2026-12-22 09:00', '2026-12-22 12:30', ['SFO', 'ASE'], {}, 'UA 2'),
+  item('Flight 2', 'w', '2026-12-22 09:00', '2026-12-22 12:30', ['SFO', 'ASE'], { provider: 'United' }),
   item('Dinner', '', '2026-12-23 18:00'),
   drive('j', '2026-12-26 09:00', '2026-12-26 13:00', ['Aspen', 'Denver']),
   drive('wmk', '2026-12-26 10:00', '2026-12-26 17:00', ['Aspen', 'Salt Lake City']),
@@ -128,7 +128,7 @@ const roadTrip = [
 test('people in one car share a column, and those in another do not', () => {
   const trip = data(everyone, roadTrip);
   expect(heads(trip)).toEqual(['20 w m kj', '*21 w mkj', '22 w mkj', '23 w mkj', '*26 wmk j', '27 wmk j']);
-  const home = item('Flight 3', 'w', '2026-12-29 15:00', '2026-12-29 17:00', ['SLC', 'SFO'], {}, 'UA 3');
+  const home = item('Flight 3', 'w', '2026-12-29 15:00', '2026-12-29 17:00', ['SLC', 'SFO'], { provider: 'United' });
   expect(heads(data(everyone, [...roadTrip, home])).at(-1)).toBe('*29 w mk j');
 });
 
@@ -174,7 +174,7 @@ test('a driver goes between the people they pick up', () => {
 });
 
 test('the page names the columns, and again on the day they change', () => {
-  const home = item('William home', 'w', '2026-12-27 17:00', '2026-12-27 23:00', ['EWR', 'SFO'], { confirmation: 'ABC123', price: '412.00 USD' });
+  const home = item('William home', 'w', '2026-12-27 17:00', '2026-12-27 23:00', ['EWR', 'SFO'], { confirmation: 'ABC123', price_cents: 41200, currency: 'USD' });
   const { container } = render(<Itinerary base='/trips/t1' data={data([{ ...william, detail: 'Dec 20 to 27' }, { ...mary, detail: 'Dec 20 to 30' }], [out, dinner, home])} />);
   expect([...container.querySelectorAll('.lane-head')].map((head) => head.textContent)).toEqual(['William and MaryWilliam: Dec 20 to 27Mary: Dec 20 to 30', 'William', 'Mary']);
   expect(screen.getAllByRole('link', { name: 'Mary' })[0]).toHaveAttribute('href', '/trips/t1?traveler=m');
@@ -193,7 +193,7 @@ test('one traveler reads as a list of what they do', () => {
 });
 
 test('a landing says when and where, and a viewer sees a missing ride without a button', () => {
-  const redEye = { ...item('United 649', 'w', '2026-12-25 22:35', '2026-12-26 06:59', ['SFO', 'EWR']), leg: { from: { place: 'SFO', time: '10:35 PM', zone: 'PST', day: null }, to: { place: 'EWR', time: '6:59 AM', zone: 'EST', day: 'Sat, Dec 26' }, duration: '5h 24m' } };
+  const redEye = { ...item('United 649', 'w', '2026-12-25 22:35', '2026-12-26 06:59', ['SFO', 'EWR'], { start_zone: 'America/Los_Angeles', end_zone: 'America/New_York' }), starts_at: '2026-12-26T06:35:00Z', ends_at: '2026-12-26T11:59:00Z' };
   render(<Itinerary base='/trips/t1' data={data([william], [redEye], { slots: [{ plan_id: 'United 649', edge: 'end', text: 'No ride yet from EWR', open: true, who: 'William', ride: null, travelers: ['w'] }] })} />);
   expect(screen.getByText('United 649 lands at EWR').previousSibling).toHaveTextContent('6:59 AM EST');
   expect(screen.getByText('No ride yet from EWR')).toBeInTheDocument();
@@ -254,14 +254,14 @@ test('no way back is offered to someone who has one, on the way home, or to a vi
 });
 
 test('someone who is not on a flight can add their own booking of it', () => {
-  const united = item('United 1', 'k', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'], { confirmation: 'KATH99', price_cents: 100, notes: 'Seat 4A' }, 'UA 1');
+  const united = item('United 1', 'k', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'], { confirmation: 'KATH99', price_cents: 100, notes: 'Seat 4A' });
   expect(alsoOn([united], united, 'w', 'Katherine')).toMatchObject({ confirm: true, description: "Copied from Katherine's booking. Add your own confirmation number.", body: { title: 'United 1', start_time: '09:00', end_place: 'EWR', travelers: ['w'], confirmation: null, price_cents: null, notes: null } });
-  const own = item('UA 1', 'w', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR'], {}, 'UA 1');
+  const own = item('UA 1', 'w', '2026-12-20 09:00', '2026-12-20 12:00', ['SFO', 'EWR']);
   expect([alsoOn([united, own], united, 'w', ''), alsoOn([united], united, 'k', ''), alsoOn([united], united, null, ''), alsoOn([dinner], dinner, 'w', '')]).toEqual([null, null, null, null]);
 });
 
 test('a drive has both ends, and a car says who may rent it', () => {
-  const [straight] = [{ ...drive('kj', '2026-12-22 22:00', '2026-12-23 02:00', ['Denver', 'Aspen']), leg: { from: { place: 'Denver', time: '10:00 PM', zone: null, day: null }, to: { place: 'Aspen', time: '2:00 AM', zone: null, day: 'Wed, Dec 23' }, duration: '4h' } }];
+  const straight = drive('kj', '2026-12-22 22:00', '2026-12-23 02:00', ['Denver', 'Aspen']);
   const car = (id: string, names: string[]) => item(id, 'kj', '2026-12-23 09:00', null, null, { kind: 'car', renter_names: names });
   render(<Itinerary base='/trips/t1' data={data([katherine, jack], [straight, car('SUV', ['Katherine', 'Jack']), car('Van', ['Jack'])])} />);
   expect(screen.getByText('4h')).toBeInTheDocument();

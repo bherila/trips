@@ -29,6 +29,16 @@ final class ItineraryTest extends TestCase
         self::assertSame(['8:00 AM PST to 4:25 PM EST', '2026-12-23T16:00:00Z', '2026-12-23T21:25:00Z'], [$items['United 1234']['plan']['when'], $items['United 1234']['starts_at'], $items['United 1234']['ends_at']]);
     }
 
+    public function test_it_says_what_people_call_the_time_zones(): void
+    {
+        $mary = $this->person('Mary');
+        $trip = $this->trip($mary);
+        $this->plan($trip, PlanKind::Flight, 'United 837', '2026-12-25 11:00', '2026-12-26 15:30', 'America/Los_Angeles')->update(['end_zone' => 'Asia/Tokyo']);
+        $this->plan($trip, PlanKind::Event, 'Dinner', '2026-12-27 18:00', null, 'America/Sao_Paulo');
+
+        self::assertSame([['PST', 'JST'], ['UTC-03', 'UTC-03']], array_column($this->itinerary($mary, $trip)['items'], 'zones'));
+    }
+
     public function test_a_second_traveler_joins_a_trip(): void
     {
         $benjamin = $this->person('Benjamin');
