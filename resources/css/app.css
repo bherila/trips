@@ -268,6 +268,17 @@
     @apply shrink-0 text-sm;
     color: var(--tone-ink);
   }
+  .part-ask,
+  .open-card {
+    border: 1px dashed hsl(var(--muted-foreground));
+  }
+  .part-ask {
+    @apply max-w-full rounded-md px-2 py-0.5 text-sm break-words;
+  }
+  /* Something nobody has decided yet (NotDecided.tsx). */
+  .open-card {
+    @apply rounded-lg px-4 py-3;
+  }
   /* The page of one part has its own heading, and not what is about the whole trip. */
   body:has([data-part-page]) #live,
   body:has([data-part-page]) #comments {
@@ -295,6 +306,15 @@
     fill: var(--tone-bar);
     stroke: hsl(var(--card));
     stroke-width: 2;
+  }
+  .where-unsure {
+    fill: var(--tone, transparent);
+    stroke: var(--tone-bar, hsl(var(--muted-foreground)));
+    stroke-dasharray: 4 3;
+    stroke-width: 1.5;
+  }
+  .where-number-unsure.where-number {
+    fill: var(--tone-ink);
   }
   .where-number {
     fill: #fff;

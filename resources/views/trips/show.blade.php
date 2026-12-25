@@ -61,7 +61,7 @@
       </div>
     @endforeach
 
-    @if ($view['items'] === [])
+    @if ($view['items'] === [] && $view['open_items'] === [])
       <p class="mt-8">Nothing planned yet.@if ($canEdit) Add a flight, a place to stay or anything else you know so far.@endif</p>
     @endif
   </div>

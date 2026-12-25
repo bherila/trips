@@ -48,6 +48,12 @@ order in one transaction, through `SavePlan`, so a ride still follows its flight
 `part_id` is only the part someone chose for it. It is usually null, and then its days and people say, by
 the rules in [ITINERARY.md](ITINERARY.md). An app should send it only when those would be wrong.
 
+## Not decided yet
+
+`open_items_create`, `open_items_update` and `open_items_delete` keep what nobody has decided, and `trips_get` lists
+it. That is the place for a plan without a date. A plan sent with `decides`, the item's id, settles it for the
+people the plan is for.
+
 ## Flights
 
 A flight that an app adds has to name its airports by code and be in their time zones

@@ -14,7 +14,8 @@ use Illuminate\Validation\Rule;
  * The whole plan, on create and on update. What the person may change is decided in the action.
  * `travelers` is who it is for, and empty means everyone; left out, a new plan gets the usual people
  * (SavePlan) and a saved one keeps its own. `renters` is who rents a car, and counts for no other kind.
- * `part_id` is null while its days and people say which part of the trip it is in. App\Domain\Mail\SaveBookings holds bookings read from an email to the same rules.
+ * `part_id` is null while its days and people say which part of the trip it is in. `decides` is the open item this
+ * plan settles, and is not kept with it. App\Domain\Mail\SaveBookings holds bookings read from an email to the same rules.
  */
 class PlanRequest extends SubjectRequest
 {
@@ -50,6 +51,7 @@ class PlanRequest extends SubjectRequest
             'renters' => ['sometimes', 'array', 'max:'.Travelers::MAX],
             'renters.*' => ['string', 'ulid'],
             'part_id' => ['sometimes', 'nullable', 'string', 'ulid'],
+            'decides' => ['sometimes', 'nullable', 'string', 'ulid'],
         ];
     }
 }

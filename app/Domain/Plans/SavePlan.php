@@ -3,6 +3,7 @@
 namespace App\Domain\Plans;
 
 use App\Domain\Access\Viewer;
+use App\Domain\Trips\OpenItems;
 use App\Domain\Trips\RideNews;
 use App\Models\Plan;
 use App\Models\Traveler;
@@ -39,6 +40,7 @@ final class SavePlan
             }
             $plan->save();
             $this->syncTravelers($plan, $data['travelers'] ?? self::usualTravelers($viewer, $plan->kind));
+            self::settle($plan, $data);
 
             return $plan->load('travelers');
         });
@@ -67,6 +69,7 @@ final class SavePlan
                 $this->syncTravelers($plan, $data['travelers']);
             }
             $this->moveFollowers($plan, $days);
+            self::settle($plan, $data);
 
             return $plan->load('travelers');
         });
@@ -127,6 +130,14 @@ final class SavePlan
         }
 
         return $columns;
+    }
+
+    /** @param array<string, mixed> $data `decides` is what was open until this plan */
+    private static function settle(Plan $plan, array $data): void
+    {
+        if (isset($data['decides'])) {
+            OpenItems::settle($plan, (string) $data['decides']);
+        }
     }
 
     /**

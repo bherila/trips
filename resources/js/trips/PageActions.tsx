@@ -8,6 +8,7 @@ import { FormDialog } from './form';
 import { Itinerary } from './Itinerary';
 import { refreshLive } from './live';
 import { MailDialog } from './MailDialog';
+import { NotDecided } from './NotDecided';
 import { tidy } from './offline/changes';
 import { connection } from './offline/connection';
 import { preview } from './offline/preview';
@@ -15,6 +16,7 @@ import { save } from './offline/send';
 import { useStore } from './offline/store';
 import { arrivals, sync } from './offline/sync';
 import { newId, waiting, type What } from './offline/waiting';
+import { type OpenDraft, OpenItemDialog } from './OpenItemDialog';
 import { PartDialog } from './PartDialog';
 import { partOf } from './parts';
 import { PeopleDialog } from './PeopleDialog';
@@ -24,11 +26,12 @@ import { RideDialog } from './RideDialog';
 import { SharedAiKeyDialog } from './SharedAiKeyDialog';
 import { TripDialog } from './TripDialog';
 import { PartFoot, PartHead, Parts } from './TripParts';
-import type { ItineraryData, PageProps, Plan, Ride, TripPart } from './types';
+import type { ItineraryData, OpenItem, PageProps, Plan, Ride, TripPart } from './types';
 
 type Open =
   | { is: 'new-trip' | 'edit-trip' | 'people' | 'calendar' | 'mail' | 'ai-key' | 'shared-ai-key' }
-  | { is: 'plan'; plan: Plan | null; draft?: Draft; version: string | null; date: string; part?: TripPart | null }
+  | { is: 'plan'; plan: Plan | null; draft?: Draft; version: string | null; date: string; part?: TripPart | null; decides?: OpenItem | null }
+  | { is: 'open-item'; item: OpenItem | null; draft: OpenDraft | null }
   | { is: 'part'; part: TripPart | null }
   | { is: 'ride'; ride: Ride; plan: Plan | null; version: string | null }
   | { is: 'delete-plan'; plan: Plan; version: string | null }
@@ -36,6 +39,7 @@ type Open =
 
 const NONE: string[] = [];
 const NO_PARTS: TripPart[] = [];
+const NOTHING_OPEN: OpenItem[] = [];
 
 const SIMPLE = ['new-trip', 'edit-trip', 'people', 'calendar', 'mail', 'ai-key', 'shared-ai-key'] as const;
 
@@ -68,6 +72,7 @@ export function PageActions({ initial }: PageActionsProps) {
     }
   }, []);
   const parts = props.page === 'trip' ? props.itinerary.parts ?? NO_PARTS : NO_PARTS;
+  const openItems = props.page === 'trip' ? props.itinerary.open_items ?? NOTHING_OPEN : NOTHING_OPEN;
   const [partId, setPartId] = React.useState(askedPart);
   React.useEffect(() => {
     const go = () => setPartId(askedPart());
@@ -109,11 +114,15 @@ export function PageActions({ initial }: PageActionsProps) {
       const offline = connection.get() !== 'online';
       // A ride is also a plan, and those can be changed without a connection.
       if (action === 'add-plan') setOpen({ is: 'plan', plan: null, version: null, date, part: parts.find((one) => one.id === button.dataset.part) ?? null });
-      else if (action === 'add-like' && draft) setOpen({ is: 'plan', plan: null, draft: JSON.parse(draft) as Draft, version: null, date });
+      else if (action === 'decide') {
+        const decides = openItems.find((one) => one.id === button.dataset.id) ?? null;
+        setOpen({ is: 'plan', plan: null, version: null, date, part: parts.find((one) => one.id === decides?.part_id) ?? null, decides });
+      } else if (action === 'add-like' && draft) setOpen({ is: 'plan', plan: null, draft: JSON.parse(draft) as Draft, version: null, date });
       else if (plan && (action === 'edit-plan' || (offline && action === 'ride'))) setOpen({ is: 'plan', plan: JSON.parse(plan) as Plan, version, date });
       else if (offline && action !== '') setNotice('That needs a connection. You can still add and change plans, and comment.');
       else if (action === 'add-part') setOpen({ is: 'part', part: null });
       else if (action === 'edit-part') setOpen({ is: 'part', part: parts.find((one) => one.id === button.dataset.id) ?? null });
+      else if (action === 'edit-open') setOpen({ is: 'open-item', item: openItems.find((one) => one.id === button.dataset.id) ?? null, draft: null });
       else if (simple) setOpen({ is: simple });
       else if (action === 'ride' && ride) setOpen({ is: 'ride', ride: JSON.parse(ride) as Ride, plan: plan ? JSON.parse(plan) as Plan : null, version });
       else if (action === 'remove-ai-key') {
@@ -143,7 +152,7 @@ export function PageActions({ initial }: PageActionsProps) {
     document.addEventListener('click', click);
 
     return () => document.removeEventListener('click', click);
-  }, [refresh, parts]);
+  }, [refresh, parts, openItems]);
 
   // An email being read finishes on its own, so look again while one is.
   React.useEffect(() => {
@@ -183,6 +192,8 @@ export function PageActions({ initial }: PageActionsProps) {
           {shown.only !== trip?.itinerary.only && <p className='mt-4'>Only {shown.lanes.find(({ id }) => id === shown.only)?.name}'s plans. <a href={base} className='no-print'>Show everyone's</a></p>}
           {part !== null && <PartHead part={part} data={shown} base={base} canEdit={trip?.canEdit ?? false} />}
           {part === null && shown.only === null && parts.length > 0 && <Parts data={shown} base={base} canEdit={trip?.canEdit ?? false} />}
+          <NotDecided data={shown} canEdit={trip?.canEdit ?? false} />
+          {part === null && shown.only === null && parts.length > 0 && shown.items.length > 0 && <h2 className='mt-10 text-lg font-medium'>All days</h2>}
           <Itinerary data={shown} base={base} me={trip?.me ?? null} lastDay={trip?.days.last ?? null} />
           {part !== null && <PartFoot part={part} canEdit={trip?.canEdit ?? false} empty={partEmpty} several={shown.lanes.length > 1} />}
         </>,
@@ -217,12 +228,26 @@ export function PageActions({ initial }: PageActionsProps) {
           recent={trip.airports ?? NONE}
           parts={parts}
           part={open.part ?? null}
+          decides={open.decides ?? null}
           zone={trip.zone}
           onClose={close}
           onSave={(body) => (open.plan
             ? change(open.plan.id, { is: 'edit', before: tidy(open.plan), body, version: open.version, sent: null })
             : change(newId(), { is: 'add', body, sent: null }))}
+          onUndecided={online ? (draft) => setOpen({ is: 'open-item', item: null, draft }) : null}
           onDelete={() => { if (open.plan) setOpen({ is: 'delete-plan', plan: open.plan, version: open.version }); }}
+        />
+      )}
+      {open?.is === 'open-item' && trip && (
+        <OpenItemDialog
+          item={open.item}
+          draft={open.draft}
+          base={base}
+          travelers={trip.travelers}
+          parts={parts}
+          onClose={close}
+          onSaved={saved}
+          onRemove={() => { if (open.item) setOpen({ is: 'confirm', title: `Remove ${open.item.title}?`, description: 'Do this when it no longer matters. If you know the answer, press Decide instead.', submit: 'Remove', url: `/open-items/${open.item.id}`, leave: false }); }}
         />
       )}
       {open?.is === 'part' && trip && (
