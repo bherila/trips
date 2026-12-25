@@ -18,7 +18,7 @@ final class Scopes
 
     private const REST = [
         self::TRIPS_READ => 'See your trips: plans, travelers and comments, as you see them.',
-        self::TRIPS_WRITE => 'Create trips, and add, change and delete plans on trips you can edit.',
+        self::TRIPS_WRITE => 'Create trips, and add, change and delete plans and travelers on trips you can edit.',
         self::COMMENTS_WRITE => 'Post comments on your trips as you.',
         self::EMAILS_READ => 'Read the emails waiting on trips you can edit.',
     ];

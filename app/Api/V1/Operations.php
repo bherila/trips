@@ -8,6 +8,7 @@ use App\Api\V1\Handlers\EmailHandler;
 use App\Api\V1\Handlers\OpenItemHandler;
 use App\Api\V1\Handlers\PartHandler;
 use App\Api\V1\Handlers\PlanHandler;
+use App\Api\V1\Handlers\TravelerHandler;
 use App\Api\V1\Handlers\TripHandler;
 use App\Domain\Access\Role;
 use App\Domain\Mail\BookingReport;
@@ -16,9 +17,11 @@ use App\Domain\Plans\PlanKind;
 use App\Domain\Plans\SavePlans;
 use App\Domain\Trips\TripStatus;
 use App\Http\Requests\CommentRequest;
+use App\Http\Requests\NewTravelerRequest;
 use App\Http\Requests\OpenItemRequest;
 use App\Http\Requests\PartRequest;
 use App\Http\Requests\PlanRequest;
+use App\Http\Requests\TravelerChangesRequest;
 use App\Http\Requests\TripRequest;
 use Bherila\McpLaravelBridge\Capabilities\Effect;
 use Bherila\McpLaravelBridge\Capabilities\McpBinding;
@@ -60,11 +63,20 @@ final class Operations
             self::operation('trips.get', 'Get a trip', 'One trip: its plans in order, who is going and when, rides nobody has arranged, and the newest comments. Times are local to each place, with the time zone. A confirmation number or price is null when there is none, or when the owner hides them from this person.',
                 Effect::Read, new Requirement([Scopes::TRIPS_READ]), 'GET', '/trips/{trip}', [TripHandler::class, 'show'], ['trip' => self::tripId()], ['trip'], self::trip()),
 
-            self::operation('trips.create', 'Create a trip', 'A new trip owned by this person. Give traveler, the name the family uses for them, if they are going themselves. Look at trips_list first, so the same trip is not made twice.',
+            self::operation('trips.create', 'Create a trip', 'A new trip owned by this person. Give traveler, the name the family uses for them, if they are going themselves, and add everyone else with travelers_create. Look at trips_list first, so the same trip is not made twice.',
                 Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'POST', '/trips', [TripHandler::class, 'store'], self::tripInput(), Schema::required((new TripRequest)->rules()), self::trip()),
 
             self::operation('trips.update', 'Change a trip', 'Changes only the details you send. Only the owner can change what viewers see (show_confirmations, show_prices); from anyone else those are ignored.',
                 Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'PATCH', '/trips/{trip}', [TripHandler::class, 'update'], ['trip' => self::tripId()] + array_diff_key(self::tripInput(), ['traveler' => true]), ['trip'], self::trip(), idempotent: true),
+
+            self::operation('travelers.create', 'Add a traveler', 'Adds one person who is going, by name. It does not let them open the trip or email them: this person does that under People on its page. Look at trips_get first, so nobody is added twice.',
+                Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'POST', '/trips/{trip}/travelers', [TravelerHandler::class, 'store'], ['trip' => self::tripId()] + self::travelerInput((new NewTravelerRequest)->rules()), ['trip', ...Schema::required((new NewTravelerRequest)->rules())], self::traveler()),
+
+            self::operation('travelers.update', 'Change a traveler', 'Changes only the details you send; null clears a day.',
+                Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'PATCH', '/travelers/{traveler}', [TravelerHandler::class, 'update'], ['traveler' => self::travelerId()] + self::travelerInput((new TravelerChangesRequest)->rules()), ['traveler'], self::traveler(), idempotent: true),
+
+            self::operation('travelers.delete', 'Remove a traveler', 'Takes someone off the trip. Plans, parts and open items that are only for them are deleted too. It cannot be undone, so ask the person first. Someone who can open the trip still can.',
+                Effect::Destructive, new Requirement([Scopes::TRIPS_WRITE]), 'DELETE', '/travelers/{traveler}', [TravelerHandler::class, 'destroy'], ['traveler' => self::travelerId()], ['traveler'], Schema::object(['deleted' => Schema::string()])),
 
             self::operation('plans.create', 'Add a plan', 'Adds one flight or train leg, drive, stay, rental car, ride or event. Look at trips_get first, so the same booking is not added twice. Never guess a time or a confirmation number: leave it out and say so. For more than one, use plans_save.',
                 Effect::LocalWrite, new Requirement([Scopes::TRIPS_WRITE]), 'POST', '/trips/{trip}/plans', [PlanHandler::class, 'store'], ['trip' => self::tripId()] + self::planInput(), ['trip', ...Schema::required((new PlanRequest)->rules())], self::plan()),
@@ -137,7 +149,7 @@ final class Operations
         return match (true) {
             $operation->effect->readOnly() => [],
             $operation->id === 'comments.create' => ['comments'],
-            str_starts_with($operation->id, 'plans.'), $operation->id === 'emails.save_bookings' => ['api-writes', 'ride-news'],
+            str_starts_with($operation->id, 'plans.'), in_array($operation->id, ['travelers.delete', 'emails.save_bookings'], true) => ['api-writes', 'ride-news'],
             default => ['api-writes'],
         };
     }
@@ -172,6 +184,37 @@ final class Operations
     private static function tripId(): array
     {
         return Schema::id('The trip\'s id, from trips_list.');
+    }
+
+    /** @return array<string, mixed> */
+    private static function travelerId(): array
+    {
+        return Schema::id('The traveler\'s id, from trips_get.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $rules
+     * @return array<string, array<string, mixed>>
+     */
+    private static function travelerInput(array $rules): array
+    {
+        return Schema::fromRules($rules, array_intersect_key([
+            'name' => ['description' => 'The name the family uses for them.'],
+            'starts_on' => ['description' => 'The day they arrive, YYYY-MM-DD. Usually leave both days out: their flights, trains and drives, and the parts they are on, say when they are there.'],
+            'ends_on' => ['description' => 'The day they leave, YYYY-MM-DD.'],
+            'you' => ['description' => 'True if this is the person you act for. Leave it out for anyone else.'],
+        ], $rules));
+    }
+
+    /** @return array<string, mixed> */
+    private static function traveler(): array
+    {
+        return Schema::object([
+            'id' => Schema::string(),
+            'name' => Schema::string(),
+            'starts_on' => Schema::string('Only if someone set it. trips_get says when they are there.', nullable: true),
+            'ends_on' => Schema::string(nullable: true),
+        ]);
     }
 
     /** @return array<string, mixed> */
