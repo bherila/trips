@@ -87,6 +87,7 @@ final class RouteThrottleCensusTest extends TestCase
         'emails.read' => 'email-reads',
         'inbound-mail' => 'inbound-mail',
         'calendar' => 'calendars',
+        'shared' => 'shared',
         'trips.plans.store' => 'ride-news',
         'plans.update' => 'ride-news',
         'plans.destroy' => 'ride-news',

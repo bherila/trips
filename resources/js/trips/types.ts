@@ -24,6 +24,8 @@ export type PageProps =
 
 export interface TripProps {
   page: 'trip';
+  /** Opened with the trip's link, to look only (docs/SHARING.md). Not there in a trip kept on this device from before there was one. */
+  shared?: boolean;
   id: string;
   base: string;
   title: string;

@@ -84,10 +84,13 @@ final class OpenItems
         ];
     }
 
-    /** @return list<OpenItemArray> in the order they were added */
-    public static function of(Trip $trip): array
+    /** @return list<OpenItemArray> in the order they were added, and without notes for whoever has only the trip's link */
+    public static function of(Viewer $viewer): array
     {
-        return array_map(self::present(...), array_values($trip->openItems->loadMissing('travelers')->sortBy('id')->all()));
+        return array_map(
+            fn (OpenItem $item): array => ($viewer->isByLink() ? ['notes' => null] : []) + self::present($item),
+            array_values($viewer->trip->openItems->loadMissing('travelers')->sortBy('id')->all()),
+        );
     }
 
     /** @return list<string> ids: those named, or else the people of its part, or else everyone */

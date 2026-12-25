@@ -82,6 +82,11 @@ removes any that no longer hold.
   in: titles, times, places and providers, but no confirmation numbers, prices or notes. Calendar services
   keep it, and it is in the web server's access log. The person can replace it or turn it off, and it ends
   when they leave the trip. See [docs/CALENDAR.md](docs/CALENDAR.md).
+- **A share link is a secret, and shows a trip to whoever has it.** Without signing in they see who is going,
+  every plan with its times and places, and what is not decided, but no confirmation numbers, prices, notes,
+  comments or email addresses. Everyone on the trip, also someone who can only view it, can make the link, pass it
+  on and turn it off. It does not expire, and it still works for someone who left the trip. It is in the web server's
+  access log. See [docs/SHARING.md](docs/SHARING.md).
 - **The identity provider says who is an administrator.** `SiteAdmin` asks it on each use, and takes no
   answer as a no; the provider answers only for clients it lists for that. An administrator can change
   the AI key for everyone and its daily limit, and gets no access to anyone's trips.

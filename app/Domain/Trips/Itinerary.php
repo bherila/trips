@@ -51,7 +51,7 @@ final class Itinerary
         return [
             'lanes' => array_values(array_map(self::lane(...), $lanes)),
             'parts' => Parts::of($trip),
-            'open_items' => OpenItems::of($trip),
+            'open_items' => OpenItems::of($viewer),
             'items' => array_map(fn (Plan $plan): array => self::item($plan, $viewer, $rides[$plan->id] ?? null), array_values($plans->all())),
             'slots' => self::slots($transfers, $viewer, count($lanes)),
             'gaps' => array_map(self::gap(...), array_values(array_filter($transfers, fn (Transfer $t): bool => $t->isMissing(count($lanes))))),

@@ -10,8 +10,8 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * The one place that decides what a user is to a trip. For a plan, comment, email or person on it,
- * ask about its trip.
+ * The one place that decides what someone is to a trip: a user, or whoever has its link. For a plan,
+ * comment, email or person on it, ask about its trip.
  *
  * A stranger gets a 404, so nobody learns that a trip exists. A member who may see it but not
  * do something gets a 403.
@@ -19,7 +19,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 final readonly class Viewer
 {
     private function __construct(
-        public User $user,
+        /** Null for whoever has the trip's link. */
+        public ?User $user,
         public Trip $trip,
         public ?Membership $membership,
     ) {}
@@ -27,6 +28,18 @@ final readonly class Viewer
     public static function of(User $user, Trip $trip): self
     {
         return new self($user, $trip, $trip->memberships()->where('user_id', $user->id)->first());
+    }
+
+    /** Whoever has the trip's link (ShareLink), signed in or not: they may only look. */
+    public static function byLink(Trip $trip): self
+    {
+        return new self(null, $trip, null);
+    }
+
+    /** Nobody knows who that is, so they never see confirmation numbers, prices or notes. */
+    public function isByLink(): bool
+    {
+        return $this->user === null;
     }
 
     public function canEdit(): bool
@@ -47,7 +60,7 @@ final readonly class Viewer
 
     public function mustSee(): self
     {
-        if ($this->membership === null) {
+        if ($this->membership === null && ! $this->isByLink()) {
             throw (new ModelNotFoundException)->setModel(Trip::class, [$this->trip->id]);
         }
 

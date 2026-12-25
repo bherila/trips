@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property bool $show_prices
  * @property int $created_by_id
  * @property string|null $mail_token part of the address confirmations are forwarded to
+ * @property string|null $share_token part of the address that shows it to anyone (App\Domain\Access\ShareLink)
  * @property-read Collection<int, Membership> $memberships
  * @property-read Collection<int, Traveler> $travelers
  * @property-read Collection<int, TripPart> $parts
@@ -34,11 +35,11 @@ class Trip extends Model
 
     protected $fillable = ['title', 'destination', 'starts_on', 'ends_on', 'show_confirmations', 'show_prices', 'created_by_id'];
 
-    protected $hidden = ['mail_token'];
+    protected $hidden = ['mail_token', 'share_token', 'share_hash'];
 
     protected function casts(): array
     {
-        return ['starts_on' => 'date', 'ends_on' => 'date', 'show_confirmations' => 'boolean', 'show_prices' => 'boolean'];
+        return ['starts_on' => 'date', 'ends_on' => 'date', 'show_confirmations' => 'boolean', 'show_prices' => 'boolean', 'share_token' => 'encrypted'];
     }
 
     protected static function booted(): void

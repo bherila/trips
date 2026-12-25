@@ -511,6 +511,19 @@ test('someone makes a link for their calendar and turns it off', async () => {
   expect(fetchMock.mock.calls.map(([url, { method }]) => `${method} ${url}`)).toEqual(['GET /trips/t1/calendar', 'POST /trips/t1/calendar', 'DELETE /trips/t1/calendar']);
 });
 
+test('someone makes the link for anyone to look at the trip, and turns it off', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="share">Share</button></div>');
+  render(<PageActions initial={{ ...props, isOwner: false, canEdit: false }} />);
+  fetchMock.mockResolvedValueOnce(answer(200, { url: null })).mockResolvedValueOnce(answer(200, { url: 'https://trips.example.test/shared/abc' })).mockResolvedValueOnce(answer(200, { url: null }));
+  fireEvent.click(screen.getByText('Share'));
+  // Opening the dialog shares nothing yet.
+  fireEvent.click(await screen.findByRole('button', { name: 'Make a link' }));
+  expect(await screen.findByLabelText('Link for anyone')).toHaveValue('https://trips.example.test/shared/abc');
+  fireEvent.click(screen.getByRole('button', { name: 'Turn it off' }));
+  await screen.findByRole('button', { name: 'Make a link' });
+  expect(fetchMock.mock.calls.map(([url, { method }]) => `${method} ${url}`)).toEqual(['GET /trips/t1/share', 'POST /trips/t1/share', 'DELETE /trips/t1/share']);
+});
+
 test('a person saves their own AI key in settings', async () => {
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><button data-action="ai-key">Add key</button></div>');
   render(<PageActions initial={{ page: 'settings', providers: { anthropic: 'Claude', gemini: 'Gemini' }, shared: null }} />);

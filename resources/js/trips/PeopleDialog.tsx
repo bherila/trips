@@ -115,6 +115,8 @@ export function PeopleDialog({ base, isOwner, canEdit, onClose, onChanged }: Peo
   const [people, setPeople] = React.useState<Person[] | null>(null);
   const [suggestions, setSuggestions] = React.useState<{ name: string; email: string }[]>([]);
   const [links, setLinks] = React.useState<TripLink[]>([]);
+  /** Whether the trip has a link for anyone to look at it (ShareDialog). */
+  const [shared, setShared] = React.useState(false);
   const [form, setForm] = React.useState<Form>({ is: 'add', person: null });
   const [formKey, setFormKey] = React.useState(0);
   const [removing, setRemoving] = React.useState<Person | null>(null);
@@ -123,10 +125,11 @@ export function PeopleDialog({ base, isOwner, canEdit, onClose, onChanged }: Peo
   const [done, setDone] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
-    const answer = await send<{ people: Person[]; suggestions: { name: string; email: string }[]; links: TripLink[] }>('GET', `${base}/members`);
+    const answer = await send<{ people: Person[]; suggestions: { name: string; email: string }[]; links: TripLink[]; shared?: boolean }>('GET', `${base}/members`);
     setPeople(answer.people);
     setSuggestions(answer.suggestions);
     setLinks(answer.links);
+    setShared(answer.shared ?? false);
   }, [base]);
 
   const attempt = React.useCallback(async (work: () => Promise<void>, message: string | null = null) => {
@@ -203,7 +206,7 @@ export function PeopleDialog({ base, isOwner, canEdit, onClose, onChanged }: Peo
               </div>
               {removing === person && (
                 <div className='gap-note'>
-                  <div className='text-sm'>{[person.traveler_id !== null && `Plans only for ${person.me ? 'you' : person.name} are deleted.`, person.member_id !== null && person.role !== 'owner' && `${person.me ? 'You' : 'They'} can no longer open this trip.`].filter(Boolean).join(' ')}</div>
+                  <div className='text-sm'>{[person.traveler_id !== null && `Plans only for ${person.me ? 'you' : person.name} are deleted.`, person.member_id !== null && person.role !== 'owner' && `${person.me ? 'You' : 'They'} can no longer open this trip${shared ? ', except with its share link, which works until someone turns it off' : ''}.`].filter(Boolean).join(' ')}</div>
                   <div className='flex gap-2'>
                     <button type='button' className='btn' onClick={() => setRemoving(null)}>Keep</button>
                     <button type='button' className='btn btn-primary' disabled={busy} onClick={() => { void remove(person); }}>{person.role === 'owner' ? 'Not traveling' : person.me ? 'Leave' : 'Remove'}</button>

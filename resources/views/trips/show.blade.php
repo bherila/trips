@@ -1,22 +1,17 @@
 @extends('layouts.app')
-@section('title', $trip->title)
+@section('title', $title)
 
 @section('content')
   @include('trips._sync')
   <div id="live">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight">{{ $trip->title }}</h1>
-        <p class="mt-1">{{ implode(' · ', array_filter([$only === null && count($view['lanes']) === 1 ? $view['lanes'][0]['name'] : null, $trip->destination, $dates])) }}</p>
-        @if ($only !== null)
-          <p class="mt-1">Only {{ $only }}'s plans. <a href="{{ route('trips.show', $trip) }}" class="no-print" data-prefetch>Show everyone's</a></p>
-        @elseif ($view['together'])
-          <p class="mt-1">{{ $view['together'] }}</p>
-        @endif
+        @include('trips._heading')
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="btn" data-action="people">People</button>
         <button type="button" class="btn" data-action="calendar">Calendar</button>
+        <button type="button" class="btn" data-action="share">Share</button>
         @if ($canEdit)
           <button type="button" class="btn" data-action="edit-trip">Edit trip</button>
           @if ($view['parts'] === [])
@@ -65,9 +60,7 @@
       <p class="mt-8">Nothing planned yet.@if ($canEdit) Add a flight, a place to stay or anything else you know so far.@endif</p>
     @endif
   </div>
-  {{-- React lays out the days here (resources/js/trips/Itinerary.tsx). --}}
-  <div id="itinerary"></div>
-  <noscript><p class="mt-8">Turn on JavaScript to see the plans.</p></noscript>
+  @include('trips._days')
   @include('trips._comments')
   @include('trips._app')
 @endsection

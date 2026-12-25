@@ -1,6 +1,6 @@
 # Without a connection
 
-Trips can be installed (`public/manifest.json`) and works without a connection once someone has signed in and opened it. They can read their trips, add, change and delete plans, and comment. Everything else needs the server: new trips, people, trip details, the parts of a trip, what is not decided yet (but a new plan can settle it), arranging rides, calendar links, forwarded email, flight status and maps.
+Trips can be installed (`public/manifest.json`) and works without a connection once someone has signed in and opened it. They can read their trips, add, change and delete plans, and comment. Everything else needs the server: new trips, people, trip details, the parts of a trip, what is not decided yet (but a new plan can settle it), arranging rides, calendar links, the share link, forwarded email, flight status and maps.
 
 ## Reading
 

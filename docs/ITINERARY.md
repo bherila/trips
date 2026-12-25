@@ -14,6 +14,8 @@ What a trip's page shows, and the rules behind it. Change these rules and the co
 
 The server puts the itinerary in the page's `data-props`. The browser lays it out, so the days need JavaScript. Private details never leave the server, so nothing in the browser hides them.
 
+The same page, without anything to change it, opens for anyone with the trip's link ([SHARING.md](SHARING.md)).
+
 ## Days
 
 - A plan is on the local date of the place where it starts.

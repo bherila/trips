@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Trips;
 
+use App\Domain\Access\Viewer;
 use App\Domain\Trips\OpenItems;
 use App\Models\OpenItem;
 use App\Models\Trip;
@@ -17,7 +18,7 @@ final class OpenItemsTest extends TestCase
     /** @return list<list<mixed>> title and travelers of what is still open */
     private function open(Trip $trip): array
     {
-        return array_map(fn (array $item): array => [$item['title'], $item['travelers']], OpenItems::of($trip->fresh() ?? $trip));
+        return array_map(fn (array $item): array => [$item['title'], $item['travelers']], OpenItems::of(Viewer::byLink($trip->fresh() ?? $trip)));
     }
 
     public function test_something_undecided_is_on_the_page_and_changes_no_dates(): void

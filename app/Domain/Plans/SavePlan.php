@@ -26,7 +26,7 @@ final class SavePlan
     {
         $viewer = Viewer::of($actor, $trip)->mustEdit();
 
-        return RideNews::watch($actor, $trip, function () use ($viewer, $trip, $data, $id): Plan {
+        return RideNews::watch($actor, $trip, function () use ($actor, $viewer, $trip, $data, $id): Plan {
             $sent = $id === null ? null : Plan::query()->find($id);
             if ($sent !== null) {
                 return $sent->trip_id === $trip->id ? $sent->load('travelers') : throw ValidationException::withMessages(['id' => 'Choose another id for this plan.']);
@@ -34,7 +34,7 @@ final class SavePlan
             if ($trip->plans()->count() >= self::MAX_PLANS) {
                 throw ValidationException::withMessages(['title' => 'This trip has reached its limit of '.self::MAX_PLANS.' plans.']);
             }
-            $plan = $trip->plans()->make(self::columns($data) + ['renters' => self::renters($trip->id, $data, null), 'part_id' => self::part($trip->id, $data, null), 'created_by_id' => $viewer->user->id]);
+            $plan = $trip->plans()->make(self::columns($data) + ['renters' => self::renters($trip->id, $data, null), 'part_id' => self::part($trip->id, $data, null), 'created_by_id' => $actor->id]);
             if ($id !== null) {
                 $plan->id = $id;
             }

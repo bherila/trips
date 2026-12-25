@@ -6,15 +6,14 @@ use App\Domain\Access\Viewer;
 use App\Domain\Mail\EmailStatus;
 use App\Domain\Mail\ReaderKey;
 use App\Domain\Mail\TripAddress;
-use App\Domain\Trips\Itinerary;
 use App\Domain\Trips\RecentAirports;
 use App\Domain\Trips\SaveTrip;
 use App\Domain\Trips\TripDays;
 use App\Domain\Trips\TripStatus;
 use App\Http\Requests\TripRequest;
+use App\Http\TripPage;
 use App\Models\Comment;
 use App\Models\ForwardedEmail;
-use App\Models\Traveler;
 use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -38,7 +37,7 @@ final class TripController extends Controller
             'title' => $trip->title,
             'travelers' => $trip->travelers->pluck('name')->join(', '),
             'destination' => $trip->destination,
-            'dates' => self::dates(TripDays::of($trip)),
+            'dates' => TripPage::dates(TripDays::of($trip)),
             'status' => TripDays::of($trip)->status(),
             'owner' => $trip->owner()?->user_id === $user->id ? null : $trip->owner()?->user?->name,
         ]);
@@ -60,47 +59,20 @@ final class TripController extends Controller
     public function show(Request $request, Trip $trip, #[CurrentUser] User $user): View
     {
         $viewer = Viewer::of($user, $trip)->mustSee();
-        $view = Itinerary::build($viewer);
-        $days = TripDays::of($trip);
-        $only = $trip->travelers->firstWhere('id', $request->query('traveler'));
+        $page = TripPage::of($viewer, '/trips/'.$trip->id, $request->query('traveler'));
+        $canEdit = $viewer->canEdit();
 
         return view('trips.show', [
-            'trip' => $trip,
-            'dates' => self::dates($days),
-            'firstDay' => $days->first?->format('Y-m-d'),
-            'view' => $view,
-            'only' => $only?->name,
-            'canEdit' => $viewer->canEdit(),
+            ...$page,
+            'canEdit' => $canEdit,
             'isOwner' => $viewer->isOwner(),
-            'emails' => $viewer->canEdit() ? $trip->emails()->whereIn('status', EmailStatus::shown())->latest('id')->limit(20)->get()->map(fn (ForwardedEmail $e): array => $e->present())->all() : [],
-            'hasMail' => $viewer->canEdit() && TripAddress::domain() !== null,
+            'emails' => $canEdit ? $trip->emails()->whereIn('status', EmailStatus::shown())->latest('id')->limit(20)->get()->map(fn (ForwardedEmail $e): array => $e->present())->all() : [],
+            'hasMail' => $canEdit && TripAddress::domain() !== null,
             'comments' => $trip->comments()->with('author')->latest('id')->limit(self::COMMENTS_SHOWN)->get()->reverse()->map(fn (Comment $c): array => $c->present($user))->values()->all(),
             'commentEmails' => $viewer->membership->comment_emails ?? true,
             // Only someone who is going has rides.
             'rideEmails' => $viewer->traveler() === null ? null : ($viewer->membership->ride_emails ?? true),
-            'props' => [
-                'page' => 'trip',
-                'mail' => $viewer->canEdit() ? self::mail($trip, $user) : null,
-                'id' => $trip->id,
-                'base' => '/trips/'.$trip->id,
-                'title' => $trip->title,
-                'trip' => [
-                    'title' => $trip->title,
-                    'destination' => $trip->destination,
-                    'starts_on' => $trip->starts_on?->format('Y-m-d'),
-                    'ends_on' => $trip->ends_on?->format('Y-m-d'),
-                    'show_confirmations' => $trip->show_confirmations,
-                    'show_prices' => $trip->show_prices,
-                ],
-                'days' => ['first' => $days->first?->format('Y-m-d'), 'last' => $days->last?->format('Y-m-d')],
-                'isOwner' => $viewer->isOwner(),
-                'canEdit' => $viewer->canEdit(),
-                'travelers' => $trip->travelers->map(fn (Traveler $t): array => ['id' => $t->id, 'name' => $t->name])->values()->all(),
-                'me' => $viewer->traveler()?->id,
-                'zone' => $view['zone'],
-                'airports' => $viewer->canEdit() ? RecentAirports::of($user) : [],
-                'itinerary' => ['lanes' => $view['lanes'], 'parts' => $view['parts'], 'open_items' => $view['open_items'], 'items' => $view['items'], 'slots' => $view['slots'], 'only' => $only?->id],
-            ],
+            'props' => ['mail' => $canEdit ? self::mail($trip, $user) : null, 'airports' => $canEdit ? RecentAirports::of($user) : []] + $page['props'],
         ]);
     }
 
@@ -128,15 +100,5 @@ final class TripController extends Controller
             'address' => $address,
             'source' => ReaderKey::source($user)->value,
         ];
-    }
-
-    private static function dates(TripDays $days): ?string
-    {
-        if ($days->first === null || $days->last === null) {
-            return null;
-        }
-        $range = Itinerary::range($days->first, $days->last);
-
-        return $days->last->isSameYear(now()) ? $range : $range.', '.$days->last->format('Y');
     }
 }
