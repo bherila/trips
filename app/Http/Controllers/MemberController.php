@@ -39,6 +39,7 @@ final class MemberController extends Controller
             'people' => $people->concat($members->values()->map(fn (Membership $m): array => self::person($viewer, null, $m)))->values(),
             'suggestions' => $viewer->isOwner() ? $this->sharing->suggestions($user) : [],
             'links' => $viewer->isOwner() ? $this->links->waiting($trip)->load('traveler')->map(TripLinkController::present(...)) : [],
+            'shared' => $trip->share_token !== null,
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -113,7 +114,7 @@ final class MemberController extends Controller
             'role' => $member?->role->value,
             'pending' => $member !== null && $member->user_id === null,
             'invitation' => $owner ? $member?->invitation_status?->value : null,
-            'me' => $member?->user_id === $viewer->user->id,
+            'me' => $member?->user_id === $viewer->user?->id,
         ];
     }
 }

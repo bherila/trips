@@ -9,7 +9,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * The only way a plan leaves the database. Someone who can change the trip sees everything.
- * Anyone else sees the confirmation number and price only if the trip's owner shows them.
+ * Anyone else sees the confirmation number and price only if the trip's owner shows them. Whoever has
+ * only the trip's link never does, nor the notes: people write door codes and booking numbers in them.
  *
  * @phpstan-type PlanArray array{id: string, kind: string, kind_label: string, title: string, start_date: string, start_time: string|null, start_zone: string, end_date: string|null, end_time: string|null, end_zone: string|null, when: string, day: string, route: string|null, start_place: string|null, end_place: string|null, provider: string|null, confirmation: string|null, price: string|null, price_cents: int|null, currency: string|null, notes: string|null, travelers: list<string>, traveler_names: list<string>, renters: list<string>, renter_names: list<string>, part_id: string|null, follows: bool, can_edit: bool}
  */
@@ -19,8 +20,8 @@ final class PlanPresenter
     public static function present(Plan $plan, Viewer $viewer): array
     {
         $all = $viewer->canEdit();
-        $showConfirmation = $all || $viewer->trip->show_confirmations;
-        $showPrice = $all || $viewer->trip->show_prices;
+        $showConfirmation = $all || (! $viewer->isByLink() && $viewer->trip->show_confirmations);
+        $showPrice = $all || (! $viewer->isByLink() && $viewer->trip->show_prices);
         $places = array_values(array_filter([$plan->start_place, $plan->end_place], fn (?string $place): bool => $place !== null && $place !== ''));
 
         // Someone may have left the trip since.
@@ -47,7 +48,7 @@ final class PlanPresenter
             'price' => $showPrice && $plan->price_cents !== null ? number_format($plan->price_cents / 100, 2).' '.($plan->currency ?? 'USD') : null,
             'price_cents' => $showPrice ? $plan->price_cents : null,
             'currency' => $showPrice ? $plan->currency : null,
-            'notes' => $plan->notes,
+            'notes' => $viewer->isByLink() ? null : $plan->notes,
             'travelers' => array_values($plan->travelers->map(fn (Traveler $t): string => $t->id)->all()),
             'traveler_names' => array_values($plan->travelers->map(fn (Traveler $t): string => $t->name)->all()),
             'renters' => array_map(fn (Traveler $t): string => $t->id, $renters),

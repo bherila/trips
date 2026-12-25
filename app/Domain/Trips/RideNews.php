@@ -146,7 +146,7 @@ final class RideNews
         foreach (Membership::query()->whereKey($travelers->keys())->whereNotNull('user_id')->get() as $member) {
             $traveler = (string) $travelers[$member->id];
             [$had, $has] = [self::of($before, $traveler), self::of($after, $traveler)];
-            if ($member->user_id === $viewer->user->id) {
+            if ($member->user_id === $viewer->user?->id) {
                 // They know what they do themselves, so an email that waits leaves it out.
                 if ($member->ride_news !== null) {
                     ['known' => $known, 'unsent' => $unsent] = $member->ride_news;

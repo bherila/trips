@@ -32,6 +32,9 @@ final class RateLimits
     /** Openings of trip links from one address, which a house full of guests may share. */
     public const JOIN_PER_MINUTE = 60;
 
+    /** Openings of shared trips from one address, which a whole family may share. */
+    public const SHARED_PER_MINUTE = 120;
+
     public const COMMENTS_PER_MINUTE = 20;
 
     /** Changes to plans, travelers and rides can email everyone on a ride: per person who makes them, on the site and through their AI apps together. */
@@ -92,6 +95,8 @@ final class RateLimits
         ]);
 
         RateLimiter::for('join', fn (Request $request): Limit => Limit::perMinute(self::JOIN_PER_MINUTE)->by('ip:'.$request->ip()));
+
+        RateLimiter::for('shared', fn (Request $request): Limit => Limit::perMinute(self::SHARED_PER_MINUTE)->by('ip:'.$request->ip()));
 
         RateLimiter::for('email-reads', fn (Request $request): Limit => Limit::perHour(self::EMAIL_READS_PER_HOUR)
             ->by(self::actor($request)));

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Access\ShareLink;
 use App\Domain\Mail\EmailsAbout;
 use App\Http\Controllers\AiKeyController;
 use App\Http\Controllers\Auth\OAuthLoginController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\OfflineController;
 use App\Http\Controllers\OpenItemController;
 use App\Http\Controllers\PartController;
 use App\Http\Controllers\PlanController;
+use App\Http\Controllers\ShareController;
 use App\Http\Controllers\SharedAiKeyController;
 use App\Http\Controllers\TravelerController;
 use App\Http\Controllers\TripController;
@@ -50,6 +52,9 @@ Route::post('/logout', [OAuthLoginController::class, 'logout'])
 Route::get('/join/{code}', [JoinController::class, 'show'])->where('code', JoinController::CODE)
     ->middleware([RequireConfiguredSignIn::class, 'throttle:join'])->name('join');
 
+// A trip for anyone with its link, without signing in (docs/SHARING.md).
+Route::get('/shared/{token}', [ShareController::class, 'open'])->where('token', ShareLink::PATTERN)->middleware('throttle:shared')->name('shared');
+
 // "Stop these emails", from an email about a comment or a ride. The signature stands in for signing in, and a
 // mail program's one-click button (RFC 8058) sends the POST without a CSRF token.
 Route::middleware('signed:relative')->whereNumber('member')->group(function (): void {
@@ -83,6 +88,9 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/trips/{trip}/calendar', [CalendarController::class, 'show'])->name('trips.calendar.show');
     Route::post('/trips/{trip}/calendar', [CalendarController::class, 'store'])->name('trips.calendar.store');
     Route::delete('/trips/{trip}/calendar', [CalendarController::class, 'destroy'])->name('trips.calendar.destroy');
+    Route::get('/trips/{trip}/share', [ShareController::class, 'show'])->name('trips.share.show');
+    Route::post('/trips/{trip}/share', [ShareController::class, 'store'])->name('trips.share.store');
+    Route::delete('/trips/{trip}/share', [ShareController::class, 'destroy'])->name('trips.share.destroy');
     Route::put('/trips/{trip}/rides', [PlanController::class, 'arrangeRide'])->middleware('throttle:ride-news')->name('trips.rides');
     Route::post('/trips/{trip}/travelers', [TravelerController::class, 'store'])->name('trips.travelers.store');
     Route::put('/travelers/{traveler}', [TravelerController::class, 'update'])->name('travelers.update');

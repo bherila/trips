@@ -11,11 +11,3 @@ parameters:
         - routes
         - tests
     tmpDir: storage/framework/cache/phpstan
-    ignoreErrors:
-        # HasFileStorage and SerializesDatesAsLocal are building blocks for apps made from
-        # this template; nothing in the template itself uses them yet.
-        -
-            identifier: trait.unused
-            paths:
-                - app/Traits/HasFileStorage.php
-                - app/Traits/SerializesDatesAsLocal.php

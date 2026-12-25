@@ -24,6 +24,8 @@ export type PageProps =
 
 export interface TripProps {
   page: 'trip';
+  /** Opened with the trip's link, to look only (docs/SHARING.md). Not there in a trip kept on this device from before there was one. */
+  shared?: boolean;
   id: string;
   base: string;
   title: string;
@@ -114,20 +116,11 @@ export interface Ride {
   drivers: Traveler[];
 }
 
-/** One end of a flight, train or drive on its card (App\Domain\Plans\Leg). */
-interface LegEnd { place: string; time: string | null; zone: string | null; day: string | null }
-
-export interface Leg { from: LegEnd; to: LegEnd; duration: string | null }
-
-/** A plan as its card shows it, and the moments it starts and ends in UTC. */
+/** A plan, and the moments it starts and ends in UTC. */
 export interface Item {
-  plan: Plan & { when: string; route: string | null; price: string | null; can_edit: boolean; renter_names?: string[] };
-  /** Null unless it is a flight, train or drive that says both places. */
-  leg: Leg | null;
-  /** Which flight it is, "UA 649", however the title writes it. Null when it does not say. */
-  flight: string | null;
-  /** Where to look up whether a flight is on time, near its day. */
-  status: string | null;
+  plan: Plan & { can_edit: boolean; renter_names?: string[] };
+  /** What people call the time zones it starts and ends in. Not there while a change waits on this device. */
+  zones?: [string, string];
   ride: Ride | null;
   /** What the plan says, for the server to notice a change made meanwhile. Null for someone who may not change it. */
   version: string | null;

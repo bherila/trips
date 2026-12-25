@@ -46,19 +46,19 @@ final class TripHandler
 
     public function show(Trip $trip, #[CurrentUser] User $user): JsonResponse
     {
-        return self::whole(Viewer::of($user, $trip)->mustSee());
+        return self::whole($user, $trip);
     }
 
     public function store(TripRequest $request, #[CurrentUser] User $user): JsonResponse
     {
-        return self::whole(Viewer::of($user, $this->save->create($user, $request->validated())->refresh()), 201);
+        return self::whole($user, $this->save->create($user, $request->validated())->refresh(), 201);
     }
 
     public function update(TripChangesRequest $request, Trip $trip, #[CurrentUser] User $user): JsonResponse
     {
         $this->save->update($user, $trip, $request->validated());
 
-        return self::whole(Viewer::of($user, $trip));
+        return self::whole($user, $trip);
     }
 
     /** @return array{id: string, title: string, destination: string|null, starts_on: string|null, ends_on: string|null, status: string, dates_from_plans: bool, url: string} */
@@ -78,9 +78,9 @@ final class TripHandler
         ];
     }
 
-    private static function whole(Viewer $viewer, int $status = 200): JsonResponse
+    private static function whole(User $user, Trip $trip, int $status = 200): JsonResponse
     {
-        $trip = $viewer->trip;
+        $viewer = Viewer::of($user, $trip)->mustSee();
         $view = Itinerary::build($viewer);
 
         return new JsonResponse(['data' => self::summary($trip) + [
@@ -92,7 +92,7 @@ final class TripHandler
             'open_items' => $view['open_items'],
             'plans' => array_column($view['items'], 'plan'),
             'missing_rides' => array_map(fn (array $gap): array => ['plan_id' => $gap['plan_id'], 'message' => $gap['message'].' '.$gap['detail']], $view['gaps']),
-            'comments' => $trip->comments()->with('author')->latest('id')->limit(self::COMMENTS)->get()->reverse()->map(fn (Comment $c): array => $c->present($viewer->user))->values()->all(),
+            'comments' => $trip->comments()->with('author')->latest('id')->limit(self::COMMENTS)->get()->reverse()->map(fn (Comment $c): array => $c->present($user))->values()->all(),
             // The trip's private address is not given: whoever holds it can post mail to the trip.
             'emails_waiting' => $viewer->canEdit() ? count(ForwardedEmail::waitingOn($trip)) : null,
         ]], $status);

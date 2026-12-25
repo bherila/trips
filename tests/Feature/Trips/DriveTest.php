@@ -18,7 +18,7 @@ final class DriveTest extends TestCase
     use BuildsTrips;
     use RefreshDatabase;
 
-    public function test_a_drive_shows_both_ends_and_nobody_is_asked_to_bring_people_to_it(): void
+    public function test_nobody_is_asked_to_bring_people_to_it(): void
     {
         $c = $this->christmas();
         $before = $this->itinerary($c['mary'], $c['trip']);
@@ -28,7 +28,7 @@ final class DriveTest extends TestCase
         $after = $this->itinerary($c['mary'], $c['trip']);
 
         $drive = collect($after['items'])->firstWhere('plan.id', $id);
-        self::assertSame([[$c['travelers']['mary']->id], 'Drive', '4h 30m', 'Boston', null], [$drive['plan']['travelers'] ?? null, $drive['plan']['kind_label'] ?? null, $drive['leg']['duration'] ?? null, $drive['leg']['to']['place'] ?? null, $drive['ride'] ?? null]);
+        self::assertSame([[$c['travelers']['mary']->id], 'Drive', null], [$drive['plan']['travelers'] ?? null, $drive['plan']['kind_label'] ?? null, $drive['ride'] ?? null]);
         // Who is on the trip when still comes from flights, trains and people's own dates.
         self::assertSame([$before['lanes'], $before['slots'], $before['gaps'], $before['together']], [$after['lanes'], $after['slots'], $after['gaps'], $after['together']]);
 

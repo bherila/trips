@@ -24,12 +24,13 @@ import { PlanDialog } from './PlanDialog';
 import type { Draft } from './quick';
 import { RideDialog } from './RideDialog';
 import { SharedAiKeyDialog } from './SharedAiKeyDialog';
+import { ShareDialog } from './ShareDialog';
 import { TripDialog } from './TripDialog';
 import { PartFoot, PartHead, Parts } from './TripParts';
 import type { ItineraryData, OpenItem, PageProps, Plan, Ride, TripPart } from './types';
 
 type Open =
-  | { is: 'new-trip' | 'edit-trip' | 'people' | 'calendar' | 'mail' | 'ai-key' | 'shared-ai-key' }
+  | { is: 'new-trip' | 'edit-trip' | 'people' | 'calendar' | 'share' | 'mail' | 'ai-key' | 'shared-ai-key' }
   | { is: 'plan'; plan: Plan | null; draft?: Draft; version: string | null; date: string; part?: TripPart | null; decides?: OpenItem | null }
   | { is: 'open-item'; item: OpenItem | null; draft: OpenDraft | null }
   | { is: 'part'; part: TripPart | null }
@@ -41,7 +42,7 @@ const NONE: string[] = [];
 const NO_PARTS: TripPart[] = [];
 const NOTHING_OPEN: OpenItem[] = [];
 
-const SIMPLE = ['new-trip', 'edit-trip', 'people', 'calendar', 'mail', 'ai-key', 'shared-ai-key'] as const;
+const SIMPLE = ['new-trip', 'edit-trip', 'people', 'calendar', 'share', 'mail', 'ai-key', 'shared-ai-key'] as const;
 
 /** Without a connection, one traveler's plans come from the saved page of the whole trip, so the address decides. */
 function onlyFor(data: ItineraryData): ItineraryData {
@@ -105,7 +106,9 @@ export function PageActions({ initial }: PageActionsProps) {
   const trip = props.page === 'trip' ? props : null;
   const shown = React.useMemo(() => {
     if (trip === null) return null;
-    const data = preview(onlyFor(trip.itinerary), trip.id, changes);
+    const saved = onlyFor(trip.itinerary);
+    // What waits on this device belongs to someone on the trip, not to whoever looks at it by its link.
+    const data = trip.shared ? saved : preview(saved, trip.id, changes);
 
     return { ...data, part: data.only === null ? data.parts?.find(({ id }) => id === partId) ?? null : null };
   }, [trip, changes, partId]);
@@ -215,6 +218,7 @@ export function PageActions({ initial }: PageActionsProps) {
       )}
       {open?.is === 'people' && trip && <PeopleDialog base={base} isOwner={trip.isOwner} canEdit={trip.canEdit} onClose={close} onChanged={() => { void refresh(); }} />}
       {open?.is === 'calendar' && trip && <CalendarDialog base={base} onClose={close} />}
+      {open?.is === 'share' && trip && <ShareDialog base={base} title={trip.title} onClose={close} />}
       {open?.is === 'mail' && trip?.mail && <MailDialog base={base} mail={trip.mail} onClose={close} onChanged={refresh} />}
       {open?.is === 'ai-key' && props.page === 'settings' && <AiKeyDialog providers={props.providers} onClose={close} onSaved={saved} />}
       {open?.is === 'shared-ai-key' && props.page === 'settings' && <SharedAiKeyDialog providers={props.providers} saved={props.shared} onClose={close} onSaved={saved} />}

@@ -1,3 +1,4 @@
+import { flightNumber } from './flights';
 import { addDays, airportCode, isJourney } from './legs';
 import { partOf, peopleOf } from './parts';
 import type { Item, ItineraryData, Lane, RideSlot } from './types';
@@ -56,13 +57,13 @@ const place = (name: string) => airportCode(name) ?? name.trim().toLowerCase();
  * day and both places. A plan that does not say all of that is only the same as itself, and so is a
  * drive: two cars may set out together.
  */
-export function journey({ plan, flight }: Item): string {
-  // An airline the server does not know, or a train: "Amtrak 171", or "Train 171" with the company in its own field.
+export function journey({ plan }: Item): string {
+  // An airline that is not in flights.ts, or a train: "Amtrak 171", or "Train 171" with the company in its own field.
   const [, name = '', number = null] = /^(.*?)\s*#?(\d+)$/.exec(plan.title.trim()) ?? [];
   if (plan.kind === 'drive' || number === null || !plan.start_place || !plan.end_place) return plan.id;
   const company = /^(flight|train)?$/i.test(name) ? plan.provider ?? '' : name;
 
-  return [plan.kind, flight ?? `${company.trim().toLowerCase()} ${Number(number)}`, plan.start_date, place(plan.start_place), place(plan.end_place)].join('|');
+  return [plan.kind, flightNumber(plan) ?? `${company.trim().toLowerCase()} ${Number(number)}`, plan.start_date, place(plan.start_place), place(plan.end_place)].join('|');
 }
 
 /** The day a flight, train or drive arrives when that is after the day it leaves, as a red-eye does. */

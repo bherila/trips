@@ -29,6 +29,7 @@ Make the smallest coherent change that solves the problem. Include adjacent low-
 - **Private details are removed in one place.** Confirmation numbers and prices leave the database only through `App\Domain\Plans\PlanPresenter`. Views, JSON, mail, API and MCP output use its arrays, never a `Plan` model.
 - **Comments are posted in one place**, `App\Domain\Trips\PostComment`, which also tells the others by email.
 - **Rides change only inside `App\Domain\Trips\RideNews::watch`**, which tells the people on them by email. It also locks the trip, so nothing else has to.
+- **A share link needs no sign-in either.** Whoever has a trip's link is `Viewer::byLink`, which can only look and never gets confirmation numbers, prices or notes. Read [docs/SHARING.md](docs/SHARING.md) first.
 - **A calendar address needs no sign-in.** `App\Domain\Trips\CalendarFeed` never has confirmation numbers, prices or notes. Read [docs/CALENDAR.md](docs/CALENDAR.md) first.
 - **Text people typed goes into a mail header only through `App\Mail\OneLine`.**
 - **Times are local to a place.** A plan stores the wall-clock time and the time zone; `starts_at` and `ends_at` are UTC copies for sorting, always written by `PlanTimes`.
@@ -110,8 +111,7 @@ CI enforces these. Each census prints the fix in its failure message, and every 
 - Upload endpoints must enforce a server-side MIME allowlist in their Form Request
   (e.g. `mimetypes:image/jpeg,image/png,image/gif,image/webp,image/avif` for images).
   Frontend `accept` attributes do not gate storage; import pipelines that store MIME
-  types verbatim are another entry route. See the example in
-  `app/Services/FileStorageService.php`.
+  types verbatim are another entry route.
 
 ## Context budget
 

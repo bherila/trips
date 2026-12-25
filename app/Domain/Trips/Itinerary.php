@@ -3,8 +3,6 @@
 namespace App\Domain\Trips;
 
 use App\Domain\Access\Viewer;
-use App\Domain\Plans\FlightStatus;
-use App\Domain\Plans\Leg;
 use App\Domain\Plans\PlanPresenter;
 use App\Domain\Plans\PlanVersion;
 use App\Models\Plan;
@@ -19,13 +17,12 @@ use Illuminate\Support\Carbon;
  * been through PlanPresenter.
  *
  * @phpstan-import-type PlanArray from PlanPresenter
- * @phpstan-import-type LegArray from Leg
  * @phpstan-import-type PartArray from Parts
  * @phpstan-import-type OpenItemArray from OpenItems
  *
  * @phpstan-type Ride array{plan_id: string, edge: 'end'|'start', ride_id: string|null, version: string, title: string, detail: string, choice: string, driver_id: string|null, driver_name: string|null, route: string|null, drivers: list<array{id: string, name: string}>}
  * @phpstan-type Slot array{plan_id: string, edge: 'end'|'start', text: string, open: bool, who: string, ride: Ride|null, travelers: list<string>}
- * @phpstan-type Item array{plan: PlanArray, leg: LegArray|null, flight: string|null, status: string|null, ride: Ride|null, version: string|null, starts_at: string, ends_at: string|null}
+ * @phpstan-type Item array{plan: PlanArray, zones: array{string, string}, leg: null, flight: null, status: null, ride: Ride|null, version: string|null, starts_at: string, ends_at: string|null}
  * @phpstan-type Edge array{at: string|null, on: string|null}
  * @phpstan-type LaneArray array{id: string, name: string, detail: string, from: Edge, until: Edge, homeward: bool}
  * @phpstan-type Gap array{plan_id: string, message: string, detail: string}
@@ -51,7 +48,7 @@ final class Itinerary
         return [
             'lanes' => array_values(array_map(self::lane(...), $lanes)),
             'parts' => Parts::of($trip),
-            'open_items' => OpenItems::of($trip),
+            'open_items' => OpenItems::of($viewer),
             'items' => array_map(fn (Plan $plan): array => self::item($plan, $viewer, $rides[$plan->id] ?? null), array_values($plans->all())),
             'slots' => self::slots($transfers, $viewer, count($lanes)),
             'gaps' => array_map(self::gap(...), array_values(array_filter($transfers, fn (Transfer $t): bool => $t->isMissing(count($lanes))))),
@@ -86,13 +83,12 @@ final class Itinerary
      */
     private static function item(Plan $plan, Viewer $viewer, ?array $ride): array
     {
-        $shown = PlanPresenter::present($plan, $viewer);
-
         return [
-            'plan' => $shown,
-            'leg' => Leg::of($shown),
-            'flight' => FlightStatus::flight($shown),
-            'status' => FlightStatus::url($shown),
+            'plan' => PlanPresenter::present($plan, $viewer),
+            // The browser writes the rest of a card (card.ts), but does not know what people call every zone.
+            'zones' => [PlanPresenter::zone($plan->starts_at, $plan->start_zone), PlanPresenter::zone($plan->ends_at ?? $plan->starts_at, $plan->end_zone ?? $plan->start_zone)],
+            // For a page that was opened before the browser worked these out itself. Not used since.
+            'leg' => null, 'flight' => null, 'status' => null,
             'ride' => $ride,
             'version' => $viewer->canEdit() ? PlanVersion::of($plan) : null,
             'starts_at' => $plan->starts_at->toIso8601ZuluString(),
