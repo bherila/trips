@@ -1,9 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { bestOrder, layOut } from '@/trips/days';
 import { Itinerary } from '@/trips/Itinerary';
 import { alsoOn, wayBack } from '@/trips/quick';
 import type { Item, ItineraryData, Lane, RideSlot } from '@/trips/types';
+
+beforeEach(() => { jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-19T00:00Z')); });
+afterEach(() => { jest.restoreAllMocks(); });
 
 const lane = (name: string, more: Partial<Lane> = {}): Lane => ({ id: name[0]!.toLowerCase(), name, detail: '', from: { at: null, on: '2026-12-20' }, until: { at: null, on: '2026-12-30' }, homeward: false, ...more });
 const [william, mary, katherine, jack] = [lane('William'), lane('Mary'), lane('Katherine'), lane('Jack')];
@@ -268,4 +271,101 @@ test('a drive has both ends, and a car says who may rent it', () => {
   expect(screen.getByText('Drive to Aspen (kj) arrives')).toBeInTheDocument();
   expect(screen.getByText('Rented by Katherine or Jack, not decided yet')).toBeInTheDocument();
   expect(screen.getByText('Rented by Jack')).toBeInTheDocument();
+});
+
+test('finished plans fold away automatically, including their ride prompts, without losing a red-eye in progress', () => {
+  jest.useFakeTimers({ now: Date.parse('2026-12-26T06:58Z') });
+  try {
+    const night = item('Overnight', 'w', '2026-12-25 22:00', '2026-12-26 06:59', ['SFO', 'EWR']);
+    const slot: RideSlot = { plan_id: night.plan.id, edge: 'end', text: 'Meet at arrivals', open: true, who: 'William', ride: null, travelers: ['w'] };
+    render(<Itinerary base='/trips/t1' data={data([william], [night, dinner], { slots: [slot] })} />);
+    expect(screen.queryByText('Dinner')).toBeNull();
+    expect(screen.getByText('Overnight')).toBeInTheDocument();
+    expect(screen.getByText('Overnight lands at EWR')).toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(60_000));
+    expect(screen.queryByText('Overnight')).toBeNull();
+    expect(screen.queryByText('Meet at arrivals')).toBeNull();
+    expect(screen.getByText(/No plans match/)).toBeInTheDocument();
+    const past = screen.getByRole('checkbox', { name: /Show past plans/ });
+    fireEvent.click(past);
+    expect(screen.getByText('Dinner')).toBeInTheDocument();
+    expect(screen.getByText('Meet at arrivals')).toBeInTheDocument();
+    fireEvent.click(past);
+    expect(screen.queryByText('Dinner')).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('an untimed stay lasts through the last local day, even when that day is short', () => {
+  const stay = item('Stay', '', '2026-03-06', '2026-03-08', null, { kind: 'lodging', end_zone: 'America/Los_Angeles' });
+  const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-03-09T06:59Z'));
+  render(<Itinerary base='/trips/t1' data={data([], [stay])} />);
+  expect(screen.getByText('Stay')).toBeInTheDocument();
+  now.mockReturnValue(Date.parse('2026-03-09T07:00Z'));
+  fireEvent(document, new Event('visibilitychange'));
+  expect(screen.queryByText('Stay')).toBeNull();
+});
+
+test('hiding travelers keeps shared plans, how the others got together and the original people in the edit form', () => {
+  const lunch = item('Lunch', 'mk', '2026-12-24 12:00');
+  const solo = item('Solo', 'k', '2026-12-24 11:00');
+  const { container } = render(<Itinerary base='/trips/t1' data={data([william, mary, katherine], [out, lunch, dinner, solo])} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Katherine' }));
+  expect(screen.queryByText('Solo')).toBeNull();
+  expect(container.querySelector('.lane-head')).toHaveTextContent('William and Mary');
+  expect(JSON.parse(screen.getByRole('button', { name: 'Edit Lunch' }).getAttribute('data-plan') ?? '{}').travelers).toEqual(['m', 'k']);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Mary' }));
+  expect(screen.queryByText('Lunch')).toBeNull();
+  expect(screen.getByText('Dinner')).toBeInTheDocument();
+  expect(container.querySelector('.trip-grid')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Katherine' }));
+  expect(screen.getByText('Solo')).toBeInTheDocument();
+});
+
+test('my stay uses the signed-in traveler rather than the one whose link is open, and includes both boundary flights', () => {
+  const me = lane('William', { from: { on: '2026-12-20', at: out.ends_at }, until: { on: '2026-12-24', at: '2026-12-24T16:00:00Z' } });
+  const leave = item('Home', 'wm', '2026-12-24 16:00', '2026-12-24 19:00', ['EWR', 'SFO']);
+  const stay = item('Ongoing', '', '2026-12-19', '2026-12-21');
+  const early = item('Breakfast', '', '2026-12-20 09:00');
+  const trip = data([me, mary], [out, early, stay, leave, dinner], { only: 'm' });
+  const { rerender } = render(<Itinerary base='/trips/t1' data={trip} me='w' />);
+  fireEvent.click(screen.getByRole('checkbox', { name: /Only while I’m there/ }));
+  expect(screen.queryByText('Dinner')).toBeNull();
+  expect(screen.queryByText('Breakfast')).toBeNull();
+  for (const title of ['Ongoing', 'Out', 'Home']) expect(screen.getByText(title)).toBeInTheDocument();
+  rerender(<Itinerary base='/shared/example' data={trip} />);
+  expect(screen.queryByRole('checkbox', { name: /Only while/ })).toBeNull();
+  expect(screen.getByText('Dinner')).toBeInTheDocument();
+});
+
+test('a traveler link keeps a shared pickup tied to another booking but offers no dead reset for an empty schedule', () => {
+  const slot: RideSlot = { plan_id: out.plan.id, edge: 'end', text: 'Pickup', open: true, who: 'Jack and Mary', ride: null, travelers: ['j', 'm'] };
+  const trip = data(everyone, [out], { only: 'j', slots: [slot] });
+  const { rerender } = render(<Itinerary base='/trips/t1' data={trip} />);
+  expect(screen.getByText('Pickup')).toBeInTheDocument();
+  expect(screen.queryByText('Out')).toBeNull();
+  rerender(<Itinerary base='/trips/t1' data={{ ...trip, slots: [] }} />);
+  expect(screen.getByText('No plans for this traveler yet.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show all plans' })).toBeNull();
+});
+
+test('when the personal dates and traveler selection leave nothing to see, one click restores all plans', () => {
+  const me = lane('William', { from: { on: '2026-12-22', at: null }, until: { on: '2026-12-24', at: null } });
+  const mine = item('Day off', 'w', '2026-12-22');
+  const late = item('Later', 'm', '2026-12-25');
+  render(<Itinerary base='/trips/t1' data={data([me, mary], [out, mine, late])} me='w' />);
+  fireEvent.click(screen.getByRole('checkbox', { name: /Only while/ }));
+  expect(screen.getByText('Day off')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show William' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show all plans' }));
+  for (const title of ['Out', 'Day off', 'Later']) expect(screen.getByText(title)).toBeInTheDocument();
+});
+
+test('hiding one traveler does not relabel a booking for two people as a booking for everyone', () => {
+  const lunch = item('Lunch', 'wm', '2026-12-24 12:00');
+  render(<Itinerary base='/trips/t1' data={data([william, mary, katherine], [lunch, dinner])} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Katherine' }));
+  expect(screen.getByText('Lunch').closest('.plan-card')).toHaveTextContent('William and Mary');
+  expect(screen.getByText('Dinner').closest('.plan-card')).toHaveTextContent('Everyone');
 });

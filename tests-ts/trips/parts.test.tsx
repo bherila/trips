@@ -124,6 +124,7 @@ beforeEach(() => window.history.replaceState(null, '', '/trips/t1'));
 
 test('the trip shows its parts, one opens in place, and going back brings the whole trip', async () => {
   open();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show past plans' }));
   const card = screen.getByRole('link', { name: /Salt Lake City/ });
   expect(card).toHaveTextContent('Feb 18 to 22 · Benjamin and Katherine');
   expect(screen.getByRole('link', { name: /^Aspen/ })).toHaveTextContent('Feb 13 to 18 · EveryoneAirbnb, Skiing');
@@ -138,6 +139,7 @@ test('the trip shows its parts, one opens in place, and going back brings the wh
 
   act(() => window.history.back());
   await screen.findByRole('heading', { name: 'Parts of this trip' });
+  expect(screen.getByRole('checkbox', { name: 'Show past plans' })).toBeChecked();
   expect(screen.getByText('Skiing')).toBeInTheDocument();
 });
 

@@ -1,5 +1,5 @@
 import { flightNumber } from './flights';
-import { addDays, airportCode, isJourney } from './legs';
+import { addDays, airportCode, isJourney, moment } from './legs';
 import { partOf, peopleOf } from './parts';
 import type { Item, ItineraryData, Lane, RideSlot } from './types';
 
@@ -131,15 +131,50 @@ export function bestOrder(people: string[], plans: string[][]): string[] {
   return best;
 }
 
+/** Select the part before filtering. Hiding a traveler must never move a plan to another part. */
+export function schedule({ lanes, items, slots, parts = [], part = null, only }: ItineraryData) {
+  if (only !== null) {
+    const includes = (ids: string[]) => ids.length === 0 || ids.includes(only);
+    const rides = new Set(slots.filter(({ travelers }) => includes(travelers)).map(({ plan_id }) => plan_id));
+
+    return { lanes: lanes.filter(({ id }) => id === only), items: items.filter(({ plan }) => includes(plan.travelers) || rides.has(plan.id)) };
+  }
+  if (part === null) return { lanes, items };
+  const everyone = lanes.map(({ id }) => id);
+  const plans = items.filter(({ plan }) => partOf(plan, parts, everyone)?.id === part.id);
+  const on = new Set([...peopleOf(part, everyone), ...plans.flatMap(({ plan }) => plan.travelers)]);
+
+  return { lanes: lanes.filter(({ id }) => on.has(id)), items: plans };
+}
+
+/** A date without a clock time lasts through that local day, including clock changes. */
+export function isPast({ plan, starts_at, ends_at }: Item, now: number): boolean {
+  if (ends_at !== null && plan.end_time !== null) return Date.parse(ends_at) <= now;
+  if (plan.end_date === null && plan.start_time !== null) return Date.parse(starts_at) <= now;
+  const zone = plan.end_date === null ? plan.start_zone : plan.end_zone ?? plan.start_zone;
+
+  return moment(addDays(plan.end_date ?? plan.start_date, 1), '00:00', zone) <= now;
+}
+
+/** Include overlapping stays and the journeys that arrive or leave exactly at the boundary. */
+export function overlaps({ plan, starts_at, ends_at }: Item, { from, until }: Lane): boolean {
+  const end = plan.end_date === null ? plan.start_time : plan.end_time;
+  // Across the date line the arrival day can be earlier than the departure day.
+  const last = plan.end_date ?? plan.start_date;
+  if (from.on !== null && last < from.on && plan.start_date < from.on) return false;
+  if (until.on !== null && plan.start_date > until.on && last > until.on) return false;
+  if (from.at !== null && end !== null && Date.parse(ends_at ?? starts_at) < Date.parse(from.at)) return false;
+  if (until.at !== null && plan.start_time !== null && Date.parse(starts_at) > Date.parse(until.at)) return false;
+
+  return true;
+}
+
 /**
- * Every day with something on it, and each stretch of days between them without. Of one part, only its
- * plans and people: how they got there, before it, still says who shares a column.
+ * Show the chosen plans and travelers. All their journeys, even before the first visible day,
+ * still say who shares a column.
  */
-export function layOut({ lanes: all, items: every, parts = [], part = null, slots, only }: ItineraryData): Day[] {
-  const everyone = all.map(({ id }) => id);
-  const items = part === null ? every : every.filter(({ plan }) => partOf(plan, parts, everyone)?.id === part.id);
-  const on = part === null ? everyone : [...peopleOf(part, everyone), ...items.flatMap(({ plan }) => plan.travelers)];
-  const lanes = all.filter(({ id }) => on.includes(id));
+export function layOut(data: ItineraryData, { lanes, items } = schedule(data)): Day[] {
+  const { lanes: all, items: every, slots } = data;
   const ids = lanes.map(({ id }) => id);
   /** In the order people were added. A plan for nobody in particular is for everyone. */
   const covers = (travelers: string[]) => (travelers.length === 0 ? lanes : lanes.filter(({ id }) => travelers.includes(id)));
@@ -174,7 +209,7 @@ export function layOut({ lanes: all, items: every, parts = [], part = null, slot
     return {
       column: first + 1,
       span,
-      everyone: people.length === lanes.length && lanes.length > 1,
+      everyone: lanes.length > 1 && (travelers.length === 0 || all.every(({ id }) => travelers.includes(id))),
       named: columns.slice(first, first + span).flatMap((column) => column.lanes).length !== people.length || span !== Math.max(1, inColumns.length),
       who: joinNames(people.map(({ name }) => name)),
       tone: tone(people),
@@ -185,7 +220,8 @@ export function layOut({ lanes: all, items: every, parts = [], part = null, slot
   type Card = { travelers: string[]; at: number; make: (where: Place) => Entry };
   const days = new Map<string, { sort: number; cards: Card[] }[]>();
   const add = (day: string, sort: number, cards: Card[]) => {
-    const wanted = cards.filter(({ travelers }) => only === null || covers(travelers).some(({ id }) => id === only));
+    // A shared ride prompt can be attached to a different person's booking of the same flight.
+    const wanted = cards.filter(({ travelers }) => travelers.length === 0 || covers(travelers).length > 0);
     if (wanted.length > 0) days.set(day, [...days.get(day) ?? [], { sort, cards: wanted }]);
   };
   for (const item of items) {

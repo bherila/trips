@@ -2,8 +2,9 @@ import { Car, Pencil, Plane, TrainFront } from 'lucide-react';
 import * as React from 'react';
 
 import { type Leg, legOf, price, route, when } from './card';
-import { type Column, type Day, type Entry, joinNames, layOut } from './days';
+import { type Column, type Day, type Entry, isPast, joinNames, layOut, overlaps, schedule } from './days';
 import { statusUrl } from './flights';
+import { CheckField } from './form';
 import { clock } from './legs';
 import { alsoOn, type Draft, wayBack } from './quick';
 import type { Item, ItineraryData, RideSlot } from './types';
@@ -22,16 +23,65 @@ const Drafts = React.createContext<Map<string, { back: Draft | null; also: Draft
 
 /** The days of a trip: a list for one traveler, columns for several. Its buttons are handled by PageActions. */
 export function Itinerary({ data, base, me = null, lastDay = null }: ItineraryProps) {
-  const days = React.useMemo(() => layOut(data), [data]);
+  const [past, setPast] = React.useState(false);
+  const [mine, setMine] = React.useState(false);
+  const [hidden, setHidden] = React.useState<string[]>([]);
+  const [now, setNow] = React.useState(Date.now);
+  React.useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const timer = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+  const { lanes, items } = React.useMemo(() => schedule(data), [data]);
+  const traveler = data.lanes.find(({ id, from, until }) => id === me && (from.on !== null || until.on !== null || from.at !== null || until.at !== null)) ?? null;
+  const days = React.useMemo(() => layOut(data, {
+    lanes: lanes.length > 1 ? lanes.filter(({ id }) => !hidden.includes(id)) : lanes,
+    items: items.filter((item) => (past || !isPast(item, now)) && (!mine || !traveler || overlaps(item, traveler))),
+  }), [data, hidden, items, lanes, mine, now, past, traveler]);
   const drafts = React.useMemo(() => new Map(data.items.map((item) => {
     const { travelers } = item.plan;
     const on = data.lanes.filter(({ id }) => travelers.length === 0 || travelers.includes(id));
 
     return [item.plan.id, { back: wayBack(data.items, item, data.lanes, lastDay), also: alsoOn(data.items, item, me, joinNames(on.map(({ name }) => name))) }];
   })), [data, me, lastDay]);
-  if (days.length === 0) return null;
+  if (items.length === 0) return data.only !== null && data.items.length > 0 ? <p className='mt-4 text-sm'>No plans for this traveler yet.</p> : null;
+  const grid = (days[0]?.columns.flatMap(({ lanes }) => lanes).length ?? 0) > 1;
 
-  return <Drafts value={drafts}>{data.only === null && (days[0]?.columns.flatMap(({ lanes }) => lanes).length ?? 0) > 1 ? <Grid days={days} base={base} /> : <List days={days} />}</Drafts>;
+  return (
+    <>
+      <div role='group' aria-label='Itinerary filters' className='no-print mt-4 rounded-lg bg-card px-4 py-2 text-sm'>
+        <div className='flex flex-wrap gap-x-5'>
+          <CheckField label='Show past plans' checked={past} onChange={() => setPast(!past)} />
+          {traveler && <CheckField label='Only while I’m there' checked={mine} onChange={() => setMine(!mine)} />}
+        </div>
+        {lanes.length > 1 && (
+          <div role='group' aria-label='Travelers' className='flex flex-wrap items-center gap-x-4 border-t border-border'>
+            <span className='font-medium'>Travelers</span>
+            {lanes.map(({ id, name }) => (
+              <label key={id} className='flex min-h-10 min-w-0 cursor-pointer items-center gap-2'>
+                <input type='checkbox' className='size-4 shrink-0 accent-primary' checked={!hidden.includes(id)}
+                  onChange={(event) => setHidden(event.target.checked ? hidden.filter((other) => other !== id) : [...hidden, id])} />
+                <span className='break-words'><span className='sr-only'>Show </span>{name}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+      {days.length === 0 ? (
+        <div role='status' className='mt-4 flex flex-wrap items-center gap-3 text-sm'>
+          No plans match these filters.
+          <button type='button' className='btn no-print' onClick={() => { setPast(true); setMine(false); setHidden([]); }}>Show all plans</button>
+        </div>
+      ) : (
+        <Drafts value={drafts}>{grid ? <Grid days={days} base={base} /> : <List days={days} />}</Drafts>
+      )}
+    </>
+  );
 }
 
 function List({ days }: { days: Day[] }) {
