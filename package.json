@@ -41,6 +41,7 @@
     "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
     "path": "^0.12.7",
+    "playwright": "1.65.1",
     "postcss": "^8.5.35",
     "spotlight-noindex": "1.1.1",
     "tailwindcss": "^4.3.5",

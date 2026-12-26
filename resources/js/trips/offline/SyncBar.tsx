@@ -2,6 +2,7 @@ import * as React from 'react';
 
 import { describe } from './changes';
 import { connection, keptAt } from './connection';
+import { OfflineTools } from './OfflineTools';
 import { resolve } from './send';
 import { useStore } from './store';
 import { sync } from './sync';
@@ -35,6 +36,7 @@ export function SyncBar() {
 
   return (
     <div aria-live='polite'>
+      <OfflineTools />
       {state === 'offline' && (
         <div className='sync-note'>
           <div>
