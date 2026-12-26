@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use BWH\Auth\OAuth\Impersonation\ImpersonationContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -57,6 +58,35 @@ final class OAuthSignInTest extends TestCase
         $this->get('/login?redirect=/lists/7')
             ->assertOk()
             ->assertSee(route('oauth.redirect', ['redirect' => '/lists/7']), false);
+    }
+
+    public function test_switching_accounts_ends_the_provider_session_and_keeps_the_trip_path_local(): void
+    {
+        $destination = '/trips/example?part=2';
+        $endSession = 'https://id.example.test/oauth/end-session?'.http_build_query([
+            'client_id' => 'template-client',
+            'post_logout_redirect_uri' => route('oauth.redirect'),
+        ]);
+
+        $this->get('/login?'.http_build_query(['redirect' => $destination]))
+            ->assertOk()
+            ->assertSeeText('Use another account')
+            ->assertSee('href="'.e($endSession).'"', false)
+            ->assertSee('rel="nofollow noreferrer"', false)
+            ->assertSessionHas('url.intended', url($destination));
+
+        // The provider returns to the ordinary sign-in start without the private path.
+        $this->get('/oauth/redirect')->assertRedirect()->assertSessionHas('oauth.login.state');
+        $this->fakeProvider('other-subject', 'Other Person', 'other@example.test');
+        $this->returnFromProvider()->assertRedirect($destination);
+    }
+
+    public function test_switching_accounts_does_not_remember_an_external_destination(): void
+    {
+        $this->get('/login?redirect=https://elsewhere.example.test/')
+            ->assertOk()
+            ->assertSeeText('Use another account')
+            ->assertSessionMissing('url.intended');
     }
 
     public function test_sign_in_starts_an_authorization_code_flow_with_pkce(): void
@@ -152,11 +182,68 @@ final class OAuthSignInTest extends TestCase
         $user = User::factory()->create();
         $user->forceFill(['oauth_provider' => self::PROVIDER, 'oauth_subject' => 'subject-6'])->save();
 
-        $location = (string) $this->actingAs($user)->post('/logout')->assertRedirect()->headers->get('Location');
+        $location = (string) $this->actingAs($user)->post('/logout', [], ['Accept' => 'application/json'])->assertRedirect()->headers->get('Location');
 
         $this->assertStringStartsWith('https://id.example.test/oauth/end-session?', $location);
         parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
         $this->assertSame('template-client', $query['client_id'] ?? null);
+        $this->assertGuest();
+    }
+
+    public function test_browser_logout_finishes_the_form_before_navigating_to_the_provider(): void
+    {
+        $user = User::factory()->create();
+        $endSession = 'https://id.example.test/oauth/end-session?'.http_build_query([
+            'client_id' => 'template-client',
+            'post_logout_redirect_uri' => url('/'),
+        ]);
+
+        $this->actingAs($user);
+        $policy = (string) $this->get('/trips')->assertOk()->headers->get('Content-Security-Policy');
+        $this->assertMatchesRegularExpression("/form-action 'self'(?:;|$)/", $policy);
+
+        $this->post('/logout?redirect=https://elsewhere.example.test/', [], ['Accept' => 'text/html,application/xhtml+xml,*/*;q=0.8'])
+            ->assertOk()
+            ->assertHeaderMissing('Location')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertSee('<meta http-equiv="refresh" content="0; url='.e($endSession).'">', false)
+            ->assertSee('href="'.e($endSession).'"', false)
+            ->assertSeeText('Continue signing out')
+            ->assertDontSee('elsewhere.example.test');
+        $this->assertGuest();
+    }
+
+    public function test_browser_logout_without_a_provider_still_redirects_home(): void
+    {
+        config(['bherila-auth.oauth_client.client_id' => null]);
+
+        $this->actingAs(User::factory()->create())->post('/logout', [], ['Accept' => 'text/html'])->assertRedirect('/');
+        $this->assertGuest();
+    }
+
+    public function test_stopping_impersonation_keeps_the_actor_signed_in_at_the_provider(): void
+    {
+        config(['bherila-auth.impersonation.enabled' => true]);
+        $user = User::factory()->create();
+        $this->actingAs($user)->withSession([ImpersonationContext::SESSION_KEY => [
+            'user' => (string) $user->getKey(),
+            'subject' => 'target',
+            'actor_subject' => 'operator',
+            'actor_name' => 'Test Operator',
+            'id' => 'view-as-id',
+            'expires_at' => now()->addMinutes(5)->timestamp,
+            'reason' => 'Test',
+            'checked_at' => now()->timestamp,
+        ]])->post('/logout', [], ['Accept' => 'text/html'])
+            ->assertRedirect('https://id.example.test/oauth/end-session?client_id=template-client&impersonation=view-as-id');
+        $this->assertGuest();
+    }
+
+    public function test_wildcard_accept_keeps_the_provider_redirect(): void
+    {
+        $this->actingAs(User::factory()->create())->post('/logout', [], ['Accept' => '*/*'])
+            ->assertRedirectContains('https://id.example.test/oauth/end-session?');
         $this->assertGuest();
     }
 
