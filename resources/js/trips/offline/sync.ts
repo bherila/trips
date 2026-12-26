@@ -1,6 +1,6 @@
 import { ApiError, send } from '../api';
 import { connection, keptAt } from './connection';
-import { checkCopies, forgetPages, keepTrips, type State } from './keep';
+import { checkCopies, forgetPages, keepTrips, savedTrips, type State } from './keep';
 import { sendWaiting } from './send';
 import { createStore } from './store';
 import { open, waiting, whoIsThis } from './waiting';
@@ -78,12 +78,16 @@ async function run(): Promise<void> {
   if (connection.get() === 'online' && !waiting.get().some(({ problem }) => !problem)) {
     const at = Date.now();
     synced.set(at);
-    localStorage.setItem('trips.synced', JSON.stringify({ user: state.user, at }));
+    try {
+      localStorage.setItem('trips.synced', JSON.stringify({ user: state.user, at }));
+    } catch { /* A full device can still send changes and check access. */ }
   }
   const trip = requested;
   if (keeping && !trip) return;
   if (keeping) await keeping;
-  keeping = keepTrips(state, trip).then(() => checkCopies(state.user)).catch(() => {}).finally(() => { keeping = null; });
+  keeping = keepTrips(state, trip).catch(() => {}).then(() => checkCopies(state.user)).catch(() => {
+    savedTrips.set(new Set());
+  }).finally(() => { keeping = null; });
 }
 
 /** In one tab at a time. Without the Web Locks API two tabs may both send, which is harmless. */

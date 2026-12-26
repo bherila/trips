@@ -30,7 +30,7 @@ const server = createServer((req, res) => {
   }
   if (url === '/offline/state') {
     if (network === 'expired') return reply('{"message":"Sign in"}', 'application/json', 401);
-    return reply(JSON.stringify({ user: '1', csrf: 'test', trips: [trip], current: [], build: '1' }), 'application/json');
+    return reply(JSON.stringify({ user: '1', csrf: 'test', trips: network === 'revoked' ? [] : [trip], current: [], build: '1' }), 'application/json');
   }
   if (url === '/trips') return reply(layout(`<div data-save-trip="${trip}"></div>`));
   if (url === '/trips/' + trip) return reply(layout(`My reservation<div data-save-trip="${trip}" data-files></div>`));
@@ -58,6 +58,17 @@ try {
   await page.getByText('Available offline').waitFor();
   await page.getByText('Travel documents').click();
   await page.getByText('pass.pdf', { exact: true }).waitFor();
+  // Inspect what the browser receives from the Open button without relying on a PDF viewer.
+  await page.evaluate(() => {
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      HTMLAnchorElement.prototype.click = click;
+      window.openedFile = fetch(this.href).then(async (response) => [response.headers.get('content-type'), await response.text()]);
+    };
+  });
+  await page.getByRole('button', { name: 'pass.pdf', exact: true }).click();
+  await page.waitForFunction(() => !!window.openedFile);
+  assert.deepEqual(await page.evaluate(() => window.openedFile), ['application/pdf', '%PDF-1.4']);
   network = 'portal';
   await context.setOffline(false);
   await page.reload();
@@ -80,6 +91,14 @@ try {
   await page.reload();
   await page.getByText('Sync now').waitFor();
   assert.equal(await page.evaluate(async () => (await (await caches.open('trips-documents')).keys()).length), 1);
+  network = 'revoked';
+  await page.getByText('Sync now').click();
+  await page.waitForFunction(async (path) => {
+    const pages = await caches.open('trips-pages');
+    const files = await caches.open('trips-documents');
+    return !(await pages.match(path)) && (await files.keys()).length === 0;
+  }, '/trips/' + trip);
+  await page.getByText('pass.pdf', { exact: true }).waitFor({ state: 'detached' });
 } finally {
   await browser.close();
   server.closeAllConnections();

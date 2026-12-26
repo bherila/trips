@@ -64,8 +64,14 @@ function LocalFiles({ trip, ready }: { trip: string; ready: boolean }) {
   const [error, setError] = React.useState('');
   const user = whoIsThis();
   React.useEffect(() => {
-    void documents(user, trip).then(setKeys, () => setError('Device storage is unavailable.'));
-  }, [trip, user]);
+    let current = true;
+    void documents(user, trip).then((entries) => {
+      if (current) setKeys(entries);
+    }, () => {
+      if (current) setError('Device storage is unavailable.');
+    });
+    return () => { current = false; };
+  }, [trip, user, ready]);
 
   async function save(file: File) {
     setError('');
