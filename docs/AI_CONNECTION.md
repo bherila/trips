@@ -77,6 +77,22 @@ what the airport's time zone is.
 - An app that does not know the airport leaves it out.
 - `emails_save_bookings` corrects the time zone instead, as the site's own reader does.
 
+## Request history
+
+Each request that reaches the authenticated MCP controller gets one private history entry. A
+tool's outcome records the status of its internal operation, since HTTP 200 can also carry a tool
+error. A call refused before that step records `not_dispatched` and the transport status.
+Protocol requests and unknown tools leave only metadata. REST calls do not create a second copy.
+
+For a trip the person can access for this operation, the encrypted payload keeps the arguments
+declared by the tool schema, including the proposed plans when validation fails. Lists are capped
+at 100 entries. A validation failure records the field names. Saved plans record their ids in
+order. The history excludes protocol headers, session ids and response bodies. It is never served
+to a connected app.
+
+Settings lets people delete their own diagnostic history. Deleting a trip also removes its
+entries. The daily cleanup removes entries after 12 months.
+
 ## Tokens
 
 - REST and MCP are separate resources. A token for one is refused by the other. An app that does not

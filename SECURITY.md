@@ -101,6 +101,13 @@ removes any that no longer hold.
 - **The AI provider sees forwarded emails.** Keys people add are encrypted with `APP_KEY` and never
   sent back to a browser.
 
+## Diagnostic history
+
+Diagnostic payloads can contain private travel details, including confirmation numbers. They are
+encrypted with the application key and excluded from serialization. No web, API, shared link or MCP
+read endpoint serves them. Anyone with database and application key access can read them. Treat
+them as untrusted private data. [Mail](docs/MAIL.md#diagnostic-history) describes deletion and retention.
+
 ## Identity
 
 Sign-in goes through the identity provider (`bherila/auth-laravel`'s relying-party

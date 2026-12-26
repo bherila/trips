@@ -50,7 +50,7 @@ final class McpServerFactory
         private readonly CacheRepository $cache,
     ) {}
 
-    public function make(Request $request): Server
+    public function make(Request $request, McpHistory $history): Server
     {
         $user = $request->user('api');
         $caller = $user instanceof User ? Caller::withTokenOf($user, Scopes::rest(), viaMcp: true) : throw new AuthenticationException;
@@ -59,10 +59,13 @@ final class McpServerFactory
         $registry = new Registry(logger: $logger);
         $tools = new OperationToolFactory(connectionScopes: [Scopes::MCP_USE]);
         $listed = [];
-        foreach ($this->availability->evaluate($caller)->available as $operation) {
+        $available = $this->availability->evaluate($caller)->available;
+        // A diagnostic failure must not disrupt a call or log a query containing private data.
+        rescue(fn () => $history->begin($request, $user, $available), report: false);
+        foreach ($available as $operation) {
             $tool = $tools->tool($operation);
             $listed[$tool->name] = self::VERSION;
-            $registry->registerTool($tool, fn (RequestContext $context): CallToolResult => $this->call($request, $caller, $operation, $context));
+            $registry->registerTool($tool, fn (RequestContext $context): CallToolResult => $this->call($request, $caller, $operation, $context, $history));
         }
         $references = new ReferenceHandler(app());
         $validator = new SchemaValidator(logger: $logger);
@@ -95,7 +98,7 @@ final class McpServerFactory
             ->build();
     }
 
-    private function call(Request $request, Caller $caller, Operation $operation, RequestContext $context): CallToolResult
+    private function call(Request $request, Caller $caller, Operation $operation, RequestContext $context, McpHistory $history): CallToolResult
     {
         $message = $context->getRequest();
         // The SDK keeps JSON objects as stdClass; the route takes plain arrays.
@@ -106,6 +109,7 @@ final class McpServerFactory
             report($problem);
             $answer = ['status' => 500, 'json' => null];
         }
+        rescue(fn () => $history->answered($answer), report: false);
         if ($answer['status'] >= 200 && $answer['status'] < 300 && $answer['json'] !== null) {
             return new CallToolResult([new TextContent(json_encode($answer['json'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))], false, $answer['json']);
         }

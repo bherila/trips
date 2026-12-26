@@ -8,6 +8,7 @@ use App\Domain\Mail\AiSpend;
 use App\Domain\Mail\ReaderKey;
 use App\Http\Requests\AiKeyRequest;
 use App\Models\AiKey;
+use App\Models\RequestHistory;
 use App\Models\SharedAiKey;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -32,6 +33,7 @@ final class AiKeyController extends Controller
             'spentToday' => self::dollars(AiSpend::todayMicros($user)),
             'dailyLimit' => $shared === null ? null : self::dollars($shared->daily_limit_cents * 10_000),
             'connectAddress' => route('api.v1.mcp'),
+            'hasHistory' => RequestHistory::query()->where('user_id', $user->id)->exists(),
             'connectedApps' => $apps->names($user),
             'isAdmin' => $isAdmin,
             'sharedProvider' => $isAdmin && $shared !== null ? (self::PROVIDERS[$shared->provider] ?? $shared->provider) : null,

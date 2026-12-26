@@ -11,6 +11,8 @@ final readonly class IncomingReply
         public array $tokens,
         public string $from,
         public string $text,
+        public string $subject,
+        public string $sentAt,
     ) {}
 
     /**
@@ -28,7 +30,10 @@ final readonly class IncomingReply
         }
         $text = ReplyText::fromBrevo($item);
 
-        return $text === null ? null : new self(BrevoItem::id($item), $tokens, BrevoItem::from($item), $text);
+        return $text === null ? null : new self(
+            BrevoItem::id($item), $tokens, BrevoItem::from($item), $text,
+            BrevoItem::text($item, 'Subject', 255), BrevoItem::text($item, 'SentAtDate', 100),
+        );
     }
 
     /**

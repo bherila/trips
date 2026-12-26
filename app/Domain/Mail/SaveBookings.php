@@ -43,9 +43,15 @@ final class SaveBookings
             Trip::query()->whereKey($trip->id)->lockForUpdate()->first();
             $plans = $trip->plans()->with(['trip', 'travelers'])->orderBy('starts_at')->lockForUpdate()->get()->keyBy('id')->all();
 
-            $changes = $added = $changed = $cancelled = [];
+            $results = $changes = $added = $changed = $cancelled = [];
             $unread = max(0, count($bookings) - self::MAX_BOOKINGS);
-            foreach (array_slice($bookings, 0, self::MAX_BOOKINGS) as $booking) {
+            foreach (array_slice($bookings, 0, self::MAX_BOOKINGS) as $index => $booking) {
+                $results[$index] = ['outcome' => 'invalid'];
+                foreach (['kind', 'start_date', 'start_place', 'end_place'] as $field) {
+                    if (is_string($booking[$field] ?? null)) {
+                        $results[$index][$field] = mb_substr(mb_scrub($booking[$field]), 0, 160);
+                    }
+                }
                 $data = self::clean($booking);
                 if ($data === null) {
                     $unread++;
@@ -55,6 +61,7 @@ final class SaveBookings
                 $named = self::travelers($booking, $trip);
                 $plan = self::match($data, $plans, $named['travelers'] ?? array_filter([$viewer->traveler()?->id]));
                 if (($booking['cancelled'] ?? false) === true) {
+                    $results[$index]['outcome'] = 'cancelled';
                     $cancelled[] = $plan->title ?? $data['title'];
 
                     continue;
@@ -63,6 +70,7 @@ final class SaveBookings
                 try {
                     if ($plan === null) {
                         $changes[] = self::change($this->save->create($actor, $trip, $data + $named), $viewer, null);
+                        $results[$index]['outcome'] = 'added';
                         $added[] = $data['title'];
                     } else {
                         // One booking per plan: two rooms under one number stay two plans.
@@ -71,10 +79,14 @@ final class SaveBookings
                         $after = self::merge($before, $data);
                         if ($after !== $before) {
                             $changes[] = self::change($this->save->update($actor, $plan, $after), $viewer, $before);
+                            $results[$index]['outcome'] = 'updated';
                             $changed[] = $after['title'];
+                        } else {
+                            $results[$index]['outcome'] = 'unchanged';
                         }
                     }
-                } catch (ValidationException) {
+                } catch (ValidationException $error) {
+                    $results[$index]['invalid_fields'] = array_keys($error->errors());
                     $unread++;
                 }
             }
@@ -83,6 +95,7 @@ final class SaveBookings
                 $changes === [] ? EmailStatus::Nothing : EmailStatus::Done,
                 self::note($added, $changed, $cancelled, $unread, $bookings !== []),
                 $changes,
+                ['booking_count' => count($bookings), 'bookings' => $results, 'plan_ids' => array_column($changes, 'plan_id')],
             );
         });
     }

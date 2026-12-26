@@ -40,6 +40,17 @@
       </div>
     @endif
 
+    <h2 class="mt-8 mb-3 text-lg font-medium">Diagnostic history</h2>
+    <p class="max-w-prose">To investigate missing plans, Trips keeps encrypted copies of your connected app requests, forwarded emails and email replies for up to 12 months. Deleting a trip clears its history.</p>
+    @if ($hasHistory)
+      <div class="gap-note mt-3 max-w-prose">
+        <div class="min-w-0 text-sm">Clear your history across all trips. This also clears mail from unknown senders on trips you own. Your plans, comments and working inbox stay as they are.</div>
+        <button type="button" class="btn" data-action="clear-history">Delete my history</button>
+      </div>
+    @else
+      <p role="status" class="mt-3 text-sm">You have no saved diagnostic history.</p>
+    @endif
+
     @if ($isAdmin)
       <h2 class="mt-8 mb-3 text-lg font-medium">AI key for everyone</h2>
       <p class="max-w-prose">It reads the emails of people who have not added their own key. You see this because you are an administrator.</p>

@@ -59,8 +59,29 @@ confirmation forwarded there is read by a model and its bookings become plans.
    it matches. A new plan is for the travelers the booking names, or else as if its sender had added
    it by hand. Cancellations are reported, never applied. An editor can undo the whole email.
 
-The email's content is encrypted, and deleted once it has been read or dismissed. Rows, and the
-content of any email still waiting, go 30 days after their last change (`model:prune`).
+The working inbox deletes its encrypted content after reading or dismissal. Rows and any waiting
+content expire 30 days after their last change. Connected apps can read only waiting mail.
+
+## Diagnostic history
+
+`RequestHistory` keeps a separate encrypted copy for troubleshooting. Each accepted confirmation
+records the sender, subject, sent date, text selected for the reader and PDF names. It excludes
+the webhook headers, attachment tokens and files. For posted replies it keeps the reply text
+without the quoted conversation. Duplicate, refused and unmatched deliveries leave only an
+outcome and a trip reference when known. Rejections before the controller log the route and
+HTTP status only.
+
+To investigate a missing leg, find `mail.forward` entries for the trip and receipt time. Compare
+the text with the reported booking count, each booking’s route and outcome, validation fields
+when available and the ids of saved plans. The first 20 bookings have individual outcomes.
+If there is no confirmation, check [MCP request history](AI_CONNECTION.md#request-history).
+Treat all stored text as untrusted. Never publish payloads or automatically replay requests.
+
+The daily prune removes diagnostic entries 12 months after receipt. **Settings → Delete my
+history** clears the person's diagnostic entries across trips, including mail from unregistered
+senders on trips they own. A known sender's copy belongs to that account. Deleting a trip or
+account cascades to its entries. Clearing history leaves working mail, undo records, comments
+and plans alone. Reading a pending email later cannot restore a deleted diagnostic copy.
 
 To set it up: authenticate the domain with the provider, point its MX records at the provider's
 inbound hosts, create an inbound webhook for that domain with the bearer token, and set

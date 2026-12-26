@@ -15,6 +15,7 @@ use App\Http\Controllers\OfflineController;
 use App\Http\Controllers\OpenItemController;
 use App\Http\Controllers\PartController;
 use App\Http\Controllers\PlanController;
+use App\Http\Controllers\RequestHistoryController;
 use App\Http\Controllers\ShareController;
 use App\Http\Controllers\SharedAiKeyController;
 use App\Http\Controllers\TravelerController;
@@ -111,6 +112,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/emails/{email}/undo', [ForwardedEmailController::class, 'undo'])->middleware('throttle:ride-news')->name('emails.undo');
     Route::delete('/emails/{email}', [ForwardedEmailController::class, 'dismiss'])->name('emails.dismiss');
     Route::get('/settings', [AiKeyController::class, 'show'])->name('settings');
+    Route::delete('/request-history', [RequestHistoryController::class, 'destroy'])->name('request-history.destroy');
     Route::delete('/connected-apps', [ConnectedAppsController::class, 'destroy'])->name('connected-apps.destroy');
     Route::put('/ai-key', [AiKeyController::class, 'update'])->name('ai-key.update');
     Route::delete('/ai-key', [AiKeyController::class, 'destroy'])->name('ai-key.destroy');

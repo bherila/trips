@@ -11,6 +11,7 @@ use App\Jobs\ReadForwardedEmail;
 use App\Models\AiKey;
 use App\Models\ForwardedEmail;
 use App\Models\Plan;
+use App\Models\RequestHistory;
 use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -261,6 +262,21 @@ final class ForwardedEmailTest extends TestCase
         $plan = Plan::query()->sole();
         self::assertSame(['Kept', null, null], [$plan->title, $plan->price_cents, $plan->provider]);
         self::assertStringContainsString('4 bookings could not be added.', (string) $this->email()->note);
+    }
+
+    public function test_history_distinguishes_a_rejected_return_leg_from_one_the_reader_never_supplied(): void
+    {
+        $this->modelFinds([self::FLIGHT, [
+            'start_place' => 'EWR', 'end_place' => 'SFO', 'end_date' => '2026-12-20',
+        ] + self::FLIGHT]);
+        $this->deliver()->assertOk();
+        $copy = RequestHistory::query()->sole();
+        self::assertSame('done', $copy->outcome);
+        self::assertSame(2, $copy->payload['booking_count']);
+        self::assertSame(['added', 'invalid'], array_column($copy->payload['bookings'], 'outcome'));
+        self::assertSame('SFO', $copy->payload['bookings'][1]['end_place']);
+        self::assertSame(['end_date'], $copy->payload['bookings'][1]['invalid_fields']);
+        self::assertSame([Plan::query()->sole()->id], $copy->payload['plan_ids']);
     }
 
     public function test_a_flight_in_an_email_is_on_its_airports_clocks(): void
