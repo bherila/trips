@@ -63,8 +63,8 @@ export async function keepPage(url: string, answer: Response, asked: string): Pr
 async function fetchPage(url: string): Promise<boolean> {
   try {
     const asked = await generation();
-    const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
-    if (!answer.ok || answer.redirected) return false;
+    const answer = await fetch(url, { credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15_000), headers: { Accept: 'text/html' } });
+    if (!answer.ok || answer.redirected || !(await answer.clone().text()).includes('<meta name="trips-page" content="1">')) return false;
     await keepPage(url, answer, asked);
 
     return true;
@@ -76,9 +76,11 @@ async function fetchPage(url: string): Promise<boolean> {
 /** Every built file: a saved page may need one that this page did not. */
 async function builtFiles(): Promise<string[] | null> {
   try {
-    const answer = await fetch('/build/manifest.json');
+    const answer = await fetch('/build/manifest.json', { redirect: 'error', signal: AbortSignal.timeout(15_000) });
     if (!answer.ok) return null;
     const chunks = Object.values(await answer.json() as Record<string, { file: string; css?: string[]; assets?: string[] }>);
+
+    if (chunks.length === 0 || chunks.some(({ file }) => typeof file !== 'string')) return null;
 
     return [...new Set(chunks.flatMap(({ file, css = [], assets = [] }) => [file, ...css, ...assets]))].map((file) => `/build/${file}`);
   } catch {
@@ -118,7 +120,15 @@ export async function keepTrips(state: State): Promise<void> {
   if (built !== null) {
     const there = new Set((await files.keys()).map(({ url }) => new URL(url).pathname));
     // Before the pages that need them.
-    await Promise.all(built.filter((file) => !there.has(file)).map((file) => files.add(file).catch(() => { complete = false; })));
+    await Promise.all(built.filter((file) => !there.has(file)).map(async (file) => {
+      try {
+        const answer = await fetch(file, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
+        if (!answer.ok || answer.redirected || /html/i.test(answer.headers.get('Content-Type') ?? '')) complete = false;
+        else await files.put(file, answer);
+      } catch {
+        complete = false;
+      }
+    }));
   }
   for (const url of wanted) if (everything || !have.has(url)) complete = await fetchPage(url) && complete;
   if (!everything || !complete || built === null) return;

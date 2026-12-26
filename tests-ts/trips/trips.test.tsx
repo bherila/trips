@@ -38,7 +38,7 @@ test('adding a flight sends the plan, then swaps in the page the server rendered
   fireEvent.change(screen.getByLabelText('Departs on'), { target: { value: '2026-12-24' } });
   expect(screen.queryByLabelText('Arrives on')).toBeNull();
 
-  fetchMock.mockResolvedValueOnce(answer(201, { id: 'p1' }));
+  fetchMock.mockResolvedValueOnce(answer(201, { id: 'p1', version: 'v1' }));
   fetchMock.mockResolvedValueOnce(answer(200, '<title>Christmas</title><div id="live">United 1234 is here</div>'));
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
@@ -51,7 +51,7 @@ test('adding a flight sends the plan, then swaps in the page the server rendered
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 async function savedBody(button: string) {
-  fetchMock.mockResolvedValueOnce(answer(200, { id: 'p1' }));
+  fetchMock.mockResolvedValueOnce(answer(200, { id: 'p1', version: 'v1' }));
   fetchMock.mockResolvedValueOnce(answer(200, '<title>Christmas</title><div id="live">Saved</div>'));
   fireEvent.click(screen.getByRole('button', { name: button }));
   await screen.findByText('Saved');

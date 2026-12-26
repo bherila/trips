@@ -190,6 +190,18 @@ final class OAuthSignInTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_the_installed_app_can_wait_for_local_logout_before_clearing_its_copies(): void
+    {
+        $answer = $this->actingAs(User::factory()->create())
+            ->postJson('/logout?redirect=https://elsewhere.example.test/', [], ['X-Trips-Sign-Out' => '1'])
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('signedOut', true)
+            ->assertDontSee('elsewhere.example.test');
+        $this->assertGuest();
+        self::assertStringStartsWith('https://id.example.test/oauth/end-session?', $answer->json('next'));
+    }
+
     public function test_browser_logout_finishes_the_form_before_navigating_to_the_provider(): void
     {
         $user = User::factory()->create();

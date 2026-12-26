@@ -168,7 +168,7 @@ test("a plan added in a part starts with its people, and is kept there only when
     fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Dinner' } });
     fireEvent.change(dialog.getByLabelText('Starts on'), { target: { value: date } });
     fetchMock.mockReset();
-    fetchMock.mockResolvedValueOnce(answer(201, { id: 'p1' })).mockResolvedValueOnce(page());
+    fetchMock.mockResolvedValueOnce(answer(201, { id: 'p1', version: 'v1' })).mockResolvedValueOnce(page());
     fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 

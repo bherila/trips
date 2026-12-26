@@ -3,6 +3,7 @@
   <head>
     @viteReactRefresh
     <meta charset="utf-8">
+    <meta name="trips-page" content="1">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {{-- The site has its own dark colours; this keeps the Dark Reader extension off. --}}
     <meta name="darkreader-lock">

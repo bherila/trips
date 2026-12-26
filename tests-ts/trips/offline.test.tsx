@@ -6,6 +6,7 @@ import { changedParts, combine, describe as say, type PlanBody, tidy } from '@/t
 import { connection } from '@/trips/offline/connection';
 import { preview } from '@/trips/offline/preview';
 import { resolve, save, sendWaiting } from '@/trips/offline/send';
+import { sync } from '@/trips/offline/sync';
 import { since, SyncBar } from '@/trips/offline/SyncBar';
 import { type Change, countAll, dropEverything, newId, open, queue, waiting, type What } from '@/trips/offline/waiting';
 import type { ItineraryData } from '@/trips/types';
@@ -121,6 +122,55 @@ describe('what waits', () => {
 });
 
 describe('sending', () => {
+  test('a Wi-Fi sign-in page cannot acknowledge a deletion, even on a retry', async () => {
+    const portal = { ...answer(200), text: async () => '<html>Buy Wi-Fi</html>' };
+    fetchMock.mockResolvedValueOnce(portal).mockResolvedValueOnce(portal);
+    expect(await save(change({ is: 'delete', body: dinner, version: 'v1' }))).toBe(false);
+    expect(connection.get()).toBe('offline');
+    expect(await sendWaiting()).toBe(false);
+    expect(waiting.get()).toMatchObject([{ id: 'p1', problem: null }]);
+    fetchMock.mockResolvedValueOnce(answer(200, { user: '1', csrf: 'fresh', trips: [], current: [], build: 'b' })).mockResolvedValueOnce(answer(204));
+    await sync();
+    expect(connection.get()).toBe('online');
+    expect(sent(3)).toEqual(sent(0));
+    expect(waiting.get()).toEqual([]);
+  });
+
+  test.each([answer(200, {}), answer(204), answer(503), { ...answer(200), text: async () => '<html>Wi-Fi</html>' }])('an incomplete state leaves the queue alone (%#)', async (response) => {
+    queue(change(edit({ title: 'Late dinner' })));
+    fetchMock.mockResolvedValueOnce(response);
+    await sync();
+    expect(connection.get()).toBe('offline');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(waiting.get()).toMatchObject([{ id: 'p1', tried: false }]);
+  });
+
+  test('a stalled state response goes offline even if Wi-Fi stays connected', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchMock.mockImplementationOnce(async (_url: string, { signal }: RequestInit) => ({
+        ...answer(200), text: () => new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(new Error('timeout')))),
+      }));
+      const checking = sync();
+      await jest.advanceTimersByTimeAsync(4000);
+      await checking;
+      expect(connection.get()).toBe('offline');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('incomplete acknowledgements cannot drop edits or comments', async () => {
+    queue(change(edit({ title: 'Late dinner' })));
+    queue(change({ is: 'comment', text: 'Hi' }, { id: 'c1' }));
+    fetchMock.mockResolvedValueOnce(answer(200, {}));
+    expect(await sendWaiting()).toBe(false);
+    expect(waiting.get()).toHaveLength(2);
+    fetchMock.mockResolvedValueOnce(answer(200, { version: 'v2' })).mockResolvedValueOnce(answer(200, {}));
+    expect(await sendWaiting()).toBe(true);
+    expect(waiting.get()).toMatchObject([{ id: 'c1', problem: null }]);
+  });
+
   test('without a connection it waits, and then goes in order', async () => {
     goOffline();
     expect(await save(change({ is: 'add', body: dinner, sent: null }))).toBe(false);

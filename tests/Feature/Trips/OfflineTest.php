@@ -39,7 +39,7 @@ class OfflineTest extends TestCase
         $this->getJson('/offline/state')->assertUnauthorized();
         $worker = $this->get('/sw.js')->assertOk()->assertHeader('Content-Type', 'text/javascript; charset=utf-8');
         self::assertStringContainsString('no-cache', (string) $worker->headers->get('Cache-Control'));
-        $this->get('/offline')->assertOk()->assertSee('offline');
+        $this->get('/offline')->assertOk()->assertSee('offline')->assertSee('<meta name="trips-page" content="1">', false);
     }
 
     public function test_the_offline_page_says_nothing_about_who_is_signed_in(): void

@@ -4,15 +4,15 @@ Trips can be installed (`public/manifest.json`) and works without a connection o
 
 ## Reading
 
-- `resources/js/worker.js` is the service worker, served from `/sw.js`. It handles page views only. The server's answer always wins; the copy on the device is shown when there is no answer, when the server fails (5xx), or after four seconds. It marks a copy with `data-kept-at` on `<html>`, and the page says how old it is.
+- `resources/js/worker.js` is the service worker, served from `/sw.js`. It handles page views and built assets. It shows the saved trip if the connection fails, the server returns 408, 429 or 5xx, or the page takes more than four seconds to arrive. A 200 response must contain the Trips layout marker. This keeps Wi-Fi login pages from replacing saved trips. A 403 or 404 still removes a trip. It marks a copy with `data-kept-at` on `<html>`, and the page says how old it is.
 - `offline/keep.ts` decides what is on the device: the list, every trip in progress or upcoming, past trips that were opened there (40 trips at most), and every built file. It runs when a page opens, at most every ten minutes or after a release.
-- `GET /offline/state` tells the browser who is signed in, gives it a CSRF token, and lists the trips it may keep. Copies of other trips are deleted.
+- `GET /offline/state` tells the browser who is signed in, gives it a CSRF token, and lists the trips it may keep. Only a complete answer can remove copies of other trips. A failed or stalled check puts the app offline after at most four seconds. While the page is visible it tries again every 30 seconds.
 - One part of a trip (`?part=`) is shown from the page of the whole trip, so there is no copy of its own.
 - After the connection is back, a page that was a copy refreshes itself in place, with the plans and the comments. A comment being typed stays.
 
 ## Changing
 
-A change that cannot be sent waits in `localStorage` (`offline/waiting.ts`) and is shown in the itinerary as "Waiting to be sent". It is sent when the connection is back, in the order it was made (`offline/sync.ts`, `offline/send.ts`). Several changes to one plan are one change.
+A change that cannot be sent waits in `localStorage` (`offline/waiting.ts`) and is shown in the itinerary as "Waiting to be sent". It is sent when the connection is back, in the order it was made (`offline/sync.ts`, `offline/send.ts`). Several changes to one plan are one change. A Wi-Fi sign-in page cannot acknowledge a change. Trips expects a plan version, a comment ID or an empty 204 response for deletion.
 
 **Nothing is added twice.** The browser chooses the ULID of a new plan. When the answer got lost and it is sent again, `SavePlan` returns the plan that is already there. The browser then sends the same plan as the first time, and what was edited since as a change to it. A comment's id goes into `comments.source_key`.
 
@@ -28,6 +28,6 @@ What the server refuses, for example because the person may no longer change the
 
 ## What stays on the device
 
-Saved pages contain what the person can see, including confirmation numbers and prices, and are not encrypted beyond what the device does. They stay readable after the session ends, because nobody can sign in without a connection. Signing out deletes them and everything that waits, after a warning. A page that was asked for before that and arrives later is not saved (`generation` in `offline/keep.ts`). So does someone else signing in, for the pages. Someone removed from a trip keeps their copy until that device next connects.
+Saved pages contain what the person can see, including confirmation numbers and prices, and are not encrypted beyond what the device does. They stay readable after the session ends, because nobody can sign in without a connection. Signing out warns about unsent changes and waits up to six seconds for Trips to confirm local sign-out before clearing the saved pages and the confirmed changes. If the answer is lost, the session may have ended but the copies stay on the device. Reload Trips with a connection to check. A queue changed by another tab during sign-out stays for the next sign-in. A page that was asked for before that and arrives later is not saved (`generation` in `offline/keep.ts`). So does someone else signing in, for the pages. Someone removed from a trip keeps their copy until that device next connects.
 
 Safari deletes the data of a site that was not used for about a week, but not that of an installed app. An installed app on an iPhone has its own sign-in.
