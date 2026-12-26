@@ -31,7 +31,7 @@ Route::get('/', fn () => auth()->check() ? redirect()->route('trips.index') : vi
 // Sign-in through the identity provider. The routes answer 404 until the application has a
 // client there (OAUTH_* in .env); docs/IDENTITY.md.
 Route::middleware(RequireConfiguredSignIn::class)->group(function (): void {
-    Route::get('/login', fn () => view('auth.login'))->middleware('guest')->name('login');
+    Route::get('/login', [OAuthLoginController::class, 'login'])->middleware('guest')->name('login');
     Route::get('/oauth/redirect', [OAuthLoginController::class, 'redirect'])
         ->middleware('throttle:sign-in')
         ->name('oauth.redirect');
