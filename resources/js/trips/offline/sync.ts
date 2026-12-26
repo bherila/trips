@@ -31,11 +31,18 @@ export function sync(): Promise<void> {
   return running;
 }
 
+function tripList(value: unknown): boolean {
+  return Array.isArray(value) && value.every((id: unknown) => typeof id === 'string' && id !== '');
+}
+
 async function run(): Promise<void> {
   if (!navigator.onLine) return connection.set('offline');
   let state: State;
   try {
-    state = await send<State>('GET', '/offline/state', undefined, 10_000);
+    state = await send<State>('GET', '/offline/state', undefined, 4000);
+    // Only a complete Trips answer may switch accounts or remove saved pages.
+    if (typeof state?.user !== 'string' || !state.user || typeof state.csrf !== 'string' || !state.csrf
+      || typeof state.build !== 'string' || !tripList(state.trips) || !tripList(state.current)) return connection.set('offline');
   } catch (problem) {
     const status = problem instanceof ApiError ? problem.status : 0;
 

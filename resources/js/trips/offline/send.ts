@@ -1,4 +1,4 @@
-import { ApiError, send } from '../api';
+import { ApiError, noAnswer, send } from '../api';
 import type { Comment, Plan } from '../types';
 import { combine, type PlanBody, sameBody, take, tidy } from './changes';
 import { connection } from './connection';
@@ -46,24 +46,33 @@ function lost(problem: unknown): void {
   if (problem.status === 401) connection.set('signed-out');
 }
 
+export async function postComment(base: string, body: string, id: string): Promise<Comment> {
+  const saved = await send<Comment>('POST', `${base}/comments`, { body, id }, PATIENCE);
+  if (typeof saved?.id !== 'number') throw noAnswer();
+
+  return saved;
+}
+
 /** Sends one change. Throws the server's refusal, except when someone else's change is the reason. */
 async function deliver({ id, trip, what }: Change): Promise<Outcome> {
   if (what.is === 'add') {
     // The same as the first time: the server keeps what it has. Later edits follow as a change to it.
     const body = what.sent ?? what.body;
-    const { version } = await send<{ version: string }>('POST', `/trips/${trip}/plans`, { ...body, id }, PATIENCE);
+    const saved = await send<{ version: string }>('POST', `/trips/${trip}/plans`, { ...body, id }, PATIENCE);
+    if (!saved?.version) throw noAnswer();
 
     // If it was there already, someone else may have changed it since.
-    return { is: 'done', version: what.sent === null ? version : UNKNOWN, body };
+    return { is: 'done', version: what.sent === null ? saved.version : UNKNOWN, body };
   }
   if (what.is === 'comment') {
-    posted(trip, await send<Comment>('POST', `/trips/${trip}/comments`, { body: what.text, id }, PATIENCE));
+    posted(trip, await postComment(`/trips/${trip}`, what.text, id));
 
     return { is: 'done', version: null, body: null };
   }
   if (what.is === 'delete') {
     try {
-      await send('DELETE', `/plans/${id}`, what.version === null ? undefined : { version: what.version }, PATIENCE);
+      const answer = await send('DELETE', `/plans/${id}`, what.version === null ? undefined : { version: what.version }, PATIENCE);
+      if (answer !== null) throw noAnswer();
     } catch (problem) {
       const now = changedNow(problem);
       if (now !== null) return { is: 'problem', problem: { is: 'clash', theirs: tidy(now.plan), version: now.version, parts: [] } };
@@ -79,6 +88,7 @@ async function deliver({ id, trip, what }: Change): Promise<Outcome> {
   for (let i = 0; ; i++) {
     try {
       const saved = await send<{ version: string }>('PUT', `/plans/${id}`, { ...body, ...(version === null ? {} : { version }) }, PATIENCE);
+      if (!saved?.version) throw noAnswer();
 
       return { is: 'done', version: saved.version, body };
     } catch (problem) {

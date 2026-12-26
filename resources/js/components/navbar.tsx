@@ -1,9 +1,9 @@
-import {Laptop, Moon, Sun } from 'lucide-react';
+import { Laptop, Moon, Sun } from 'lucide-react';
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 import { forgetPages } from '@/trips/offline/keep';
-import { countAll, dropEverything } from '@/trips/offline/waiting';
+import { countAll, dropEverything, pendingCopies } from '@/trips/offline/waiting';
 
 interface NavbarProps {
   authenticated: boolean;
@@ -24,19 +24,52 @@ function applyTheme(mode: ThemeMode) {
   root.classList.toggle('dark', isDark);
 }
 
-/** Leaves nothing of theirs on the device: saved trips, and what was not sent yet. */
-function signOut(event: React.FormEvent<HTMLFormElement>) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  // Without a connection nobody can be signed out, and their trips would be gone.
-  if (!navigator.onLine) return window.alert('You need a connection to sign out.');
-  const count = countAll();
-  if (count > 0 && !window.confirm(`${count === 1 ? 'A change was' : `${count} changes were`} not sent yet. Sign out and delete ${count === 1 ? 'it' : 'them'}?`)) return;
-  dropEverything();
-  void forgetPages(true).catch(() => {}).then(() => form.submit());
-}
-
 export default function Navbar({ authenticated, signInUrl, settingsUrl = null, signOutUrl, csrfToken }: NavbarProps) {
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOut(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (signingOut) return;
+    if (!navigator.onLine) return window.alert('You need a connection to sign out.');
+    const confirmed = pendingCopies();
+    const count = countAll();
+    if (count > 0 && !window.confirm(`${count === 1 ? 'A change was' : `${count} changes were`} not sent yet. Sign out and delete ${count === 1 ? 'it' : 'them'}?`)) return;
+
+    setSigningOut(true);
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 6000);
+    let next: URL;
+    try {
+      // A Wi-Fi sign-in page can answer with 200. Wait for Trips itself to confirm.
+      const response = await fetch(signOutUrl, {
+        method: 'POST', credentials: 'same-origin', redirect: 'error', signal: stop.signal,
+        headers: {
+          Accept: 'application/json', 'X-Trips-Sign-Out': '1',
+          'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || csrfToken,
+        },
+      });
+      if (!response.ok || response.redirected) throw new Error();
+      const answer = await response.json() as { signedOut?: boolean; next?: string };
+      if (answer.signedOut !== true || typeof answer.next !== 'string' || !answer.next) throw new Error();
+      next = new URL(answer.next, window.location.href);
+      if (next.protocol !== 'https:' && next.origin !== window.location.origin) throw new Error();
+    } catch {
+      setSigningOut(false);
+      return window.alert('Could not confirm sign-out. Your saved trips and unsent changes are still on this device. Check your connection and reload Trips.');
+    } finally {
+      clearTimeout(timer);
+    }
+
+    try {
+      dropEverything(confirmed);
+      await forgetPages(true);
+      if (countAll() > 0) window.alert('Changes made during sign-out are still on this device. Sign in again to send them.');
+    } catch {
+      window.alert('You signed out of Trips, but some data may still be on this device. Clear site data before sharing it.');
+    }
+    window.location.replace(next.href);
+  }
+
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsRef = useRef<HTMLLIElement | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => (localStorage.getItem('theme') as ThemeMode) || 'system');
@@ -121,9 +154,9 @@ export default function Navbar({ authenticated, signInUrl, settingsUrl = null, s
 
         {authenticated && settingsUrl !== null && <a className='text-sm hover:underline underline-offset-4' href={settingsUrl}>Settings</a>}
         {authenticated ? (
-          <form method='post' action={signOutUrl} onSubmit={signOut}>
+          <form method='post' action={signOutUrl} onSubmit={(event) => { void signOut(event); }}>
             <input type='hidden' name='_token' value={csrfToken} />
-            <button type='submit' className='text-sm hover:underline underline-offset-4'>Sign out</button>
+            <button type='submit' disabled={signingOut} className='text-sm hover:underline underline-offset-4'>{signingOut ? 'Signing out…' : 'Sign out'}</button>
           </form>
         ) : signInUrl !== null ? (
           <a className='text-sm hover:underline underline-offset-4' href={signInUrl}>Sign in</a>

@@ -6,6 +6,10 @@ export class ApiError extends Error {
   }
 }
 
+export function noAnswer(): ApiError {
+  return new ApiError('You seem to be offline. Check your connection and try again.', 0);
+}
+
 function describe(status: number, body: unknown): ApiError {
   const data = (typeof body === 'object' && body !== null ? body : {}) as { message?: string; errors?: Record<string, string[]> };
   const fields = Object.fromEntries(Object.entries(data.errors ?? {}).map(([name, messages]) => [name, messages[0] ?? '']));
@@ -26,6 +30,7 @@ export async function send<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE
     response = await fetch(url, {
       method,
       credentials: 'same-origin',
+      redirect: 'error',
       signal: stop.signal,
       headers: {
         Accept: 'application/json',
@@ -36,7 +41,7 @@ export async function send<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE
     });
     text = await response.text();
   } catch {
-    throw new ApiError('You seem to be offline. Check your connection and try again.', 0);
+    throw noAnswer();
   } finally {
     clearTimeout(timer);
   }
@@ -46,6 +51,10 @@ export async function send<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE
   } catch {
     // An HTML error page: the status decides the message.
   }
+  // Intercepted requests may return a Wi-Fi sign-in page, even with a success status.
+  if (response.redirected || [408, 502, 503, 504, 511].includes(response.status)) throw noAnswer();
+  if (response.ok && response.status !== 204 && (data === null || typeof data !== 'object')) throw noAnswer();
+  if (!response.ok && data === null && text.trimStart().startsWith('<') && response.status < 500) throw noAnswer();
   if (!response.ok) throw describe(response.status, data);
 
   return data as T;

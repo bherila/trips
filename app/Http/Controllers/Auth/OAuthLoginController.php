@@ -50,6 +50,12 @@ final class OAuthLoginController extends RelyingPartyLoginController
     protected function logoutResponse(Request $request, RedirectResponse $redirect): Response
     {
         $target = $redirect->getTargetUrl();
+        // The installed app must know sign-out succeeded before it erases offline trips.
+        if ($request->header('X-Trips-Sign-Out') === '1' && $request->expectsJson()) {
+            return response()->json(['signedOut' => true, 'next' => $target])
+                ->header('Cache-Control', 'private, no-store');
+        }
+
         if (! in_array('text/html', $request->getAcceptableContentTypes(), true)
             || $request->expectsJson()
             || $request->headers->has('X-Inertia')

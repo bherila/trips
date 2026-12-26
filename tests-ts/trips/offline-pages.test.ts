@@ -53,9 +53,11 @@ class FakeCache {
 let stores: Map<string, FakeCache>;
 const pages = () => [...(stores.get('trips-pages')?.entries.keys() ?? [])].map((url) => url.slice(HERE.length)).toSorted();
 const fetchMock = jest.fn();
+const page = (url: string) => `<html lang="en"><meta name="trips-page" content="1">${url}`;
+const portal = () => new FakeResponse('<html>Buy Wi-Fi</html>', { headers: new Map([['Content-Type', 'text/html']]) });
 const site = (answers: Record<string, FakeResponse | Error> = {}) => fetchMock.mockImplementation(async (request: string | { url: string }) => {
   const url = (typeof request === 'string' ? request : request.url).replace(HERE, '');
-  const answer = answers[url] ?? new FakeResponse(url === '/build/manifest.json' ? JSON.stringify({ a: { file: 'assets/a-1.js', css: ['assets/a-1.css'] } }) : `<html lang="en">${url}`);
+  const answer = answers[url] ?? new FakeResponse(url === '/build/manifest.json' ? JSON.stringify({ a: { file: 'assets/a-1.js', css: ['assets/a-1.css'] } }) : url.startsWith('/build/') ? url : page(url));
   if (answer instanceof Error) throw answer;
 
   return answer.clone();
@@ -120,6 +122,15 @@ describe('what is kept', () => {
     expect(stores.get('trips-files')!.entries.has(`${HERE}/build/assets/a-1.js`)).toBe(true);
   });
 
+  test('a portal cannot replace saved pages or files during a release', async () => {
+    await keepTrips(state());
+    site({ '/build/manifest.json': new FakeResponse(JSON.stringify({ a: { file: 'assets/a-2.js' } })), '/build/assets/a-2.js': portal(), '/trips': portal() });
+    await keepTrips(state({ build: 'b2' }));
+    expect(stores.get('trips-pages')!.entries.get(HERE + '/trips')?.body).toBe(page('/trips'));
+    expect([...stores.get('trips-files')!.entries.keys()]).toEqual([`${HERE}/build/assets/a-1.js`, `${HERE}/build/assets/a-1.css`]);
+    expect(localStorage.getItem('trips.kept')).toContain('b1');
+  });
+
   test('a past trip that was only opened for one traveler is kept whole at once', async () => {
     await keepTrips(state());
     await stores.get('trips-pages')!.put(`/trips/${OLD}?traveler=x`, new FakeResponse('one'));
@@ -175,10 +186,10 @@ describe('the service worker', () => {
   });
 
   test('with a connection it shows what the server says, and keeps it', async () => {
-    site({ [`/trips/${ONE}`]: new FakeResponse('<html lang="en">new') });
-    expect((await visit(`/trips/${ONE}`)).body).toBe('<html lang="en">new');
+    site({ [`/trips/${ONE}`]: new FakeResponse(page('new')) });
+    expect((await visit(`/trips/${ONE}`)).body).toBe(page('new'));
     down();
-    expect((await visit(`/trips/${ONE}`)).body).toMatch(/^<html data-kept-at="20[^"]+" lang="en">new$/);
+    expect((await visit(`/trips/${ONE}`)).body).toMatch(/^<html data-kept-at="20[^"]+" lang="en"><meta name="trips-page" content="1">new$/);
   });
 
   test('without one it shows the copy, also of the start page and for one traveler, or says that there is none', async () => {
@@ -199,6 +210,28 @@ describe('the service worker', () => {
     expect(pages()).not.toContain(`/trips/${TWO}`);
   });
 
+  test('a Wi-Fi sign-in page cannot replace a trip or the offline page', async () => {
+    site({ '/': portal(), '/offline': portal(), [`/trips/${ONE}`]: portal(), [`/trips/${OLD}`]: portal() });
+    expect((await visit('/')).body).toContain('data-kept-at');
+    expect((await visit(`/trips/${ONE}`)).body).toContain('data-kept-at');
+    expect((await visit(`/trips/${OLD}`)).body).toContain('/offline');
+    let install: Promise<unknown> | undefined;
+    handlers.install?.({ waitUntil: (work: Promise<unknown>) => { install = work; } });
+    await expect(install).rejects.toThrow('offline page');
+    down();
+    expect((await visit(`/trips/${ONE}`)).body).toContain(ONE);
+    expect((await visit(`/trips/${OLD}`)).body).toContain('/offline');
+  });
+
+  test('an HTML response is never saved as JavaScript', async () => {
+    const url = '/build/assets/b-2.js';
+    site({ [url]: portal() });
+    let answer: Promise<FakeResponse> | undefined;
+    handlers.fetch?.({ request: { url: HERE + url, method: 'GET', mode: 'cors' }, respondWith: (value: Promise<FakeResponse>) => { answer = value; } });
+    expect((await answer)?.status).toBe(0);
+    expect(stores.get('trips-files')!.entries.has(HERE + url)).toBe(false);
+  });
+
   test('on a slow connection it shows the copy after a few seconds, and keeps the answer for next time', async () => {
     let reply: (value: FakeResponse) => void = () => {};
     fetchMock.mockReturnValue(new Promise((done) => { reply = done; }));
@@ -206,9 +239,9 @@ describe('the service worker', () => {
     const opened = visit(`/trips/${ONE}`);
     await jest.advanceTimersByTimeAsync(4000);
     jest.useRealTimers();
-    reply(new FakeResponse('<html lang="en">late'));
+    reply(new FakeResponse(page('late')));
     expect((await opened).body).toContain('data-kept-at');
-    expect(stores.get('trips-pages')!.entries.get(`${HERE}/trips/${ONE}`)?.body).toBe('<html lang="en">late');
+    expect(stores.get('trips-pages')!.entries.get(`${HERE}/trips/${ONE}`)?.body).toBe(page('late'));
   });
 
   test('an answer that comes after someone signed out is not kept', async () => {
@@ -219,7 +252,7 @@ describe('the service worker', () => {
     await jest.advanceTimersByTimeAsync(4000);
     jest.useRealTimers();
     await forgetPages();
-    reply(new FakeResponse('<html lang="en">late'));
+    reply(new FakeResponse(page('late')));
     await opened;
     expect(pages()).toEqual(['/offline']);
   });

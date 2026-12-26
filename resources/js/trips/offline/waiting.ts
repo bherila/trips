@@ -79,16 +79,20 @@ window.addEventListener('storage', ({ key }) => {
   if (key === null || key === KEY + user) waiting.set(read());
 });
 
-/** How much waits on this device, whoever made it. */
-export function countAll(): number {
-  return Object.keys(localStorage).filter((key) => key.startsWith(KEY))
-    .reduce((sum, key) => sum + (JSON.parse(localStorage.getItem(key) ?? '[]') as Change[]).length, 0);
+/** A sign-out confirmation covers only the changes present when the person agreed. */
+export function pendingCopies(): Map<string, string | null> {
+  return new Map(Object.keys(localStorage).filter((key) => key.startsWith(KEY)).map((key) => [key, localStorage.getItem(key)]));
 }
 
-/** Deletes what waits for every person on this device. */
-export function dropEverything(): void {
-  for (const key of Object.keys(localStorage)) if (key.startsWith(KEY)) localStorage.removeItem(key);
-  waiting.set(NONE);
+/** How much waits on this device, whoever made it. */
+export function countAll(): number {
+  return [...pendingCopies().values()].reduce((sum, value) => sum + (JSON.parse(value ?? '[]') as Change[]).length, 0);
+}
+
+/** A change made in another tab while signing out still belongs to that person. */
+export function dropEverything(confirmed = pendingCopies()): void {
+  for (const [key, value] of confirmed) if (localStorage.getItem(key) === value) localStorage.removeItem(key);
+  waiting.set(read());
 }
 
 const ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';

@@ -4,6 +4,7 @@ import { ApiError, send } from './api';
 import { CheckField } from './form';
 import { latestComments } from './live';
 import { connection } from './offline/connection';
+import { postComment } from './offline/send';
 import { useStore } from './offline/store';
 import { sync } from './offline/sync';
 import { drop, newId, onPosted, queue, waiting } from './offline/waiting';
@@ -75,7 +76,7 @@ export function Comments({ base, title = '', isOwner, emails, rideEmails = null,
     if (connection.get() !== 'online') return keep(false);
     setSending(text);
     try {
-      add(await send<Comment>('POST', `${base}/comments`, { body: text, id: name }, 20_000));
+      add(await postComment(base, text, name));
     } catch (problem) {
       if (problem instanceof ApiError && [0, 401, 419].includes(problem.status)) {
         keep(true);

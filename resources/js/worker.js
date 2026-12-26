@@ -13,8 +13,23 @@ const PATIENCE = 4000;
 const isKept = (path) => path === '/' || path === '/trips' || /^\/trips\/[0-9a-z]{26}$/.test(path);
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(PAGES).then((cache) => cache.add(OFFLINE)).then(() => self.skipWaiting()));
+  event.waitUntil(install());
 });
+
+async function install() {
+  const answer = await fetch(OFFLINE, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
+  if (!answer.ok || !await tripsPage(answer)) throw new Error('Could not load the Trips offline page.');
+  await (await caches.open(PAGES)).put(OFFLINE, answer);
+  await self.skipWaiting();
+}
+
+async function tripsPage(answer) {
+  return (await answer.clone().text()).includes('<meta name="trips-page" content="1">');
+}
+
+function asset(answer) {
+  return answer.ok && !answer.redirected && !/html/i.test(answer.headers.get('Content-Type') ?? '');
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
@@ -34,16 +49,27 @@ self.addEventListener('fetch', (event) => {
 async function file(request) {
   const cache = await caches.open(FILES);
   const kept = await cache.match(request.url);
-  if (kept) return kept;
+  if (kept && asset(kept)) return kept;
   const answer = await fetch(request);
-  if (answer.ok) await cache.put(request.url, answer.clone());
+  if (!asset(answer)) return Response.error();
+  await cache.put(request.url, answer.clone());
+
+  return answer;
+}
+
+// Check the body inside the four-second race. A portal can send 200 and then stall.
+async function navigate(request, path) {
+  if (!isKept(path)) return fetch(request);
+  const answer = await fetch(request, { signal: AbortSignal.timeout(15_000) });
+  if (answer.status >= 500 || [408, 429].includes(answer.status)) return null;
+  if (answer.ok && !await tripsPage(answer)) return null;
 
   return answer;
 }
 
 async function page(event, url) {
   const asked = generation();
-  const network = fetch(event.request).catch(() => null);
+  const network = navigate(event.request, url.pathname).catch(() => null);
   const path = url.pathname === '/' ? '/trips' : url.pathname;
   const kept = isKept(url.pathname) ? await copy(path, url.search) : undefined;
   if (kept === undefined) {
@@ -59,7 +85,7 @@ async function page(event, url) {
   event.waitUntil(network.then((answer) => answer !== null && keep(answer.clone(), url, asked)));
   const answer = await Promise.race([network, new Promise((resolve) => { setTimeout(resolve, PATIENCE, null); })]);
 
-  return answer !== null && answer.status < 500 ? answer : marked(kept);
+  return answer ?? marked(kept);
 }
 
 /** The copy of a page. One traveler's plans can also be shown from the copy of the whole trip. */
