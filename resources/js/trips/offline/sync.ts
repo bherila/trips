@@ -1,6 +1,6 @@
 import { ApiError, send } from '../api';
 import { connection, keptAt } from './connection';
-import { forgetPages, keepTrips, type State } from './keep';
+import { checkCopies, forgetPages, keepTrips, savedTrips, type State } from './keep';
 import { sendWaiting } from './send';
 import { createStore } from './store';
 import { open, waiting, whoIsThis } from './waiting';
@@ -13,7 +13,23 @@ const AGAIN = 30_000;
 
 let running: Promise<void> | null = null;
 let again = false;
-let keeping = false;
+let keeping: Promise<void> | null = null;
+export const synced = createStore<number | null>(null);
+export const downloading = createStore<string | null>(null);
+let requested: string | undefined;
+
+export async function download(trip: string): Promise<void> {
+  if (downloading.get()) return;
+  downloading.set(trip);
+  requested = trip;
+  try {
+    await sync();
+    await keeping;
+  } finally {
+    requested = undefined;
+    downloading.set(null);
+  }
+}
 
 /** Sends what waits and brings this device up to date. */
 export function sync(): Promise<void> {
@@ -59,9 +75,19 @@ async function run(): Promise<void> {
 
   const some = await alone(sendWaiting);
   if (some || keptAt.get() !== null) arrivals.set(arrivals.get() + 1);
-  if (keeping) return;
-  keeping = true;
-  keepTrips(state).catch(() => {}).finally(() => { keeping = false; });
+  if (connection.get() === 'online' && !waiting.get().some(({ problem }) => !problem)) {
+    const at = Date.now();
+    synced.set(at);
+    try {
+      localStorage.setItem('trips.synced', JSON.stringify({ user: state.user, at }));
+    } catch { /* A full device can still send changes and check access. */ }
+  }
+  const trip = requested;
+  if (keeping && !trip) return;
+  if (keeping) await keeping;
+  keeping = keepTrips(state, trip).catch(() => {}).then(() => checkCopies(state.user)).catch(() => {
+    savedTrips.set(new Set());
+  }).finally(() => { keeping = null; });
 }
 
 /** In one tab at a time. Without the Web Locks API two tabs may both send, which is harmless. */
@@ -72,6 +98,13 @@ async function alone(work: () => Promise<boolean>): Promise<boolean> {
 /** For pages with a #sync element (trips/_sync.blade.php). */
 export function start({ user = '', worker = '' }: DOMStringMap): void {
   open(user);
+  try {
+    const previous = JSON.parse(localStorage.getItem('trips.synced') ?? 'null') as { user: string; at: number } | null;
+    if (previous?.user === user) synced.set(previous.at);
+  } catch { /* Replaced after sync. */ }
+  const check = () => { void checkCopies(user).catch(() => {}); };
+  check();
+  navigator.serviceWorker?.addEventListener('controllerchange', check);
   if (worker !== '' && 'serviceWorker' in navigator) navigator.serviceWorker.register(worker).catch(() => {});
   const look = () => { void sync(); };
   window.addEventListener('online', look);

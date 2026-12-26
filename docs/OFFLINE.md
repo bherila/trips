@@ -31,3 +31,11 @@ What the server refuses, for example because the person may no longer change the
 Saved pages contain what the person can see, including confirmation numbers and prices, and are not encrypted beyond what the device does. They stay readable after the session ends, because nobody can sign in without a connection. Signing out warns about unsent changes and waits up to six seconds for Trips to confirm local sign-out before clearing the saved pages and the confirmed changes. If the answer is lost, the session may have ended but the copies stay on the device. Reload Trips with a connection to check. A queue changed by another tab during sign-out stays for the next sign-in. A page that was asked for before that and arrives later is not saved (`generation` in `offline/keep.ts`). So does someone else signing in, for the pages. Someone removed from a trip keeps their copy until that device next connects.
 
 Safari deletes the data of a site that was not used for about a week, but not that of an installed app. An installed app on an iPhone has its own sign-in.
+
+## Before a flight
+
+The trip list and each itinerary show **Available offline** once a service worker controls the page and this device holds the trip, the list, the offline page and every required build file. Use **Download for offline use** to include an older trip. Explicit downloads take priority within the 40-trip limit, most recent first. **Sync now** checks the session and retries queued writes. The displayed sync time records the last successful check with no pending automatic writes. Conflicts still need a decision.
+
+In a saved trip, **Travel documents on this device** accepts PDF, PNG and JPEG copies up to 20 MB. They stay in a separate device cache, scoped by account and trip, and never go to the server or to other travelers. Keep originals elsewhere. Signing out, switching accounts or losing access removes local copies on the next successful check. The browser can evict them, like the itinerary itself. Email attachments are read transiently during import and are never copied here automatically.
+
+CI runs `node tests/browser/airplane.mjs` in Chromium against the production bundle on a disposable local origin. It covers an explicit download, a reload without a network, a portal, stalled response bodies, sign-out failure, an expired session and reconnection.

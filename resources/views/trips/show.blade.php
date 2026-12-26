@@ -7,6 +7,7 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         @include('trips._heading')
+        <div class="no-print" data-save-trip="{{ $props['id'] }}" data-files></div>
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="btn" data-action="people">People</button>
