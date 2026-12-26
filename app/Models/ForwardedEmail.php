@@ -68,14 +68,16 @@ class ForwardedEmail extends Model
      * Ends the read. The content is kept only while there is a reason to read it again.
      *
      * @param  list<array{plan_id: string, before: array<string, mixed>|null, after: array<string, mixed>}>  $changes
+     * @param  array<string, mixed>  $diagnostics
      */
-    public function finish(EmailStatus $status, ?string $note, array $changes = []): void
+    public function finish(EmailStatus $status, ?string $note, array $changes = [], array $diagnostics = []): void
     {
         $this->fill(['status' => $status, 'note' => $note, 'changes' => $changes === [] ? null : $changes]);
         if ($status !== EmailStatus::Failed) {
             $this->content = null;
         }
         $this->save();
+        RequestHistory::finishMail($this, $diagnostics);
     }
 
     public function canBeRead(): bool

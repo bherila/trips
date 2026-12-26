@@ -24,6 +24,15 @@ The same page, without anything to change it, opens for anyone with the trip's l
 - Within a day, plans are in order of time. One without a time comes first.
 - A trip's own dates follow its first and last plan, or its parts where those go further, unless someone sets them (`TripDays`).
 
+### Filtering the days
+
+These controls change the day-by-day view on this page, even offline. The parts overview, open questions and forms keep the whole trip. On a fresh visit, all travelers are selected and past plans are hidden.
+
+- **Show past plans** brings back completed plans and their ride prompts. A timed plan drops out at its end, or at its start when there is no end. A date without a time counts through that day in its own time zone. The page checks each minute and when it comes back into view.
+- **Travelers** lets you hide individual columns and plans. Plans for any selected person stay visible. A plan for everyone always passes this filter. With one person selected, the days become a list. A link for one traveler already selects them.
+- **Only while I’m there** uses the dates and, where known, arrival and departure times of the traveler linked to your account. A stay overlapping that window or a flight on either boundary stays visible. The option only appears when your own dates or times are known, never on a public share link.
+- Hiding plans leaves their role in joining columns and assigning parts intact. **Show all plans** clears the filters when nothing matches, keeping the part or traveler whose page you opened.
+
 ### Red-eyes
 
 A flight, train or drive that arrives on a later local date than it leaves is on both days:

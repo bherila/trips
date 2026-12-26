@@ -7,6 +7,7 @@ use App\Domain\Mail\IncomingReply;
 use App\Domain\Mail\PostReply;
 use App\Domain\Mail\ReceiveEmail;
 use App\Http\Requests\InboundMailRequest;
+use App\Models\RequestHistory;
 use Illuminate\Http\JsonResponse;
 use Throwable;
 
@@ -25,7 +26,11 @@ final class InboundMailController extends Controller
                 $filed += $email === null ? 0 : $receive->handle($email);
                 $reply = is_array($item) ? IncomingReply::fromBrevo($item) : null;
                 $filed += $reply === null ? 0 : $post->handle($reply);
+                if ($email === null && $reply === null) {
+                    RequestHistory::record(null, null, 'mail.delivery', 'ignored');
+                }
             } catch (Throwable $problem) {
+                RequestHistory::record(null, null, 'mail.delivery', 'failed');
                 report($problem);
                 $failed++;
             }

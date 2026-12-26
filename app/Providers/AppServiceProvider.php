@@ -21,7 +21,9 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -63,6 +65,18 @@ class AppServiceProvider extends ServiceProvider
         View::composer('bherila-auth::oauth.authorize', OAuthConsentRedirect::class);
 
         Model::preventLazyLoading($this->app->runningUnitTests());
+
+        // Early rejections have no trusted owner. Keep only route and status, without
+        // allowing arbitrary unauthenticated traffic to fill the history table.
+        Event::listen(RequestHandled::class, static function (RequestHandled $event): void {
+            $request = $event->request;
+            if ($event->response->getStatusCode() >= 400 && $request->routeIs('api.v1.mcp', 'inbound-mail')
+                && ! $request->attributes->has('trips.mcp.handled')) {
+                Log::notice('Inbound request rejected.', [
+                    'route' => $request->route()?->getName(), 'status' => $event->response->getStatusCode(),
+                ]);
+            }
+        });
 
         // Register login event listener
         Event::listen(Login::class, UpdateLastLoginDate::class);

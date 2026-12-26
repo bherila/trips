@@ -44,6 +44,7 @@ export function MailDialog({ base, mail, onClose, onChanged }: MailDialogProps) 
           {mail.source === 'none' && <strong className='font-medium'>Emails you forward cannot be read until you add your AI key.</strong>}
           {' '}<a className='underline' href='/settings'>{mail.source === 'own' ? 'Change it in Settings' : mail.source === 'none' ? 'Add it in Settings' : 'Open Settings'}</a>
         </p>
+        <p className='text-sm'>Trips keeps an encrypted diagnostic copy of forwarded mail for up to 12 months. You can clear your history in <a className='underline' href='/settings'>Settings</a>.</p>
         {error && <div role='alert' className='text-sm text-destructive'>{error}</div>}
       </DialogContent>
     </Dialog>

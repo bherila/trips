@@ -233,6 +233,7 @@ test('a flight already on the trip starts a new one: the way back, or your own b
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><div id="itinerary"></div></div>');
   render(<PageActions initial={{ ...props, itinerary: { ...props.itinerary, lanes, items: [item] } }} />);
 
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show past plans' }));
   fireEvent.click(await screen.findByRole('button', { name: /^Add return flight/ }));
   expect(await screen.findByRole('heading', { name: 'Add return flight' })).toBeInTheDocument();
   expect(screen.queryByLabelText('Kind')).toBeNull();
@@ -286,6 +287,7 @@ test('the flight home leaves from where they drove to', async () => {
   const lanes = props.travelers.map((person) => ({ ...person, detail: '', from: { at: null, on: null }, until: { at: null, on: null }, homeward: false }));
   document.body.insertAdjacentHTML('beforeend', '<div id="live"><div id="itinerary"></div></div>');
   render(<PageActions initial={{ ...props, itinerary: { ...props.itinerary, lanes, items } }} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show past plans' }));
   fireEvent.click(await screen.findByRole('button', { name: /^Add return flight/ }));
   await waitFor(() => expect(screen.getByLabelText('From')).toHaveValue('SLC - Salt Lake City'));
   expect(screen.getByRole('button', { name: 'Denver time. Change' })).toBeInTheDocument();
