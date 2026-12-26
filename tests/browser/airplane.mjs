@@ -60,9 +60,7 @@ try {
   await page.getByText('pass.pdf', { exact: true }).waitFor();
   // Inspect what the browser receives from the Open button without relying on a PDF viewer.
   await page.evaluate(() => {
-    const click = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () {
-      HTMLAnchorElement.prototype.click = click;
       window.openedFile = fetch(this.href).then(async (response) => [response.headers.get('content-type'), await response.text()]);
     };
   });
