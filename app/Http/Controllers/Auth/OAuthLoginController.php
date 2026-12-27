@@ -6,7 +6,6 @@ use App\Domain\Access\Sharing;
 use App\Domain\Access\TripLinks;
 use App\Models\User;
 use BWH\Auth\Http\Controllers\RelyingPartyLoginController;
-use BWH\Auth\OAuth\Impersonation\ImpersonationContext;
 use BWH\Auth\OAuth\OAuthClient;
 use BWH\Auth\OAuth\OAuthIdentity;
 use BWH\Auth\Support\IntendedUrl;
@@ -42,32 +41,15 @@ final class OAuthLoginController extends RelyingPartyLoginController
         ]);
     }
 
-    /**
-     * Browsers can apply form-action 'self' to the redirect after a POST. Finish the
-     * form here, then navigate separately to the provider URL the package generated.
-     * By this point the package has already ended the local session.
-     */
     protected function logoutResponse(Request $request, RedirectResponse $redirect): Response
     {
-        $target = $redirect->getTargetUrl();
         // The installed app must know sign-out succeeded before it erases offline trips.
         if ($request->header('X-Trips-Sign-Out') === '1' && $request->expectsJson()) {
-            return response()->json(['signedOut' => true, 'next' => $target])
+            return response()->json(['signedOut' => true, 'next' => $redirect->getTargetUrl()])
                 ->header('Cache-Control', 'private, no-store');
         }
 
-        if (! in_array('text/html', $request->getAcceptableContentTypes(), true)
-            || $request->expectsJson()
-            || $request->headers->has('X-Inertia')
-            || IntendedUrl::sameSite($request, $target) !== null
-            || ImpersonationContext::actor($request) !== null) {
-            return parent::logoutResponse($request, $redirect);
-        }
-
-        return response()->view('auth.signing-out', ['target' => $target], 200, [
-            'Cache-Control' => 'private, no-store',
-            'Referrer-Policy' => 'no-referrer',
-        ]);
+        return parent::logoutResponse($request, $redirect);
     }
 
     /**

@@ -216,10 +216,11 @@ final class OAuthSignInTest extends TestCase
 
         $this->post('/logout?redirect=https://elsewhere.example.test/', [], ['Accept' => 'text/html,application/xhtml+xml,*/*;q=0.8'])
             ->assertOk()
+            ->assertViewIs('bherila-auth::signing-out')
             ->assertHeaderMissing('Location')
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertHeader('Referrer-Policy', 'no-referrer')
-            ->assertSee('<meta http-equiv="refresh" content="0; url='.e($endSession).'">', false)
+            ->assertSee('<meta http-equiv="refresh" content="0;url='.e($endSession).'">', false)
             ->assertSee('href="'.e($endSession).'"', false)
             ->assertSeeText('Continue signing out')
             ->assertDontSee('elsewhere.example.test');
@@ -238,6 +239,7 @@ final class OAuthSignInTest extends TestCase
     {
         config(['bherila-auth.impersonation.enabled' => true]);
         $user = User::factory()->create();
+        $exit = 'https://id.example.test/oauth/end-session?client_id=template-client&impersonation=view-as-id';
         $this->actingAs($user)->withSession([ImpersonationContext::SESSION_KEY => [
             'user' => (string) $user->getKey(),
             'subject' => 'target',
@@ -248,7 +250,11 @@ final class OAuthSignInTest extends TestCase
             'reason' => 'Test',
             'checked_at' => now()->timestamp,
         ]])->post('/logout', [], ['Accept' => 'text/html'])
-            ->assertRedirect('https://id.example.test/oauth/end-session?client_id=template-client&impersonation=view-as-id');
+            ->assertOk()->assertHeaderMissing('Location')
+            ->assertSee('content="0;url='.e($exit).'"', false)
+            ->assertSee('href="'.e($exit).'"', false)
+            ->assertSeeText('Stop viewing as')
+            ->assertDontSee('post_logout_redirect_uri');
         $this->assertGuest();
     }
 
