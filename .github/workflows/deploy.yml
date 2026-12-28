@@ -94,6 +94,8 @@ jobs:
           cache: pnpm
 
       - name: Build frontend
+        env:
+          TOOLBOX_URL: ${{ vars.TOOLBOX_URL }}
         run: |
           pnpm install --frozen-lockfile
           pnpm run build

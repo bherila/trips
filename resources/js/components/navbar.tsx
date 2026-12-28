@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { forgetPages } from '@/trips/offline/keep';
 import { countAll, dropEverything, pendingCopies } from '@/trips/offline/waiting';
 
+import { ToolboxLink } from './ToolboxLink';
+
 interface NavbarProps {
   authenticated: boolean;
   /** The sign-in page, or null when this application has no identity provider client yet. */
@@ -99,16 +101,17 @@ export default function Navbar({ authenticated, signInUrl, settingsUrl = null, s
   }, []);
 
   return (
-    <nav className='mx-auto max-w-7xl px-4 py-3 flex items-center justify-between gap-4'>
+    <nav className='mx-auto max-w-7xl px-3 py-1 flex items-center justify-between gap-2 sm:px-4 sm:gap-4'>
       {/* Left: Branding + Main nav */}
-      <div className='flex items-center gap-6'>
+      <div className='flex shrink-0 flex-col items-start leading-tight'>
         <a href='/' className='select-none'>
           <span className='text-lg font-semibold tracking-tight text-foreground'>Trips</span>
         </a>
+        <ToolboxLink />
       </div>
 
       {/* Right: Theme toggle */}
-      <div className='flex items-center gap-3'>
+      <div className='flex items-center gap-2 sm:gap-3'>
         {/* Tri-state theme toggle */}
         <div className='inline-flex items-center overflow-hidden rounded-md border border-gray-200 dark:border-[#3E3E3A]'>
           <button
