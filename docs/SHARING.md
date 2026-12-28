@@ -19,6 +19,17 @@ This page is about the share link. `App\Domain\Access\Sharing` and `TripLinks` i
 - `App\Domain\Access\Viewer::byLink` is whoever has the link. It can see the trip but not change it, and `PlanPresenter` and `OpenItems` leave out what it may not see.
 - Someone on the trip who opens the link while signed in goes to their own page of it.
 
+## Shared with me
+
+The list of trips has a section **Shared with me**, with the trips someone opened by their link while signed in (`App\Domain\Access\SharedWithMe`). Without signing in, the shared page offers to: the trip is on the list after that. Trips they were invited to are not there. Those are among their own trips, with "Shared by" and the owner's name.
+
+- The list gives no access. It only remembers which link was opened, so a trip leaves it when the link is turned off, and a new link is not on it until they open that one.
+- **Remove from my list** takes a trip off. Opening the link again puts it back.
+- Joining the trip moves it to their own trips.
+- The list is kept for use offline, but the shared trips on it need a connection.
+- Nobody on the trip is told who opened the link.
+- AI apps do not see these trips.
+
 ## The link
 
 - A trip has one link or none. Everyone on the trip gets the same one, and anyone of them can turn it off. The next one is a new address.

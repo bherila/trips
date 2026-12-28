@@ -140,6 +140,8 @@ export function PageActions({ initial }: PageActionsProps) {
         setOpen({ is: 'confirm', title: 'Remove your AI key?', description: 'It is deleted from this site. You can add it again.', submit: 'Remove', url: '/ai-key', leave: false });
       } else if (action === 'remove-shared-ai-key') {
         setOpen({ is: 'confirm', title: 'Remove the AI key for everyone?', description: 'People without their own key can no longer have emails read.', submit: 'Remove', url: '/shared-ai-key', leave: false });
+      } else if (action === 'forget-shared') {
+        setOpen({ is: 'confirm', title: `Remove ${button.dataset.title} from your list?`, description: 'The trip and its link stay as they are. Opening the link again puts it back here.', submit: 'Remove', url, leave: false });
       } else if (action === 'clear-history') {
         setOpen({ is: 'confirm', title: 'Delete your diagnostic history?', description: 'This permanently removes your saved request and email history across all trips. New activity will start a new history.', submit: 'Delete history', url: '/request-history', leave: false });
       } else if (action === 'disconnect-apps') {

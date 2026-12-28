@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Access\SharedWithMe;
+use App\Domain\Access\ShareLink;
 use App\Domain\Access\Viewer;
 use App\Domain\Mail\EmailStatus;
 use App\Domain\Mail\ReaderKey;
@@ -16,11 +18,14 @@ use App\Models\Comment;
 use App\Models\ForwardedEmail;
 use App\Models\Trip;
 use App\Models\User;
+use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class TripController extends Controller
@@ -30,24 +35,38 @@ final class TripController extends Controller
 
     public function index(#[CurrentUser] User $user): View
     {
-        $trips = Trip::query()->sharedWith($user)->withPlanDays()->with(['memberships.user', 'travelers'])->latest('id')->limit(500)->get()
-            ->sortBy(fn (Trip $trip): string => TripDays::of($trip)->order());
-        $cards = $trips->map(fn (Trip $trip): array => [
-            'id' => $trip->id,
-            'title' => $trip->title,
-            'travelers' => $trip->travelers->pluck('name')->join(', '),
-            'destination' => $trip->destination,
-            'dates' => TripPage::dates(TripDays::of($trip)),
-            'status' => TripDays::of($trip)->status(),
-            'owner' => $trip->owner()?->user_id === $user->id ? null : $trip->owner()?->user?->name,
+        $cards = self::cards(Trip::query()->sharedWith($user)->with('memberships.user'), fn (Trip $trip): array => [
+            'href' => route('trips.show', $trip),
+            'by' => $trip->owner()?->user_id === $user->id ? null : $trip->owner()?->user?->name,
         ]);
+        $shared = self::cards(SharedWithMe::of($user), fn (Trip $trip): array => ['href' => ShareLink::address($trip), 'by' => null]);
 
         return view('trips.index', [
             'inProgress' => $cards->where('status', TripStatus::InProgress)->values()->all(),
             'upcoming' => $cards->where('status', TripStatus::Upcoming)->values()->all(),
             'past' => $cards->where('status', TripStatus::Past)->reverse()->values()->all(),
+            // Those to come first, then the past ones, latest first.
+            'shared' => [...$shared->where('status', '!==', TripStatus::Past), ...$shared->where('status', TripStatus::Past)->reverse()],
             'props' => ['page' => 'index', 'myName' => $user->name],
         ]);
+    }
+
+    /**
+     * @param  Builder<Trip>  $trips
+     * @param  Closure(Trip): array{href: string|null, by: string|null}  $more
+     * @return Collection<int, array{id: string, title: string, about: string, status: TripStatus, href: string|null, by: string|null}> in the order they happen
+     */
+    private static function cards(Builder $trips, Closure $more): Collection
+    {
+        return $trips->withPlanDays()->with('travelers')->latest('id')->limit(500)->get()
+            ->sortBy(fn (Trip $trip): string => TripDays::of($trip)->order())
+            ->toBase()->map(fn (Trip $trip): array => [
+                'id' => $trip->id,
+                'title' => $trip->title,
+                'about' => implode(' · ', array_filter([$trip->travelers->pluck('name')->join(', '), $trip->destination, TripPage::dates(TripDays::of($trip))])),
+                'status' => TripDays::of($trip)->status(),
+                ...$more($trip),
+            ])->values();
     }
 
     public function store(TripRequest $request, SaveTrip $save, #[CurrentUser] User $user): JsonResponse

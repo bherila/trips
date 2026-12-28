@@ -29,6 +29,16 @@
       </ul>
     @endif
 
+    @if ($shared !== [])
+      <h2 class="mt-8 text-lg font-medium">Shared with me</h2>
+      <p class="mb-3 text-sm text-muted-foreground">Trips you opened by a link. You can look at them but not change them.</p>
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        @foreach ($shared as $trip)
+          @include('trips._card', ['byLink' => true])
+        @endforeach
+      </ul>
+    @endif
+
     @if ($past !== [])
       <h2 class="mt-8 mb-3 text-lg font-medium">Past</h2>
       <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

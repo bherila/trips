@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property int $created_by_id
  * @property string|null $mail_token part of the address confirmations are forwarded to
  * @property string|null $share_token part of the address that shows it to anyone (App\Domain\Access\ShareLink)
+ * @property string|null $share_hash how that address is looked up
  * @property-read Collection<int, Membership> $memberships
  * @property-read Collection<int, Traveler> $travelers
  * @property-read Collection<int, TripPart> $parts

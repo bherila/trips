@@ -126,4 +126,72 @@ final class ShareLinkTest extends TestCase
         $viewer = Viewer::byLink($trip);
         self::assertSame([false, false, null], [$viewer->canEdit(), $viewer->isOwner(), $viewer->traveler()]);
     }
+
+    public function test_whoever_opened_a_link_finds_the_trip_in_their_list(): void
+    {
+        $c = $this->christmas();
+        $url = $this->link($c['benjamin'], $c['trip']);
+        $path = (string) parse_url($url, PHP_URL_PATH);
+        $visitor = $this->person('Visitor');
+        $list = fn (User $user): TestResponse => $this->actingAs($user)->get('/trips')->assertOk();
+        $list($visitor)->assertDontSee('Shared with me');
+
+        $this->get($url)->assertOk()->assertSee('You can find it again in');
+        $this->get($url)->assertOk();
+        self::assertSame(1, DB::table('shared_trips')->count());
+        $list($visitor)->assertSee('Shared with me')->assertSee("Benjamin's Christmas")->assertSee($url, false)->assertSee('Remove from my list')
+            ->assertDontSee("/trips/{$c['trip']->id}\"", false)->assertDontSee('BEN123');
+        // It is a list and gives nothing else.
+        $this->get("/trips/{$c['trip']->id}")->assertNotFound();
+        $this->getJson('/offline/state')->assertJsonPath('trips', []);
+        $list($this->person('Someone else'))->assertDontSee('Christmas');
+        // Those on the trip have it among their own.
+        $this->actingAs($c['mary'])->get($url)->assertRedirect();
+        $list($c['mary'])->assertDontSee('Shared with me')->assertSee('Shared by Benjamin');
+
+        $this->actingAs($this->person('Another'))->deleteJson("/shared-trips/{$c['trip']->id}")->assertNotFound();
+        $this->actingAs($visitor)->deleteJson("/shared-trips/{$c['trip']->id}")->assertNoContent();
+        $list($visitor)->assertDontSee('Christmas');
+        $this->open($path)->assertOk();
+    }
+
+    public function test_the_list_ends_with_the_link_that_was_opened(): void
+    {
+        $c = $this->christmas();
+        $visitor = $this->person('Visitor');
+        $sees = fn (): bool => str_contains((string) $this->actingAs($visitor)->get('/trips')->assertOk()->getContent(), 'Shared with me');
+        $first = $this->link($c['benjamin'], $c['trip']);
+        $this->actingAs($visitor)->get($first)->assertOk();
+        self::assertTrue($sees());
+
+        $this->actingAs($c['benjamin'])->deleteJson("/trips/{$c['trip']->id}/share")->assertOk();
+        self::assertFalse($sees());
+        $next = $this->link($c['benjamin'], $c['trip']);
+        self::assertFalse($sees(), 'A new link is for whoever gets it.');
+        $this->actingAs($visitor)->get($next)->assertOk();
+        self::assertTrue($sees());
+
+        $this->share($c['trip'], $visitor, Role::Viewer);
+        self::assertFalse($sees(), 'It is among their own trips now.');
+        $this->actingAs($visitor)->get('/trips')->assertSee('Shared by Benjamin');
+    }
+
+    public function test_a_visitor_can_sign_in_to_keep_the_trip(): void
+    {
+        $owner = $this->person('Mary');
+        $url = $this->link($owner, $this->trip($owner));
+        config(['bherila-auth.oauth_client.client_id' => null]);
+        $this->open($url)->assertOk()->assertDontSee('Have an account?');
+        config([
+            'bherila-auth.oauth_client.provider' => 'example',
+            'bherila-auth.oauth_client.base_url' => 'https://id.example.test',
+            'bherila-auth.oauth_client.client_id' => 'client',
+            'bherila-auth.oauth_client.client_secret' => 'secret',
+            'bherila-auth.oauth_client.redirect_uri' => 'http://localhost/oauth/callback',
+        ]);
+        $path = (string) parse_url($url, PHP_URL_PATH);
+        $this->open($url)->assertOk()->assertSee('Have an account?')->assertSee(route('login', ['redirect' => $path]), false);
+        $this->get(route('login', ['redirect' => $path]))->assertOk()->assertSessionHas('url.intended', $url);
+        self::assertSame(0, DB::table('shared_trips')->count());
+    }
 }
