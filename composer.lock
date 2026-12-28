@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b24c6323dd7a9f5310931b4e29255533",
+    "content-hash": "4918460e76581648b874c06dfa3b5b38",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -161,16 +161,16 @@
         },
         {
             "name": "bherila/auth-laravel",
-            "version": "v0.35.3",
+            "version": "v0.35.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/bherila/auth-laravel.git",
-                "reference": "59547064171d965802193a437ea38d0a9728d6bc"
+                "reference": "4c9da09de2f85dfaf5a1ccc7d6cc15180ad93711"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/bherila/auth-laravel/zipball/59547064171d965802193a437ea38d0a9728d6bc",
-                "reference": "59547064171d965802193a437ea38d0a9728d6bc",
+                "url": "https://api.github.com/repos/bherila/auth-laravel/zipball/4c9da09de2f85dfaf5a1ccc7d6cc15180ad93711",
+                "reference": "4c9da09de2f85dfaf5a1ccc7d6cc15180ad93711",
                 "shasum": ""
             },
             "require": {
@@ -222,8 +222,8 @@
                 "issues": "https://github.com/bherila/auth-laravel/issues",
                 "source": "https://github.com/bherila/auth-laravel"
             },
-            "time": "2026-12-26T13:06:34+00:00",
-            "published-time": "2026-12-26T13:21:45+00:00"
+            "time": "2026-12-28T00:38:10+00:00",
+            "published-time": "2026-12-28T00:38:19+00:00"
         },
         {
             "name": "bherila/genai-laravel",
@@ -3294,16 +3294,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.16.1",
+            "version": "3.17.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "c4507bf22f272f3d632e77322a5e17a86f1de766"
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/c4507bf22f272f3d632e77322a5e17a86f1de766",
-                "reference": "c4507bf22f272f3d632e77322a5e17a86f1de766",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057",
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057",
                 "shasum": ""
             },
             "require": {
@@ -3392,8 +3392,8 @@
                     "type": "opencollective"
                 }
             ],
-            "time": "2026-12-21T21:25:25+00:00",
-            "published-time": "2026-12-21T21:38:54+00:00"
+            "time": "2026-12-26T11:48:04+00:00",
+            "published-time": "2026-12-26T11:58:22+00:00"
         },
         {
             "name": "nette/schema",
