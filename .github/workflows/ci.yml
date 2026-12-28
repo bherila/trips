@@ -116,7 +116,11 @@ jobs:
         run: cp .env.example .env
 
       - name: Build frontend assets
+        env:
+          TOOLBOX_URL: 'https://tools.example.test/#find'
         run: pnpm run build
+      - name: Verify public directory link in the browser bundle
+        run: grep -rFq --include='*.js' 'https://tools.example.test/#find' public/build/assets
 
       - name: Check airplane mode in Chromium
         run: |
