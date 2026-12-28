@@ -11,3 +11,6 @@ Schedule::command('model:prune', ['--model' => [ForwardedEmail::class, PostedRep
 Schedule::command('bherila-auth:prune-dynamic-clients')->daily();
 Schedule::command('bherila-auth:prune-refresh-token-families')->daily();
 Schedule::command('passport:purge')->daily();
+
+// Moves accounts here when two accounts of one person are merged at the identity provider.
+Schedule::command('bherila-auth:consume-identity-merges')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
