@@ -1,4 +1,4 @@
-import { forgetPages, generation, keepPage, keepTrips, type State } from '@/trips/offline/keep';
+import { checkCopies, forgetPages, generation, keepPage, keepTrips, savedTrips, type State } from '@/trips/offline/keep';
 
 /** Which pages are on the device, and when they are shown. Browsers have the real Cache; this has its rules. */
 
@@ -88,6 +88,36 @@ describe('what is kept', () => {
     await stores.get('trips-pages')!.put(`/trips/${OLD}`, new FakeResponse('old'));
     await keepTrips(state({ build: 'b2' }));
     expect(pages()).toContain(`/trips/${OLD}`);
+  });
+
+  test('manual download includes a past trip, and losing an asset disables readiness until repaired', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
+    await keepTrips(state());
+    await checkCopies('1');
+    expect(savedTrips.get().has(OLD)).toBe(false);
+    await keepTrips(state(), OLD);
+    await checkCopies('1');
+    expect(savedTrips.get().has(OLD)).toBe(true);
+    await checkCopies('2');
+    expect(savedTrips.get().size).toBe(0);
+    await stores.get('trips-files')!.delete('/build/assets/a-1.js');
+    await checkCopies('1');
+    expect(savedTrips.get().size).toBe(0);
+    await keepTrips(state());
+    await checkCopies('1');
+    expect(savedTrips.get().has(OLD)).toBe(true);
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+  });
+
+  test('private documents leave the device with the account or access to the trip', async () => {
+    await keepTrips(state());
+    const cache = stores.get('trips-documents')!;
+    await cache.put(`/documents/1/${ONE}/id/a.pdf`, new FakeResponse('one'));
+    await cache.put(`/documents/1/${TWO}/id/b.pdf`, new FakeResponse('two'));
+    await keepTrips(state({ trips: [ONE], current: [ONE] }));
+    expect(cache.entries.size).toBe(1);
+    await forgetPages();
+    expect(cache.entries.size).toBe(0);
   });
 
   test('a trip that is no longer theirs goes at once', async () => {

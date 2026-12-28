@@ -6,4 +6,5 @@
       <span class="text-sm text-muted-foreground">Shared by {{ $trip['owner'] }}</span>
     @endif
   </a>
+  <div class="no-print" data-save-trip="{{ $trip['id'] }}"></div>
 </li>
