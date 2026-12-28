@@ -127,7 +127,7 @@
     @apply border-primary bg-primary text-primary-foreground hover:bg-primary/90;
   }
   .card-link {
-    @apply flex h-full flex-col gap-1 rounded-lg bg-card p-4 hover:bg-accent hover:no-underline focus-visible:outline-2 focus-visible:outline-ring;
+    @apply flex flex-1 flex-col gap-1 rounded-lg bg-card p-4 hover:bg-accent hover:no-underline focus-visible:outline-2 focus-visible:outline-ring;
   }
   .gap-note {
     @apply mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-4;

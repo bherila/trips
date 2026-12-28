@@ -92,6 +92,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/trips/{trip}/share', [ShareController::class, 'show'])->name('trips.share.show');
     Route::post('/trips/{trip}/share', [ShareController::class, 'store'])->name('trips.share.store');
     Route::delete('/trips/{trip}/share', [ShareController::class, 'destroy'])->name('trips.share.destroy');
+    Route::delete('/shared-trips/{trip}', [ShareController::class, 'forget'])->whereUlid('trip')->name('shared-trips.destroy');
     Route::put('/trips/{trip}/rides', [PlanController::class, 'arrangeRide'])->middleware('throttle:ride-news')->name('trips.rides');
     Route::post('/trips/{trip}/travelers', [TravelerController::class, 'store'])->name('trips.travelers.store');
     Route::put('/travelers/{traveler}', [TravelerController::class, 'update'])->name('travelers.update');

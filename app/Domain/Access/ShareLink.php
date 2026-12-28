@@ -55,7 +55,8 @@ final class ShareLink
         return Trip::query()->where('share_hash', self::hash($token))->first();
     }
 
-    private static function address(Trip $trip): ?string
+    /** For whoever may already have it. */
+    public static function address(Trip $trip): ?string
     {
         return $trip->share_token === null ? null : route('shared', ['token' => $trip->share_token]);
     }
