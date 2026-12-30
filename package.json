@@ -41,7 +41,7 @@
     "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
     "path": "^0.12.7",
-    "playwright": "1.65.1",
+    "playwright": "1.66.1",
     "postcss": "^8.5.35",
     "spotlight-noindex": "1.1.1",
     "tailwindcss": "^4.3.5",
@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
-    "@hookform/resolvers": "^7.0.27",
+    "@hookform/resolvers": "^7.0.29",
     "class-variance-authority": "^0.7.1",
     "classnames": "^2.5.1",
     "clsx": "^2.1.1",
