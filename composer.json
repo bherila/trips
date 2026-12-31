@@ -15,7 +15,7 @@
         "bherila/mcp-laravel-bridge": "^0.8.0",
         "erusev/parsedown": "^1.8",
         "laravel/framework": "^13.45.0",
-        "laravel/passport": "^13.13",
+        "laravel/passport": "^13.15",
         "laravel/tinker": "^3.2",
         "league/flysystem-aws-s3-v3": "^3.35.3",
         "mcp/sdk": "^0.10.0",
